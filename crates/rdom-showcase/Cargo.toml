@@ -27,7 +27,7 @@ rdom-css = { path = "../rdom-css", version = "0.6.1" }
 # few demos that touch all three crates composing.
 rdom-parser = { path = "../rdom-parser", version = "0.6.0" }
 # Every demo and acid page as a capture-session fixture (`capture`).
-rdom-capture = { path = "../rdom-capture", version = "0.1.0" }
+rdom-capture = { path = "../rdom-capture", version = "0.1.1" }
 
 [dev-dependencies]
 # Tests synthesize `crossterm` events (Resize / Key / Mouse) to

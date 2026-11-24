@@ -30,6 +30,7 @@ animation now lives on the running instance). Phase 5 closed (its four blocking 
 | 0.6.0 | **shipped 2026-10-18** | CSS-COMPLETE-2026-10: every CSS feature meaningful in a terminal; acid test |
 | 0.6.1 – 0.6.5 | 2026-10-29 → 11-05 | `rdom-tui`-only patch line: the layout flush, the client box, borders follow paint order, out-of-flow children leave the collapse group, flex shrink overflow |
 | rdom-capture 0.1.0 (+ core/style/css 0.6.1, tui 0.6.6) | **2026-11-07** | CAPTURE: headless capture sessions, inspector, edits, images, variants, audits, motion, record/replay |
+| rdom-capture 0.1.1 | **2026-11-24** | Images draw the 17 TUI symbols unscii lacks (`✗ › ‹ ∙ ⏎ …`, #1); only rdom-capture bumps |
 | 0.7.0 | planned | Client-side routing primitive (slid from 0.6.0) |
 | later | — | Async tasks during event handlers; `TABLE-TFC-1` real table formatting context |
 
