@@ -418,8 +418,11 @@ rendering:
   arms sit at one fixed position per weight on every edge (light rows 7–8 / columns 3–4, heavy 6–9 / 2–5, double
   6 + 8 / 1–2 + 4–5), so neighbouring cells join exactly; its Braille dots and blocks cover exactly what their code
   points name. Tests pin all three (`raster/tests.rs`), which is why v2's procedural drawing was not needed: the
-  font already is the definition, and one source draws every glyph the same way. Not covered: CJK, most emoji, part
-  of Cyrillic and the arrows block — those show as missing glyphs (below). Bold is a one-pixel smear (unscii has no
+  font already is the definition, and one source draws every glyph the same way. Symbols TUI apps draw as state
+  markers, key names and chips that unscii lacks (`✓✔✗✘ › ‹ ∙ ⏎ ⌃⌥ ⇤⇥⇅⇲ ⚿ ⏲ ⟳ �`, miskun/rdom#1) are drawn for
+  rdom-capture in unscii's metrics (`assets/rdom-additions.hex`); they only fill gaps, never replace an unscii
+  glyph (a test holds it). Not covered: CJK, most emoji, part of Cyrillic, most of the arrows, dingbats,
+  mathematical and technical blocks, and the octants — those show as missing glyphs (below). Bold is a one-pixel smear (unscii has no
   bold face); italic shears the upper half one pixel right, within the cell; underline (single, double, curly,
   dotted, dashed, in its own color), strikethrough and overline are drawn by the rasterizer where the profile has
   them. Dim and reverse are already resolved into the cell's colors by rdom's paint.

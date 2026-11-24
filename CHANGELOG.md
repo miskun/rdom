@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — `rdom-capture`
+
+- **Images draw the symbols TUI apps use as markers, key names and chips** (miskun/rdom#1): unscii-16 has no `✔ ✗ ✘ › ‹ ∙ ⏎ ⌃ ⌥ ⇤ ⇥ ⇅ ⇲ ⚿ ⏲ ⟳ �`, so a PNG, a report or a sheet showed each as a box — a failed state's `✗` among them. They are drawn for rdom-capture in unscii's metrics (`assets/rdom-additions.hex`, MIT, see `assets/NOTICE.md`) and fill only unscii's gaps; a test holds that none replaces an unscii glyph. CJK, emoji, most of the arrows, dingbats, mathematical and technical blocks and the octants are still boxes (`CAPTURE-FONT-1`).
+
 ## [0.6.6] - 2026-11-07
 
 `rdom-capture` **0.1.0** ships for the first time — an agent-friendly renderer, inspector and design loop for rdom-tui apps (`specs/CAPTURE.md`). The substrate it needs bumps: `rdom-core` 0.6.0 → **0.6.1**, `rdom-style` 0.6.0 → **0.6.1**, `rdom-css` 0.6.0 → **0.6.1**, `rdom-tui` 0.6.5 → **0.6.6** — all additive. `rdom-parser` is unchanged (0.6.0).

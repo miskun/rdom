@@ -14,3 +14,12 @@ Domain."). This is `unscii-16`, not `unscii-16-full`.
 
 rdom-capture's rasterizer draws text with it; nothing else of unscii is
 bundled.
+
+## Additions
+
+`rdom-additions.hex` holds glyphs unscii-16 lacks that TUI apps draw as
+markers, key names and chips (`✔ ✗ ✘ › ‹ ∙ ⏎ ⌃ ⌥ ⇤ ⇥ ⇅ ⇲ ⚿ ⏲ ⟳ �`;
+miskun/rdom#1), in the same format and metrics (8×16, 2-pixel strokes).
+They were drawn for rdom-capture and are licensed as the crate is (MIT).
+The rasterizer takes an addition only where unscii has no glyph; a test
+holds that none shadows one of unscii's.

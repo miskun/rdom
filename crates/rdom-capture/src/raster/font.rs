@@ -1,5 +1,8 @@
 //! The bundled bitmap font (`assets/unscii-16.hex`, public domain — see
-//! `assets/NOTICE.md`): 8×16 glyphs, a few 16×16, parsed once on first use.
+//! `assets/NOTICE.md`): 8×16 glyphs, a few 16×16, parsed once on first use,
+//! with the symbols TUI apps draw that unscii lacks drawn for rdom-capture
+//! in the same metrics (`assets/rdom-additions.hex`); an unscii glyph is
+//! never replaced.
 //! Its box-drawing, block and Braille glyphs are drawn for the 8×16 cell
 //! and meet their neighbours at its edges, so lines join exactly at every
 //! integer scale.
@@ -24,10 +27,17 @@ impl Glyph {
 }
 
 const FONT: &str = include_str!("../../assets/unscii-16.hex");
+const ADDITIONS: &str = include_str!("../../assets/rdom-additions.hex");
 
 fn glyphs() -> &'static HashMap<u32, Glyph> {
     static GLYPHS: OnceLock<HashMap<u32, Glyph>> = OnceLock::new();
-    GLYPHS.get_or_init(|| FONT.lines().filter_map(parse).collect())
+    GLYPHS.get_or_init(|| {
+        let mut all: HashMap<u32, Glyph> = FONT.lines().filter_map(parse).collect();
+        for (cp, glyph) in ADDITIONS.lines().filter_map(parse) {
+            all.entry(cp).or_insert(glyph);
+        }
+        all
+    })
 }
 
 /// One `.hex` line: `codepoint:bitmap`.
@@ -55,7 +65,21 @@ pub(crate) fn glyph(c: char) -> Option<&'static Glyph> {
 
 #[cfg(test)]
 mod tests {
-    use super::glyph;
+    use super::{ADDITIONS, FONT, glyph, parse};
+    use std::collections::HashSet;
+
+    /// The additions fill gaps only: none shadows an unscii glyph, each
+    /// line parses (a comment line excepted), and none is listed twice.
+    #[test]
+    fn the_additions_only_fill_unsciis_gaps() {
+        let unscii: HashSet<u32> = FONT.lines().filter_map(parse).map(|(cp, _)| cp).collect();
+        let mut seen = HashSet::new();
+        for line in ADDITIONS.lines().filter(|l| !l.starts_with('#')) {
+            let (cp, _) = parse(line).unwrap_or_else(|| panic!("unparsable: {line}"));
+            assert!(!unscii.contains(&cp), "{cp:04X} is unscii's");
+            assert!(seen.insert(cp), "{cp:04X} twice");
+        }
+    }
 
     #[test]
     fn the_font_covers_what_terminals_draw() {
@@ -75,5 +99,17 @@ mod tests {
         // A horizontal line reaches both edges, so neighbours join.
         let h = glyph('─').unwrap();
         assert!((0..16).any(|y| h.at(0, y) && h.at(7, y)));
+    }
+
+    /// Symbols TUI apps draw as state markers, key names and chips, which
+    /// unscii lacks (miskun/rdom#1): rdom draws them itself, so an image
+    /// shows the marker a terminal shows, not a box.
+    #[test]
+    fn the_font_covers_common_tui_symbols() {
+        for c in "✓✔✗✘›‹∙⏎⌃⌥⇥⇤⇅⇲⚿⏲⟳\u{FFFD}".chars() {
+            let g = glyph(c).unwrap_or_else(|| panic!("{c:?} ({:04X})", u32::from(c)));
+            assert!(!g.wide, "{c:?} is one cell");
+            assert!((0..16).any(|y| (0..8).any(|x| g.at(x, y))), "{c:?} has ink");
+        }
     }
 }
