@@ -125,8 +125,8 @@ pub trait Backend: io::Write {
         ImageSupport::HalfBlocks
     }
 
-    /// A cell's width and height in pixels, which images are sent at —
-    /// never part of layout. 8 × 16 where the terminal does not say.
+    /// A cell's width and height in pixels, which images are sent at and
+    /// keep their shape by — never part of layout. 8 × 16 where the terminal does not say.
     fn cell_pixels(&self) -> (u16, u16) {
         (8, 16)
     }

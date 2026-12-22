@@ -32,7 +32,9 @@ draw outside the grid and would need a second compositor for all of that.
 3. **A size in cells is that size; pixels only fill in what is not given.** `width: 10; height: 10` is 10 × 10 cells.
    With one side given the other follows the natural ratio; with neither, the natural size is taken at 8 image
    pixels a column and 16 a row, the scale media queries use, on every terminal. The terminal's real cell size
-   (asked at startup) sets the resolution pixels are rendered at, never layout. It amends DESIGN "Pixel lengths
+   (asked at startup) sets the resolution pixels are rendered at and the shape they are fitted by, never layout: where cells are
+   not twice as tall as wide, a box that follows the picture's ratio keeps a strip empty rather than distort it (decided
+   2026-12-22 on iTerm2's 14 × 34 cells, over sizing the box by the terminal). It amends DESIGN "Pixel lengths
    select, cells measure" for natural sizes and the `width` / `height` attributes only (which are CSS sizes at that
    scale, presentational hints as in HTML §15.4.3); CSS `width: 200px` stays invalid.
 4. **`object-fit` and `object-position` ship with it** (CSS Images 3 §5.5), because a gallery of equal frames

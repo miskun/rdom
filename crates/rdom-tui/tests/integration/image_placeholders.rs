@@ -72,7 +72,8 @@ fn unbase64(s: &str) -> Vec<u8> {
     out
 }
 
-/// The first marks of kitty's table: enough for these images.
+/// The first marks of kitty's table: enough for the images whose
+/// placeholders are checked; any later one reads as `MARKS.len()`.
 const MARKS: [char; 6] = [
     '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}',
 ];
@@ -132,7 +133,7 @@ fn read(text: &str) -> Vec<Op> {
                 let mut marks = rest.chars();
                 let mut n = || {
                     let m = marks.next().unwrap();
-                    MARKS.iter().position(|&x| x == m).unwrap()
+                    MARKS.iter().position(|&x| x == m).unwrap_or(MARKS.len())
                 };
                 let part = (n(), n());
                 rest = marks.as_str();
@@ -554,4 +555,51 @@ fn an_image_sent_halfway_is_sent_again() {
     let ops = read(std::str::from_utf8(bytes).unwrap());
     assert_eq!(sent(&ops).len(), 1);
     assert_eq!(placed(&ops).len(), 8);
+}
+
+/// The first image sent, as its pixel size and the rows and columns of it
+/// that are not transparent.
+fn drawn(css: &str, cell: (u16, u16)) -> ((u32, u32), (u32, u32)) {
+    let mut app = app(r#"<img id="i">"#, css);
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, quarters(320, 320));
+    app.terminal_mut().backend_mut().resize(80, 40);
+    app.terminal_mut()
+        .backend_mut()
+        .set_cell_pixels(cell.0, cell.1);
+    let ops = frame(&mut app);
+    let Some(Op::Send(_, (w, h), _, rgba)) = ops.iter().find(|op| matches!(op, Op::Send(..)))
+    else {
+        panic!("nothing sent")
+    };
+    let solid = |x: u32, y: u32| rgba[((y * w + x) * 4 + 3) as usize] > 127;
+    let across = (0..*w).filter(|&x| solid(x, h / 2)).count() as u32;
+    let down = (0..*h).filter(|&y| solid(w / 2, y)).count() as u32;
+    ((*w, *h), (across, down))
+}
+
+/// Cells are not twice as tall as wide everywhere: a square image is
+/// square on the screen, in the same box on every terminal, with a strip
+/// left beside it — unless the author's two sizes stretch it.
+#[test]
+fn a_picture_keeps_its_shape_on_any_cells() {
+    // A 20 x 10 cell box: 280 x 340 pixels, then 240 x 100.
+    for css in [
+        "#i { width: 20 }",
+        "#i { height: 10 }",
+        "#i { display: block; width: 20 }",
+    ] {
+        assert_eq!(drawn(css, (8, 16)), ((160, 160), (160, 160)), "{css}");
+        assert_eq!(drawn(css, (14, 34)), ((280, 340), (280, 280)), "{css}");
+        assert_eq!(drawn(css, (12, 10)), ((240, 100), (100, 100)), "{css}");
+    }
+    let fit = |fit: &str| format!("#i {{ width: 20; height: 10; object-fit: {fit} }}");
+    assert_eq!(drawn(&fit("contain"), (14, 34)).1, (280, 280));
+    // Cropped to the box, at the picture's own resolution.
+    let (size, solid) = drawn(&fit("cover"), (14, 34));
+    assert_eq!((size, solid), ((264, 320), (264, 320)));
+    assert_eq!(drawn(&fit("fill"), (14, 34)).1, (280, 340));
+    // A box of another ratio than the image's: stretched to it.
+    let css = "#i { aspect-ratio: 4; width: 40 }";
+    assert_eq!(drawn(css, (14, 34)).1, drawn(css, (14, 34)).0);
 }

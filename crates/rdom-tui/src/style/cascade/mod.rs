@@ -100,7 +100,9 @@ pub(crate) use registered::probe as registry_probe;
 pub(crate) use registered::{PropertyRegistry, active_registry};
 pub(crate) use scheme::{document_color_scheme, set_document_color_scheme};
 pub(crate) use starting::starting_style;
-pub(crate) use viewport::{document_viewport, set_document_viewport};
+pub(crate) use viewport::{
+    cell_stretch, document_viewport, set_cell_pixels, set_document_viewport,
+};
 mod colors;
 pub(crate) mod conditions;
 pub(crate) mod container;

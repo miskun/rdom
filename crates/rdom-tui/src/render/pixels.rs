@@ -6,13 +6,12 @@
 
 use std::sync::Arc;
 
-use crate::layout::ImageStyle;
-use crate::layout::LayoutRect;
+use crate::layout::{ImageStyle, LayoutRect, ObjectFit, Size};
 use crate::render::compose::{alpha_blend, canvas_bg};
 use crate::render::graphics::{CellImage, Surface};
 use crate::render::{Buffer, Rect, Style};
 use crate::runtime::builtins::image::{ImageData, ImageSlot};
-use crate::style::Color;
+use crate::style::{Color, ComputedStyle};
 
 type Rgba = [u8; 4];
 
@@ -36,10 +35,40 @@ pub(crate) struct Rendered {
     surface: Option<Arc<Surface>>,
 }
 
-/// Paint `slot` in the content box `inner`, clipped to `clip`.
+/// Where `data` is drawn in a content box `area` cells large, on cells
+/// `stretch` times taller than the ones the box was sized by, so that it
+/// has its own shape on the screen: by `object-fit`, except that `fill` in
+/// a box which follows the image's ratio — where a browser's `fill`
+/// distorts nothing — leaves a strip of the box instead of stretching.
+fn object_rect(
+    data: &ImageData,
+    computed: &ComputedStyle,
+    stretch: f64,
+    area @ [w, h]: [f64; 2],
+) -> [f64; 4] {
+    let style = &computed.image;
+    let (natural_w, natural_h) = data.natural_cells();
+    let sized_by_ratio = (matches!(computed.width, Size::Auto)
+        || matches!(computed.height, Size::Auto))
+        // Within the rounding of either side to cells.
+        && ((w * natural_h / natural_w - h).abs() <= 1.0
+            || (h * natural_w / natural_h - w).abs() <= 1.0);
+    if style.object_fit == ObjectFit::Fill && sized_by_ratio {
+        let contain = ImageStyle {
+            object_fit: ObjectFit::Contain,
+            object_position: style.object_position.clone(),
+        };
+        // The box, as the cells' shape would have it.
+        return contain.object_rect(area, [w, h / stretch]);
+    }
+    style.object_rect(area, [natural_w, natural_h / stretch])
+}
+
+/// Paint `slot`, styled `computed`, in the content box `inner`, clipped to
+/// `clip`, on cells `stretch` times taller than twice their width.
 pub(crate) fn paint(
     slot: &ImageSlot,
-    style: &ImageStyle,
+    (computed, stretch): (&ComputedStyle, f64),
     inner: LayoutRect,
     clip: Rect,
     buf: &mut Buffer,
@@ -58,11 +87,8 @@ pub(crate) fn paint(
         (right - left) as u16,
         (bottom - top) as u16,
     ];
-    let (natural_w, natural_h) = slot.data.natural_cells();
-    let object = style.object_rect(
-        [f64::from(inner.width), f64::from(inner.height)],
-        [natural_w, natural_h],
-    );
+    let area = [f64::from(inner.width), f64::from(inner.height)];
+    let object = object_rect(&slot.data, computed, stretch, area);
     let view = View { object, cells };
     let mut rendered = slot.rendered.borrow_mut();
     if rendered.as_ref().is_none_or(|r| r.view != view) {

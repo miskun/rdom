@@ -251,7 +251,13 @@ pub(super) fn paint_content(
     if let Some(slot) = crate::runtime::builtins::image::shown(dom, id) {
         if frame.visible {
             buf.painting(Some(id), PaintPart::Content, |buf| {
-                crate::render::pixels::paint(slot, &computed.image, inner, children_clip, buf)
+                crate::render::pixels::paint(
+                    slot,
+                    (computed, crate::style::cascade::cell_stretch(dom)),
+                    inner,
+                    children_clip,
+                    buf,
+                )
             });
         }
         return;
