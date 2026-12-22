@@ -84,6 +84,7 @@ mod effects;
 mod flex;
 mod font;
 mod grid;
+mod image;
 mod mask;
 mod motion;
 mod multicol;

@@ -37,6 +37,7 @@
 //! - `transform` — the CSS Transforms values
 //! - `effects` — `EffectsStyle`, the computed transform, filter and
 //!   compositing group
+//! - `image` — the replaced-element values, with `ImageStyle`
 //! - `multicol` — the Multi-column and Fragmentation values, with
 //!   `MulticolStyle` and `FragmentationStyle`
 
@@ -59,6 +60,7 @@ mod grid;
 mod grid_areas;
 mod grid_placement;
 mod grid_style;
+mod image;
 mod keywords;
 mod line_clamp;
 mod line_height;
@@ -117,6 +119,7 @@ pub use grid::{
 pub use grid_areas::{GridTemplateAreas, NamedArea};
 pub use grid_placement::{GridAutoFlow, GridLine};
 pub use grid_style::GridStyle;
+pub use image::{ImageStyle, ObjectFit, ObjectPosition};
 pub use keywords::{
     BoxSizing, CaretColor, CaretTextColor, Direction, Display, FlexDirection, FlexWrap, Flow,
     Overlay, PointerEvents, Position, ScrollBehavior, TextDecoration, TextDirection, UserSelect,

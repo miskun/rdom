@@ -28,6 +28,7 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | `runtime/animation/custom.rs` | 505 |
   | `render/inline/packer/mod.rs` | 503 |
   | `runtime/animation/mod.rs` | 503 |
+  | `style/dirty_tracker/mod.rs` | 502 |
   | `rdom-style/src/stylesheet/mod.rs` | 503 |
   | `rdom-style/src/animation/value.rs` | 501 |
 

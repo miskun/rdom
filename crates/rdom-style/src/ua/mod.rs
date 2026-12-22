@@ -27,7 +27,7 @@
 //! 10. Focus indicator (the FOCUS-VOCAB-1 allowlist + scrollbar accent)
 //! 11. Toggle widgets (`<input type=checkbox/radio>` + state glyphs)
 //! 12. Select widget (`<select>`, `<option>`, `<optgroup>`)
-//! 13. Canvas
+//! 13. Images, canvas
 //! 14. Tables
 //! 15. Gauge widgets (`<progress>`, `<meter>`)
 //! 16. Range slider (`<input type=range>`)

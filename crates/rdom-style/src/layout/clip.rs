@@ -204,7 +204,7 @@ impl BasicShape {
 
 /// A length against `basis`: a bare percentage exactly, a math function
 /// against the basis rounded to a cell.
-fn percent_of(l: &Length, basis: f64) -> f64 {
+pub(super) fn percent_of(l: &Length, basis: f64) -> f64 {
     match l {
         Length::Calc(e) => match **e {
             CalcExpr::Percent(p) => p / 100.0 * basis,

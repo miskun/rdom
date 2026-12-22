@@ -31,6 +31,10 @@ pub(super) enum Placed<'a> {
 }
 
 impl Placed<'_> {
+    fn is_replaced(&self, dom: &Dom<TuiExt>) -> bool {
+        matches!(self, Placed::Element(id) if crate::render::layout_pass::replaced::is_replaced(dom, *id))
+    }
+
     /// The box's intrinsic size keywords on one axis.
     fn keywords<'d>(
         &'d self,
@@ -216,8 +220,10 @@ pub(super) fn compute_placed_rect(
         &c.margin.top,
         &c.margin.bottom,
     );
+    // So is a replaced element's (CSS 2.1 §10.3.8, §10.6.5).
+    let replaced = placed.is_replaced(dom);
     let fit = |size: &Size, aligned: bool| match size {
-        Size::Auto if aligned => Size::Intrinsic(IntrinsicSize::FitContent),
+        Size::Auto if aligned || replaced => Size::Intrinsic(IntrinsicSize::FitContent),
         other => other.clone(),
     };
     let (width_size, height_size) = (

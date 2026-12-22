@@ -164,3 +164,14 @@ fn transform_origin_and_box_parse() {
     assert!(!inherits("transform-origin"));
     assert!(!inherits("transform-box"));
 }
+
+/// Transforms 1 §6: beside a length, the first value is across and the
+/// second down, so only two keywords go in either order.
+#[test]
+fn transform_origin_swaps_only_keywords() {
+    let mut s = TuiStyle::new();
+    assert!(set("transform-origin", "top left", &mut s).is_ok());
+    for bad in ["2 left", "top 2"] {
+        assert!(set("transform-origin", bad, &mut s).is_err(), "{bad}");
+    }
+}

@@ -10,6 +10,10 @@
 //!   matched case-sensitively; `<ul type>` / `<li type>`: `none`, `disc`,
 //!   `circle`, `square`, matched ASCII case-insensitively.
 //!
+//! And an `<img>`'s dimension attributes (HTML §15.4.3): `width` /
+//! `height` in pixels, eight a column and sixteen a row (IMAGES), or in
+//! percent.
+//!
 //! (`ol[reversed]` without `start` is the UA rule `counter-reset:
 //! reversed(list-item)`. HTML §15.3.8 writes the `type` mappings as
 //! selectors with the `s` / `i` attribute flags — `ol[type=a s]` — that
@@ -19,7 +23,7 @@
 use rdom_core::{Dom, NodeId};
 
 use crate::ext::TuiExt;
-use crate::layout::ListStyleType;
+use crate::layout::{ListStyleType, Size};
 use crate::style::{CounterOp, CounterStyle, TuiStyle};
 
 /// The presentational hints of the element `id`, `None` when it has
@@ -48,6 +52,18 @@ pub(super) fn presentational_hints(dom: &Dom<TuiExt>, id: NodeId) -> Option<TuiS
             }
         }
         "ul" => {}
+        "img" => {
+            let size = |name, pixels| {
+                node.get_attribute(name)
+                    .and_then(|v| parse_html_dimension(v, pixels))
+            };
+            if let Some(width) = size("width", 8.0) {
+                hint(&|s| s.width(width.clone()));
+            }
+            if let Some(height) = size("height", 16.0) {
+                hint(&|s| s.height(height.clone()));
+            }
+        }
         _ => return None,
     }
     if let Some(list_type) = node.get_attribute("type").and_then(|t| list_type(tag, t)) {
@@ -82,6 +98,28 @@ fn list_type(tag: &str, value: &str) -> Option<ListStyleType> {
         .into_iter()
         .find(|k| value.eq_ignore_ascii_case(k))
         .and_then(named)
+}
+
+/// HTML §2.3.4.4 "rules for parsing dimension values": a number with an
+/// optional fraction, then `%` or anything else. Lengths are in cells of
+/// `pixels` image pixels, at least one unless the length is zero.
+fn parse_html_dimension(s: &str, pixels: f32) -> Option<Size> {
+    let s = s.trim_start_matches([' ', '\t', '\n', '\u{c}', '\r']);
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let mut end = digits(s);
+    if end == 0 {
+        return None;
+    }
+    if s[end..].starts_with('.') {
+        end += 1 + digits(&s[end + 1..]);
+    }
+    let value: f32 = s[..end].parse().ok()?;
+    if s[end..].starts_with('%') {
+        return Some(Size::Percent(value));
+    }
+    let least = if value > 0.0 { 1.0 } else { 0.0 };
+    // Saturating: an absurd length is the longest one.
+    Some(Size::Fixed((value / pixels).round().max(least) as u16))
 }
 
 /// HTML §2.3.4.1 "rules for parsing integers": leading ASCII whitespace

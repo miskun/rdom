@@ -133,6 +133,11 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
                 "attr(label)",
             ),
         ),
+        // ── Images ──
+        // An `<img>` without its picture shows its alternative text
+        // (HTML §15.4.2); one with it has no pseudo-elements.
+        ("img", TuiStyle::new().display(Display::Inline)),
+        ("img::before", css(TuiStyle::new(), "content", "attr(alt)")),
         // ── Canvas ──
         // `<canvas>` is a raw-buffer escape hatch. When a
         // paint callback is registered via

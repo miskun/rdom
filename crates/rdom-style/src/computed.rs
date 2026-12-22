@@ -277,6 +277,9 @@ pub struct ComputedStyle {
     /// The transform, filter and compositing properties (`translate`,
     /// `transform`, …); none inherit.
     pub effects: crate::Shared<crate::layout::EffectsStyle>,
+    /// The replaced-element properties (`object-fit`, `object-position`);
+    /// none inherit.
+    pub image: crate::Shared<crate::layout::ImageStyle>,
     /// The table properties (CSS 2.1 §17): `table-layout`, `caption-side`.
     pub table: crate::layout::TableStyle,
     /// The CSS Multi-column 1 properties (`column-count`, `column-width`,

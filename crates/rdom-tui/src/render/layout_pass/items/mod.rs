@@ -66,6 +66,12 @@ impl Item {
         }
     }
 
+    /// Whether the item is a replaced element.
+    pub(in crate::render::layout_pass) fn is_replaced(&self, dom: &Dom<TuiExt>) -> bool {
+        self.node()
+            .is_some_and(|id| crate::render::layout_pass::replaced::is_replaced(dom, id))
+    }
+
     /// The element, for an element item.
     pub(in crate::render::layout_pass) fn node(&self) -> Option<NodeId> {
         match self {

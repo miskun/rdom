@@ -114,6 +114,7 @@ impl ComputedStyle {
             text: crate::layout::TextStyle::default(),
             ui: crate::Shared::default(),
             effects: crate::Shared::default(),
+            image: crate::Shared::default(),
             table: crate::layout::TableStyle::default(),
             multicol: crate::Shared::default(),
             fragmentation: crate::layout::FragmentationStyle::default(),

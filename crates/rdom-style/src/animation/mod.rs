@@ -20,6 +20,7 @@ mod clip;
 mod composite_tests;
 mod entry;
 mod filter;
+mod image;
 mod length;
 mod multicol;
 mod size;

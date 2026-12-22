@@ -98,22 +98,23 @@ pub use layout::{
     EmptyCells, FieldSizing, FilterFunction, FilterList, FlexBasis, FlexDirection, FlexWrap, Float,
     FloatSide, Flow, Font, FontFamily, FontSize, FontSizeKeyword, FontStretch, FontStretchKeyword,
     FontStyle, FontVariant, FontWeight, FragmentationStyle, GapValue, GeometryBox, GridAutoFlow,
-    GridLine, GridStyle, GridTemplate, GridTemplateAreas, Hyphens, InterpolateSize, IntrinsicSize,
-    Isolation, LayoutRect, Length, LineBreak, LineHeight, LineNameItem, LineNameList,
-    ListStyleImage, ListStylePosition, ListStyleType, Margin, MarginTrim, MarginValue, MarkerSide,
-    MaxSize, MinSize, MotionStyle, MulticolStyle, NamedArea, OutlineColor, OutlineStyle, Overflow,
-    OverflowAlign, OverflowClipMargin, OverflowWrap, Overlay, OverscrollBehavior, Padding,
-    PaddingValue, PaintLength, PositionAnchor, PositionArea, PositionTryOrder, PositionVisibility,
-    RepeatCount, RepeatStyle, Resize, Rotate, Scale, ScrollPadding, ScrollSnapAlign,
-    ScrollSnapAxis, ScrollSnapStop, ScrollSnapStrictness, ScrollSnapType, ScrollbarColor,
-    ScrollbarGutter, ScrollbarWidth, ShapeRadius, Sides, Size, SnapAlign, Spacing, SystemFont,
-    TabSize, TableLayout, TablePart, TableStyle, TextAlign, TextAlignKeyword, TextAlignLast,
-    TextCase, TextDecoration, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
-    TextDecorationThickness, TextDecorations, TextDirection, TextIndent, TextJustify, TextOverflow,
-    TextOverflowSide, TextStyle, TextTransform, TextUnderlineOffset, TextUnderlinePosition,
-    TextWrapMode, TextWrapStyle, TrackBreadth, TrackList, TrackListItem, TrackRepeat, TrackSize,
-    TransformBox, TransformFunction, TransformList, TransformOrigin, Translate, TranslateFunction,
-    TryFallback, TryTactic, UiStyle, UserSelect, VerticalAlign, Visibility, VisualBox, WhiteSpace,
+    GridLine, GridStyle, GridTemplate, GridTemplateAreas, Hyphens, ImageStyle, InterpolateSize,
+    IntrinsicSize, Isolation, LayoutRect, Length, LineBreak, LineHeight, LineNameItem,
+    LineNameList, ListStyleImage, ListStylePosition, ListStyleType, Margin, MarginTrim,
+    MarginValue, MarkerSide, MaxSize, MinSize, MotionStyle, MulticolStyle, NamedArea, ObjectFit,
+    ObjectPosition, OutlineColor, OutlineStyle, Overflow, OverflowAlign, OverflowClipMargin,
+    OverflowWrap, Overlay, OverscrollBehavior, Padding, PaddingValue, PaintLength, PositionAnchor,
+    PositionArea, PositionTryOrder, PositionVisibility, RepeatCount, RepeatStyle, Resize, Rotate,
+    Scale, ScrollPadding, ScrollSnapAlign, ScrollSnapAxis, ScrollSnapStop, ScrollSnapStrictness,
+    ScrollSnapType, ScrollbarColor, ScrollbarGutter, ScrollbarWidth, ShapeRadius, Sides, Size,
+    SnapAlign, Spacing, SystemFont, TabSize, TableLayout, TablePart, TableStyle, TextAlign,
+    TextAlignKeyword, TextAlignLast, TextCase, TextDecoration, TextDecorationLine,
+    TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextDecorations,
+    TextDirection, TextIndent, TextJustify, TextOverflow, TextOverflowSide, TextStyle,
+    TextTransform, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, TextWrapStyle,
+    TrackBreadth, TrackList, TrackListItem, TrackRepeat, TrackSize, TransformBox,
+    TransformFunction, TransformList, TransformOrigin, Translate, TranslateFunction, TryFallback,
+    TryTactic, UiStyle, UserSelect, VerticalAlign, Visibility, VisualBox, WhiteSpace,
     WhiteSpaceCollapse, WillChange, WordBreak, WritingMode, ZIndex,
 };
 pub use node::{TuiNodeExt, TuiNodeMutExt};
@@ -147,6 +148,7 @@ pub use runtime::animation::{AnimationInfo, AnimationKind, Longhand};
 /// `render::RenderContext` was removed in `RENDERCTX-DEDUP-1`.)
 pub use runtime::builtins::canvas::RenderContext;
 pub use runtime::builtins::form::SubmitOutcome;
+pub use runtime::builtins::image::{ImageData, ImageDataError};
 /// A `popover` attribute's state (HTML §6.12), what
 /// [`runtime::builtins::popover::popover_state`] returns.
 pub use runtime::builtins::popover::PopoverState;
@@ -170,13 +172,13 @@ pub use style::{
     AnchorDeclarations, CascadeExt, Color, ColorContext, ColorDepth, ColorFunction, ColorScheme,
     ColorSchemeList, ComputedStyle, Content, ContentContext, CounterOp, CounterStyle,
     CounterStyleName, CustomValue, DirtyTracker, EffectsDeclarations, FontDeclarations,
-    FragmentationDeclarations, GridDeclarations, ImportantMask, LayerId, MaskDeclarations,
-    Modifier, MotionDeclarations, MulticolDeclarations, PropertyRegistration, PropertySyntax,
-    PropertySyntaxError, PseudoElementTarget, QuoteKind, QuotePair, Quotes, RegisterPropertyError,
-    Rule, RuleContext, RuleOrigin, Shared, SourceFile, SourceLocation, Specificity, StyleError,
-    StyleSelector, Stylesheet, SystemColor, TableDeclarations, TextDeclarations,
-    TextDecorationDeclarations, TuiColor, TuiStyle, UiDeclarations, UserActionState, Value, VarMap,
-    parse_color, pseudo_element_names, resolve_tui_color,
+    FragmentationDeclarations, GridDeclarations, ImageDeclarations, ImportantMask, LayerId,
+    MaskDeclarations, Modifier, MotionDeclarations, MulticolDeclarations, PropertyRegistration,
+    PropertySyntax, PropertySyntaxError, PseudoElementTarget, QuoteKind, QuotePair, Quotes,
+    RegisterPropertyError, Rule, RuleContext, RuleOrigin, Shared, SourceFile, SourceLocation,
+    Specificity, StyleError, StyleSelector, Stylesheet, SystemColor, TableDeclarations,
+    TextDeclarations, TextDecorationDeclarations, TuiColor, TuiStyle, UiDeclarations,
+    UserActionState, Value, VarMap, parse_color, pseudo_element_names, resolve_tui_color,
 };
 pub use style::{
     AnimationComposition, AnimationDirection, AnimationDuration, AnimationFillMode, AnimationName,

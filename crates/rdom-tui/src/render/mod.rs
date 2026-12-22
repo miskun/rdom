@@ -27,6 +27,7 @@ pub(crate) mod highlight_index;
 pub mod inline;
 pub mod layout_pass;
 pub mod paint_pass;
+pub(crate) mod pixels;
 pub mod rect;
 pub(crate) mod resizer;
 pub mod sgr;

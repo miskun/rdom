@@ -409,7 +409,7 @@ fn aspect_base(
     let Item::Element(id) = item else {
         return None;
     };
-    let ratio = c.aspect_ratio?;
+    let ratio = crate::render::layout_pass::replaced::used_ratio(dom, *id, c)?;
     let (cross_dir, cross_size) = match direction {
         Direction::Row => (Direction::Column, &c.height),
         Direction::Column => (Direction::Row, &c.width),
@@ -422,12 +422,17 @@ fn aspect_base(
         Direction::Row => item.height_basis_is_definite(dom).then_some(budgets.cross),
         Direction::Column => Some(budgets.cross),
     };
-    let cross = Keywords::new(dom, *id, c, cross_dir, budgets.main, cb_width).size(
-        cross_size,
-        basis,
-        budgets.cross,
-    )?;
-    crate::render::layout_pass::box_sizing::aspect_cross_from_main(
-        cross, ratio, cross_dir, c, cb_width,
-    )
+    let kw = Keywords::new(dom, *id, c, cross_dir, budgets.main, cb_width);
+    let cross = kw.size(cross_size, basis, budgets.cross)?;
+    // The *used* cross size: within its own limits.
+    let (min, max) = match cross_dir {
+        Direction::Row => (&c.min_width, &c.max_width),
+        Direction::Column => (&c.min_height, &c.max_height),
+    };
+    let cross = kw.sizer().floor(crate::layout::clamp_size(
+        cross,
+        kw.min(min, basis, budgets.cross),
+        kw.max(max, basis, budgets.cross),
+    ));
+    crate::render::layout_pass::replaced::transfer(dom, *id, c, ratio, (cross, cross_dir), cb_width)
 }

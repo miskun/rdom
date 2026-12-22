@@ -130,6 +130,9 @@ const PROPERTY_NAMES: &[&str] = &[
     "mix-blend-mode",
     "isolation",
     "background-blend-mode",
+    // CSS Images 3
+    "object-fit",
+    "object-position",
     // CSS Masking 1
     "clip-path",
     "clip",

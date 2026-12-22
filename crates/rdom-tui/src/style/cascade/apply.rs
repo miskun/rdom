@@ -200,6 +200,9 @@ pub(super) fn apply_style(
         effects.mix_blend_mode: MIX_BLEND_MODE,
         effects.isolation: ISOLATION,
         effects.background_blend_mode: BACKGROUND_BLEND_MODE,
+        // CSS Images 3 §5.5–§5.6; none inherit.
+        image.object_fit: OBJECT_FIT,
+        image.object_position: OBJECT_POSITION,
         // CSS Masking 1 §5.1; not inherited.
         effects.clip_path: CLIP_PATH,
         // CSS 2.1 §11.1.2; not inherited.

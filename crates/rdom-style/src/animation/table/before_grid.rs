@@ -235,6 +235,13 @@ pub(super) const BEFORE_GRID: &[Entry] = &[
     e("mix-blend-mode", NotAnimatable, None),
     e("isolation", NotAnimatable, None),
     e("background-blend-mode", NotAnimatable, None),
+    // CSS Images 3 §5.5–§5.6
+    e("object-fit", Discrete, steps!(image.object_fit)),
+    e(
+        "object-position",
+        RepeatableList,
+        value!(image.object_position),
+    ),
     // CSS Masking 1 §5.1: by computed value (basic shapes of one kind).
     e("clip-path", ByComputedValue, value!(effects.clip_path)),
     // CSS 2.1 §11.1.2, Masking 1 §6.1: by computed value, as a rectangle.

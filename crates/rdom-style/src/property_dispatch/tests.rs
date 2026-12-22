@@ -130,6 +130,8 @@ fn canonical_values() -> &'static [(&'static str, &'static str)] {
         ("mix-blend-mode", "multiply"),
         ("isolation", "isolate"),
         ("background-blend-mode", "screen, difference"),
+        ("object-fit", "cover"),
+        ("object-position", "0% 2"),
         ("clip-path", "inset(1 2 round 1) padding-box"),
         ("clip", "rect(0, 3, 1, auto)"),
         (

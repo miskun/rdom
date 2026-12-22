@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — `rdom-style`, `rdom-tui`
+
+- **`<img>` shows pixels** (IMAGES phase 1, `specs/IMAGES.md`): `runtime::builtins::image::set_image(dom, img, ImageData::new(w, h, rgba)?)` turns an `<img>` into a replaced element — a box of its natural size (8 image pixels a column, 16 a row), or following its natural ratio from one given side, that floats, flexes, clips, scrolls and stacks as any box — drawn as half blocks in every terminal with 256 colors or more. Without pixels it shows its `alt` text. `image` reads them back, `clear_image` takes them off.
+- **`object-fit` and `object-position`** (CSS Images 3 §5.5–§5.6), animated as the spec says (`object-fit` discretely, `object-position` by computed value). A `clip-path`'s `<position>` takes the same grammar now: the four-value form (`circle(2 at right 2 bottom 3)`) parses, and `at 2 left`, which CSS does not allow, is dropped.
+- **The `width` / `height` attributes of `<img>`** are presentational hints (HTML §15.4.3).
+
+### Changed — `rdom-capture`
+
+- **The audits' color checks leave out an image's pixels** (`contrast`, `palette`, `depth-loss`, `tokens`): they judge the colors CSS chose.
+
+### Changed — `rdom-style`
+
+- **`ComputedStyle` and `TuiStyle` have an `image` field** (the two properties above): code that builds either by naming every field adds it, or ends in `..ComputedStyle::initial()` / `..TuiStyle::new()`.
+
+### Changed — `rdom-tui`
+
+- **An `<img>` is inline and shows its `alt` text**: it was a block box of nothing.
+
+### Fixed — `rdom-tui`
+
+- **An `aspect-ratio` box with padding or a border is no longer too tall**: a content-sized `content-box` one in block flow counted its vertical padding and border twice.
+- **An absolutely positioned inline element has a rect** (CSS 2.1 §9.7): `bounding_rect()`, `client_rects()` and the inspector's `box_model` gave a `<span>` or `<b>` with `position: absolute` a zero rect or none, and `rdom-capture`'s outline left it out.
+- **`flush_layout` lays out after `DirtyTracker::mark_dirty`** when a `flush_style` came between: it answered `Current` for the old geometry.
+- **A column flex item's height follows its limited width through `aspect-ratio`** (CSS Flexbox §9.2 step 3.B): `width: 100%; max-width: 20` sized the height from the 100%.
+- **`transform-origin` drops `2 left` and `top 2`**, which its grammar does not allow (only two keywords may come in either order).
+
 ## [rdom-capture 0.1.1] - 2026-11-24
 
 Only `rdom-capture` bumps (0.1.0 → **0.1.1**); the other crates are unchanged.

@@ -68,3 +68,18 @@ fn an_automatic_height_follows_the_width() {
     );
     assert_eq!(rect(&dom, "a").1, 1, "a scroll container keeps the ratio");
 }
+
+/// §5.1: the ratio sizes the content box of a `content-box` element, and
+/// its padding and border come on top once — of the transferred height,
+/// and of the content's where that is taller.
+#[test]
+fn an_automatic_height_counts_the_edges_once() {
+    let mut dom = doc(r#"<div id="a"></div>"#);
+    let css = "#a { width: 10; aspect-ratio: 2; border: solid; padding: 1 }";
+    styled(&mut dom, css, 40, 30);
+    assert_eq!(rect(&dom, "a"), (14, 9));
+    let mut dom = doc(r#"<div id="a">one two three</div>"#);
+    let css = "#a { width: 5; aspect-ratio: 5; border: solid }";
+    styled(&mut dom, css, 40, 30);
+    assert_eq!(rect(&dom, "a"), (7, 5));
+}

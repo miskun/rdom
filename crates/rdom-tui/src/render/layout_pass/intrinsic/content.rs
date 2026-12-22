@@ -31,6 +31,16 @@ pub(super) fn measure_content(
     containing_block_width: u16,
     measure: Measure,
 ) -> u16 {
+    if let Some(size) = crate::render::layout_pass::replaced::auto_size(
+        dom,
+        id,
+        computed,
+        direction,
+        cross_budget,
+        containing_block_width,
+    ) {
+        return size;
+    }
     if crate::render::layout_pass::multicol::is_multicol(computed) {
         return multicol_content(
             dom,

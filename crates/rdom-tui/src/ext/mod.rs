@@ -456,6 +456,10 @@ pub struct TuiExt {
     /// See `runtime::builtins::canvas` for the registration helpers.
     pub canvas_paint: Option<crate::runtime::builtins::canvas::CanvasPaint>,
 
+    /// `<img>` only: its decoded pixels (`runtime::builtins::image`).
+    /// `None` until they are set: the element then shows its `alt` text.
+    pub(crate) image: Option<std::rc::Rc<crate::runtime::builtins::image::ImageSlot>>,
+
     // ── Form state (P7-VALIDATION-1, P7G-SUBMIT-REENTRY-1) ───────────
     /// Custom validity, the user-edited flag, a `<form>`'s "firing
     /// submission events" flag and the compiled `pattern`, boxed on
@@ -485,6 +489,9 @@ impl TuiExt {
 /// input cloning steps propagate, are copied with the other attributes;
 /// see DIVERGENCES).
 ///
+/// An `<img>`'s pixels are copied too (HTML §4.8.4.3.5: a clone updates
+/// its image data as the original did).
+///
 /// **Reset** (HTML copies none of it): the custom validity message, the
 /// "last changed by a user edit" flag and a `<form>`'s "firing
 /// submission events" flag; scroll offsets and the smooth scroll in
@@ -506,6 +513,7 @@ impl Clone for TuiExt {
             default_value: self.default_value.clone(),
             default_checked: self.default_checked,
             default_selected: self.default_selected,
+            image: self.image.clone(),
             ..Self::default()
         }
     }

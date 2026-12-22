@@ -271,6 +271,13 @@ impl ComputedStyle {
             let [x, y, z] = lengths;
             self.effects.transform_origin = crate::layout::TransformOrigin::new(x, y, z);
         }
+        // CSS Images 3 §5.6: the position's lengths.
+        if needs(&self.image.object_position.x) || needs(&self.image.object_position.y) {
+            let at = &mut self.image.object_position;
+            for l in [&mut at.x, &mut at.y] {
+                absolutize(l, vp, Length::Calc, |v| Length::Cells(cells_i32(v)));
+            }
+        }
         for inset in [
             &mut self.top,
             &mut self.right,

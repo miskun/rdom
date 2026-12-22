@@ -403,6 +403,8 @@ impl DirtyTracker {
     /// only when necessary.
     pub fn mark_dirty(&self, dom: &mut Dom<TuiExt>, id: NodeId) {
         let mut state = self.inner.borrow_mut();
+        // Counted as a record is: the last layout no longer matches.
+        state.records = state.records.wrapping_add(1);
         mark_style_dirty(dom, &mut state, id);
     }
 

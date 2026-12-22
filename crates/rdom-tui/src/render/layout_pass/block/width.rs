@@ -217,7 +217,7 @@ fn ratio_width(
     (cb, container_height): (u16, Option<u16>),
 ) -> Option<u16> {
     use crate::layout::Size;
-    let ratio = computed.aspect_ratio?;
+    let ratio = crate::render::layout_pass::replaced::used_ratio(dom, id, computed)?;
     if computed.flow == crate::layout::Flow::Table {
         return None;
     }
@@ -233,6 +233,11 @@ fn ratio_width(
             }
         })
     });
+    // A replaced element's (CSS 2.1 §10.3.4): its natural width where no
+    // height decides it.
+    if crate::render::layout_pass::replaced::is_replaced(dom, id) {
+        return crate::render::layout_pass::replaced::auto_width(dom, id, computed, basis, cb);
+    }
     let height = match &computed.height {
         Size::Fixed(n) => Some(*n),
         Size::Percent(_) | Size::Calc(_) => basis.and_then(|b| computed.height.cells(Some(b))),

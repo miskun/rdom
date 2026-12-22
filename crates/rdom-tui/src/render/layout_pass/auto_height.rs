@@ -63,12 +63,13 @@ pub(crate) fn resolve_auto_height(
         Some(width) => {
             let sizer = Sizer::vertical(computed, containing_block_width);
             block::ratio_height(
+                dom,
+                id,
                 computed,
-                width,
-                sizer.outer(content_height),
+                (width, content_height.saturating_add(sizer.chrome())),
                 containing_block_width,
             )
-            .map_or(content_height, |h| sizer.inner(h))
+            .map_or(content_height, |h| h.saturating_sub(sizer.chrome()))
         }
         None => content_height,
     };
@@ -117,6 +118,9 @@ pub(crate) fn is_content_sized(dom: &Dom<TuiExt>, id: NodeId, computed: &Compute
         _ => false,
     };
     content_keyword && computed.flow.is_block_flow()
+        // A replaced element has no content to resolve it from: its height
+        // came with its width (CSS 2.1 §10.6.2).
+        && !super::replaced::is_replaced(dom, id)
         && parent_is_block_flow
         && !is_out_of_flow_positioned
         // A cell is as tall as its rows (CSS 2.1 §17.5.3).

@@ -230,6 +230,8 @@ define_fields! {
     MixBlendMode => effects.mix_blend_mode : MIX_BLEND_MODE,
     Isolation => effects.isolation : ISOLATION,
     BackgroundBlendMode => effects.background_blend_mode : BACKGROUND_BLEND_MODE,
+    ObjectFit => image.object_fit : OBJECT_FIT,
+    ObjectPosition => image.object_position : OBJECT_POSITION,
     ClipPath => effects.clip_path : CLIP_PATH,
     Clip => effects.clip : CLIP,
     ColumnCount => multicol.column_count : COLUMN_COUNT,

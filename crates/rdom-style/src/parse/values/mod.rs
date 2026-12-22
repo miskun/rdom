@@ -33,6 +33,8 @@
 //! - `filter.rs` — Filter Effects 1 / 2: `filter`, `backdrop-filter`.
 //! - `clip.rs` — CSS Masking 1 `clip-path` and CSS Shapes 1's basic shapes.
 //! - `mask.rs` — the mask properties, kept as text.
+//! - `image.rs` — `object-fit`, `object-position`; `position.rs` the
+//!   `<position>` grammar they and the basic shapes share
 //! - `blend.rs` — Compositing and Blending: `mix-blend-mode`, `isolation`,
 //!   `background-blend-mode`.
 //! - `transform.rs` — CSS Transforms 1 / 2: `translate`, `transform`,
@@ -69,6 +71,7 @@ mod grid;
 mod grid_areas;
 mod grid_placement;
 mod grid_shorthand;
+mod image;
 mod inline;
 mod keyword;
 mod length;
@@ -79,6 +82,7 @@ mod multicol;
 mod number;
 mod numeric;
 mod outline;
+mod position;
 mod scroll;
 mod scrollbar;
 
@@ -169,6 +173,7 @@ pub use grid_shorthand::{
     GridShorthand, GridTemplateShorthand, parse_grid_shorthand, parse_grid_template_shorthand,
     serialize_grid_shorthand, serialize_grid_template_shorthand,
 };
+pub use image::{parse_object_fit, parse_object_position};
 pub use inline::{
     parse_line_height, parse_vertical_align, serialize_line_height, serialize_vertical_align,
 };

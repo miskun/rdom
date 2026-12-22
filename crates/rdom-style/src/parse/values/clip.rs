@@ -188,50 +188,13 @@ fn radii_and_position(inner: &[Token]) -> Option<(Vec<&[Token]>, [Length; 2])> {
         .iter()
         .position(|p| keyword(p).as_deref() == Some("at"));
     let (radii, position) = match at {
-        Some(i) => (parts[..i].to_vec(), position(&parts[i + 1..])?),
+        Some(i) => (
+            parts[..i].to_vec(),
+            super::position::position(&parts[i + 1..])?,
+        ),
         None => (parts, [percent(50.0), percent(50.0)]),
     };
     Some((radii, position))
-}
-
-/// A `<position>` of one or two values — keywords in either order when
-/// both are keywords — each a keyword's percentage or a length.
-fn position(parts: &[&[Token]]) -> Option<[Length; 2]> {
-    // (vertical, horizontal, value)
-    let read = |c: &[Token]| -> Option<(bool, bool, Length)> {
-        Some(match keyword(c).as_deref() {
-            Some("left") => (false, true, percent(0.0)),
-            Some("right") => (false, true, percent(100.0)),
-            Some("top") => (true, false, percent(0.0)),
-            Some("bottom") => (true, false, percent(100.0)),
-            Some("center") => (true, true, percent(50.0)),
-            Some(_) => return None,
-            None => (true, true, lp(c, Range::Any)?),
-        })
-    };
-    match parts {
-        [a] => {
-            let (v, h, l) = read(a)?;
-            Some(if h {
-                [l, percent(50.0)]
-            } else {
-                debug_assert!(v);
-                [percent(50.0), l]
-            })
-        }
-        [a, b] => {
-            let (a_v, a_h, a) = read(a)?;
-            let (b_v, b_h, b) = read(b)?;
-            if a_h && b_v {
-                Some([a, b])
-            } else if a_v && b_h {
-                Some([b, a])
-            } else {
-                None
-            }
-        }
-        _ => None,
-    }
 }
 
 /// `clip` (CSS 2.1 §11.1.2): `auto | rect(<top>, <right>, <bottom>,

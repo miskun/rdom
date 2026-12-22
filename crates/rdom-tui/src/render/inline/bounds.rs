@@ -11,6 +11,16 @@ use crate::ext::TuiExt;
 use crate::layout::{Display, LayoutRect};
 use crate::node::TuiNodeExt;
 
+/// Whether a box styled `computed` is an inline box of its block's lines,
+/// with fragments and no rect of its own: `inline`, not atomic, and not
+/// absolutely positioned — such a box is blockified (CSS 2.1 §9.7) and
+/// layout places it.
+pub(crate) fn is_inline_box(computed: &crate::style::ComputedStyle) -> bool {
+    computed.display == Display::Inline
+        && !computed.is_atomic_inline()
+        && !super::generated::is_out_of_flow(computed)
+}
+
 /// The bounding box of the fragments of the inline element `id` — its
 /// text, its atoms and its generated runs, where they are drawn — in its
 /// block's lines; `None` when it has none (or is not inline).

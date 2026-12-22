@@ -291,6 +291,8 @@ const SAMPLES: &[(&str, &str, &str, Mid)] = &[
         Is("grayscale(0.5)"),
     ),
     ("backdrop-filter", "none", "invert(1)", Is("invert(0.5)")),
+    ("object-fit", "fill", "cover", Flips),
+    ("object-position", "0 0", "2 4", Is("1 2")),
     ("clip-path", "inset(2)", "inset(4)", Is("inset(3)")),
     (
         "clip",

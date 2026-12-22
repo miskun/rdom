@@ -93,6 +93,7 @@ mod filter;
 mod float;
 mod font;
 mod grid;
+mod image;
 mod importance;
 mod inherited;
 mod inline;
@@ -151,6 +152,8 @@ mod grid_areas_tests;
 mod grid_shorthand_tests;
 #[cfg(test)]
 mod grid_tests;
+#[cfg(test)]
+mod image_tests;
 #[cfg(test)]
 mod inline_tests;
 #[cfg(test)]

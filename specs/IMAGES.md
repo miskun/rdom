@@ -1,6 +1,6 @@
 # IMAGES — `<img>` and pixel `<canvas>` in the terminal
 
-**Status:** proposed (2026-12-22). Nothing is implemented.
+**Status:** in progress (2026-12-22). Phase 1 is implemented: half-block `<img>` from `set_image`.
 
 **Goal:** `<img src alt>` is an ordinary replaced element: it lays out, clips, scrolls, stacks and gets
 borders like any box. It shows real pixels where the terminal can and half-block cells everywhere else. A
@@ -32,21 +32,25 @@ draw outside the grid and would need a second compositor for all of that.
    With one side given the other follows the natural ratio; with neither, the natural size is taken at 8 image
    pixels a column and 16 a row, the scale media queries use, on every terminal. The terminal's real cell size
    (asked at startup) sets the resolution pixels are rendered at, never layout. It amends DESIGN "Pixel lengths
-   select, cells measure" for natural sizes and the `width` / `height` attributes only; CSS `width: 200px` stays
-   invalid.
+   select, cells measure" for natural sizes and the `width` / `height` attributes only (which are CSS sizes at that
+   scale, presentational hints as in HTML §15.4.3); CSS `width: 200px` stays invalid.
 4. **`object-fit` and `object-position` ship with it** (CSS Images 3 §5.5), because a gallery of equal frames
    needs `contain`. rdom fits the pixels to the box itself, so both output paths show the same crop. The
    initial value is CSS's `fill`.
 5. **Local files load by default; the network is the app's.** `src` takes a relative path (from the working
    directory, or a base the app sets), an absolute path, `file://` and `data:`. Any other scheme goes to the app's
    loader; with none, it is an `error`. rdom opens regular files only, up to a size cap, off the UI thread.
-   `set_image(dom, id, pixels)` takes pixels made in memory. `load` and `error` fire as in HTML.
-6. **Until an image is loaded, or when it fails, `alt` shows** as inline text. With `alt=""` nothing does.
+   `set_image(dom, id, pixels)` takes pixels made in memory; the last writer wins
+   between it and `src`, and `clear_image` leaves the `alt` text. `load` and `error` fire as in HTML.
+6. **Until an image is loaded, or when it fails, `alt` shows** as inline text. With `alt=""` nothing does. At 16 colors or fewer, or with
+   `NO_COLOR`, `alt` shows too: a picture in two of sixteen colors a cell is noise.
 7. **PNG, JPEG, WebP and GIF (first frame)**, recognised by content, not extension. Decoding is a cargo feature over
    the `image` crate, already in our build through `arboard`; without it, `set_image` still works.
 8. **Terminals are recognised from a list, not from a query alone.** iTerm2 is reported to have answered the
    kitty query before it drew placeholders. First list: kitty ≥ 0.28, Ghostty, iTerm2 ≥ 3.7.7 (its notes fix
-   cropped placeholders there). Everything else, WezTerm and tmux included, gets half-blocks;
+   cropped placeholders there). Verified by eye on iTerm2 3.7.10 (2026-12-22): whole,
+   cropped, and with text over it. Its cells there are 14 × 34 pixels, and it letterboxed a square image into 20 × 10
+   cells, so rdom must render each surface at the box's exact pixel shape. Everything else, WezTerm and tmux included, gets half-blocks;
    `App::with_image_support` overrides.
 9. **One pixel surface, two sources.** Fit, effects, upload, free and fallback belong to a surface that does not know
    whether a file or drawing code filled it.
@@ -86,6 +90,10 @@ without changing the contract above; sixel and OSC 1337 would need the second co
 
 ## Deferred
 
-Speed. Every changed surface is a full upload (a 400 × 200 canvas is about 430 KB a frame uncompressed), which suits
+A selection does not tint an image yet (decision 2). `rdom-capture` draws the half blocks the terminal shows; the real
+pixels are phase 5's.
+
+Speed. An image is sampled again when the part that shows changes (each scroll step), and new pixels of the same size
+lay the page out again. Every changed surface is a full upload (a 400 × 200 canvas is about 430 KB a frame uncompressed), which suits
 charts and diagrams, not video. Compression, lower resolution while animating and partial updates come after phase 3,
 from measurements.

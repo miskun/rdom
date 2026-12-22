@@ -322,7 +322,9 @@ fn resolve_cross_size(
         _ => {
             if let Some(cross) = computed
                 .aspect_ratio
-                .filter(|_| !main_was_auto && main_size > 0)
+                // A replaced item's own size follows its ratio (below), and
+                // `stretch` wins over it (Flexbox §9.4 step 11).
+                .filter(|_| !main_was_auto && main_size > 0 && !item.is_replaced(dom))
                 .and_then(|ratio| {
                     crate::render::layout_pass::box_sizing::aspect_cross_from_main(
                         main_size,

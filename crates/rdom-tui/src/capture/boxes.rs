@@ -55,7 +55,7 @@ pub fn box_model(dom: &TuiDom, id: NodeId) -> Option<BoxModel> {
     // A non-atomic inline box has no rect of its own, only fragments in
     // its block's lines: its border box is their bounding box (CSSOM View
     // §6.1, as `getBoundingClientRect()`).
-    let inline = computed.display == Display::Inline && !computed.is_atomic_inline();
+    let inline = crate::render::inline::is_inline_box(computed);
     let border = if inline {
         crate::render::inline::inline_box_rect(dom, id)?
     } else {

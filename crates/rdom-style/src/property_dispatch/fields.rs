@@ -214,6 +214,8 @@ pub(super) fn fields_of(name: &str) -> Option<&'static [Field]> {
         "mix-blend-mode" => &[MixBlendMode],
         "isolation" => &[Isolation],
         "background-blend-mode" => &[BackgroundBlendMode],
+        "object-fit" => &[ObjectFit],
+        "object-position" => &[ObjectPosition],
         "clip-path" => &[ClipPath],
         "clip" => &[Clip],
         // CSS Multi-column 1.

@@ -397,13 +397,16 @@ fn orphan_inline(dom: &Dom<TuiExt>, id: NodeId) -> bool {
 
 /// True when the content paint of `parent` reaches its in-flow element
 /// child `child` through [`recurse_children`] and paints it as a box:
-/// `parent` has no canvas callback and is not an inline formatting
+/// `parent` shows no pixels, has no canvas callback and is not an inline formatting
 /// context (whose inline children `paint_ifc` paints), and `child` is
 /// neither an orphan inline nor an atom of one of its lines. `stacking::collect_layers` asks, to gather the
 /// boxes whose shadows paint in the background phase.
 pub(crate) fn paints_child_box(dom: &Dom<TuiExt>, parent: NodeId, child: NodeId) -> bool {
     let p = dom.node(parent);
     let element = p.node_type() == NodeType::Element;
+    if crate::runtime::builtins::image::shown(dom, parent).is_some() {
+        return false;
+    }
     if element && (p.ext().is_some_and(|e| e.canvas_paint.is_some()) || is_ifc_block(dom, parent)) {
         return false;
     }

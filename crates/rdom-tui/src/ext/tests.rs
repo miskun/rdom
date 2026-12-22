@@ -104,9 +104,10 @@ fn clone_copies_author_inputs_and_resets_runtime_state() {
 /// `PseudoStyles`, one pointer here (the highlight styles stay, shared
 /// from the parent). 384 for the `:has()` anchor flag the dirty tracker
 /// reads (`C11-HAS`, one `bool` — the small fields had no padding left).
+/// 392 for an `<img>`'s pixels (IMAGES, one `Rc`).
 #[test]
 fn tui_ext_size_tripwire() {
-    const MAX: usize = 384;
+    const MAX: usize = 392;
     let size = std::mem::size_of::<TuiExt>();
     let computed = std::mem::size_of::<ComputedStyle>();
     let inline = std::mem::size_of::<TuiStyle>();

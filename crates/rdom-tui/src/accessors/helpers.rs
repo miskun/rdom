@@ -122,7 +122,7 @@ pub(crate) fn border_rect(dom: &TuiDom, id: NodeId) -> Option<crate::layout::Lay
     let ext = node.tui_ext()?;
     let inline = node
         .computed()
-        .is_some_and(|c| c.display == crate::layout::Display::Inline && !c.is_atomic_inline());
+        .is_some_and(crate::render::inline::is_inline_box);
     if inline {
         return Some(crate::render::inline::inline_box_rect(dom, id).unwrap_or_default());
     }

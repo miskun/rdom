@@ -61,6 +61,7 @@ mod t52_grid_rest;
 mod t53_floats_rest;
 mod t54_multicol_rest;
 mod t55_anchor_rest;
+mod t56_images;
 
 /// Every tile, in `ACID.md` order.
 pub const TILES: &[&Tile] = &[
@@ -123,6 +124,7 @@ pub const TILES: &[&Tile] = &[
     &t53_floats_rest::TILE,
     &t54_multicol_rest::TILE,
     &t55_anchor_rest::TILE,
+    &t56_images::TILE,
 ];
 
 /// The sheets the tiles' `<style>` elements `@import`, by URL — what the

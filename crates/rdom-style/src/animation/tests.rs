@@ -179,6 +179,9 @@ const SPEC: &[(&str, Spec)] = &[
     ("mix-blend-mode", L(N)),
     ("isolation", L(N)),
     ("background-blend-mode", L(N)),
+    // CSS Images 3 §5.5–§5.6
+    ("object-fit", L(D)),
+    ("object-position", L(R)),
     // CSS Masking 1 §5.1, §6–§7
     ("clip-path", L(V)),
     ("clip", L(V)),

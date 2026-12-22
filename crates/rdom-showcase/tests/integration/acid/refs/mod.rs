@@ -63,6 +63,7 @@ pub mod t52_grid_rest;
 pub mod t53_floats_rest;
 pub mod t54_multicol_rest;
 pub mod t55_anchor_rest;
+pub mod t56_images;
 
 /// Every reference.
 pub const ALL: &[&Reference] = &[
@@ -125,6 +126,7 @@ pub const ALL: &[&Reference] = &[
     &t53_floats_rest::REF,
     &t54_multicol_rest::REF,
     &t55_anchor_rest::REF,
+    &t56_images::REF,
 ];
 
 /// The page frames a tile covers ([`Frame`]).

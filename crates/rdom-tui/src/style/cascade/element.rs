@@ -181,6 +181,7 @@ pub(super) fn compute_element_style(
     // margin-collapse pass — landing here in phase 1 so phase 5 has
     // it ready to consume.
     super::finalize::finalize_unusual_contents(&mut working, dom.node(id).tag_name());
+    super::finalize::finalize_replaced(&mut working, dom, id);
     // The box parent: for a `<details>` element's slotted content, its
     // `::details-content` box, whose style `parent` is.
     let box_parent = super::details::box_parent(dom, id);

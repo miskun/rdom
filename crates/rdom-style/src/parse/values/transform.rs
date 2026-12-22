@@ -294,13 +294,14 @@ pub fn parse_transform_origin(value: &[Token]) -> Option<TransformOrigin> {
         })
     };
     let pair = |a: &[Token], b: &[Token]| -> Option<(PaintLength, PaintLength)> {
+        let keywords = matches!((a, b), ([Token::Ident(_)], [Token::Ident(_)]));
         let (a_v, a_h, a) = read(a)?;
         let (b_v, b_h, b) = read(b)?;
         if a_h && b_v {
             Some((a, b))
-        } else if a_v && b_h {
-            // Two keywords the other way round (`top left`): a length is
-            // both horizontal and vertical, so it never lands here.
+        } else if a_v && b_h && keywords {
+            // Two keywords the other way round (`top left`); beside a
+            // length the first value is across, the second down.
             Some((b, a))
         } else {
             None

@@ -54,7 +54,7 @@ mod baselines;
 mod bounds;
 mod boxes;
 mod breaking;
-pub(crate) use bounds::inline_box_rect;
+pub(crate) use bounds::{inline_box_rect, is_inline_box};
 mod caret;
 mod feed;
 pub(crate) mod first_letter;

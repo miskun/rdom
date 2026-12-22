@@ -32,6 +32,7 @@ pub mod dialog;
 pub mod form;
 pub(crate) mod form_state;
 pub mod gauge;
+pub mod image;
 pub(crate) mod inline_chrome;
 pub mod input;
 pub mod label;

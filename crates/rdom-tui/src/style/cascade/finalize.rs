@@ -65,6 +65,21 @@ pub(super) fn finalize_justify_items(working: &mut ComputedStyle, parent: &Compu
     }
 }
 
+/// An inline replaced element is one box in its line (CSS Display 3 §2.4,
+/// CSS 2.1 §10.3.2): laid out as an inline block. Without pixels an
+/// `<img>` stays the inline text its `alt` is.
+pub(super) fn finalize_replaced(
+    working: &mut ComputedStyle,
+    dom: &rdom_core::Dom<crate::ext::TuiExt>,
+    id: rdom_core::NodeId,
+) {
+    if working.display == Display::Inline
+        && crate::runtime::builtins::image::shown(dom, id).is_some()
+    {
+        working.display = Display::InlineBlock;
+    }
+}
+
 /// CSS Display 3 Appendix B: `display: contents` on a replaced element
 /// or a form control — whose children are not its rendering — behaves
 /// as `display: none`. rdom computes it so, so layout, paint, hit

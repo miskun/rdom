@@ -88,7 +88,14 @@ pub(super) fn resolve_block_height(
             containing_block_width,
         );
         // CSS Sizing 4 §5.1: a preferred aspect ratio transfers the width.
-        ratio_height(computed, resolved_width, content, containing_block_width).unwrap_or(content)
+        ratio_height(
+            dom,
+            id,
+            computed,
+            (resolved_width, content),
+            containing_block_width,
+        )
+        .unwrap_or(content)
     });
 
     // Clamp by min-height / max-height. Min:auto on block elements
@@ -109,11 +116,16 @@ pub(super) fn resolve_block_height(
 /// unless the box is a scroll container or `min-height` is not `auto`.
 /// `None` without a ratio (or for a table).
 pub(crate) fn ratio_height(
+    dom: &Dom<TuiExt>,
+    id: NodeId,
     computed: &ComputedStyle,
-    width: u16,
-    content: u16,
+    (width, content): (u16, u16),
     containing_block_width: u16,
 ) -> Option<u16> {
+    // A replaced element's content is already its width through the ratio.
+    if crate::render::layout_pass::replaced::is_replaced(dom, id) {
+        return Some(content);
+    }
     let ratio = computed.aspect_ratio?;
     if computed.flow == crate::layout::Flow::Table {
         return None;

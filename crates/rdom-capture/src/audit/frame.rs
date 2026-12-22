@@ -122,6 +122,15 @@ impl<'a> Frame<'a> {
                 .map(move |(x, c)| (x as u16, y as u16, c))
         })
     }
+
+    /// [`each`](Self::each) without the pixels of images: the cells whose
+    /// colors the app's CSS chose, which is what a check of colors judges.
+    pub fn styled(&self) -> impl Iterator<Item = (u16, u16, &Cell)> {
+        use rdom_tui::runtime::builtins::image::image;
+        self.each().filter(|(_, _, c)| {
+            c.part != "content" || c.owner.is_none_or(|o| image(self.app.dom(), o).is_none())
+        })
+    }
 }
 
 /// Cell positions, `(x, y)`.

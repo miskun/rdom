@@ -263,7 +263,10 @@ impl<'a> ItemFit<'a> {
                 bottom: auto(&c.margin.bottom, p.trim.bottom),
                 left: auto(&c.margin.left, p.trim.left),
             },
-            ratio: c.aspect_ratio.filter(|r| r.value().is_some()),
+            ratio: match p.item.node() {
+                Some(id) => crate::render::layout_pass::replaced::used_ratio(dom, id, &c),
+                None => c.aspect_ratio.filter(|r| r.value().is_some()),
+            },
             justify: self_alignment(c.justify_self, container.justify_items),
             align: self_alignment(c.align_self, container.align_items),
             c,
@@ -282,7 +285,12 @@ impl<'a> ItemFit<'a> {
         let kw = item.keywords(dom, c, Direction::Row, budget, cb);
         let stretch = !self.auto.left
             && !self.auto.right
-            && matches!(self.justify.keyword, Align::Normal | Align::Stretch);
+            && match self.justify.keyword {
+                Align::Stretch => true,
+                // CSS Grid 2 §6.2: a replaced item keeps its own size.
+                Align::Normal => !item.is_replaced(dom),
+                _ => false,
+            };
         let width = match kw.size(&c.width, Some(cb), available_w) {
             Some(w) => w,
             None => match self.transferred_width(dom, area_h) {
@@ -327,7 +335,17 @@ impl<'a> ItemFit<'a> {
             .keywords(dom, c, Direction::Column, available_w, cb)
             .size(&c.height, area_h, available_h)
             .or(stretched.then_some(available_h))?;
-        aspect_cross_from_main(height, ratio, Direction::Column, c, cb)
+        match item.node() {
+            Some(id) => crate::render::layout_pass::replaced::transfer(
+                dom,
+                id,
+                c,
+                ratio,
+                (height, Direction::Column),
+                cb,
+            ),
+            None => aspect_cross_from_main(height, ratio, Direction::Column, c, cb),
+        }
     }
 
     /// The border-box height at `width` in an area `area_h` tall (`None`
@@ -343,6 +361,8 @@ impl<'a> ItemFit<'a> {
             None if stretch => available_h,
             None => self
                 .ratio
+                // A replaced item's content is its width through the ratio.
+                .filter(|_| !item.is_replaced(dom))
                 .and_then(|r| aspect_cross_from_main(width, r, Direction::Row, c, cb))
                 .unwrap_or_else(|| item.intrinsic_size(dom, Direction::Column, width, cb)),
         };

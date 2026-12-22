@@ -111,10 +111,11 @@ fn flex_direction_reads_axis_and_reverse_as_one() {
 /// the UI properties, the grid properties and the transition, animation
 /// and timeline lists — are `Shared`, one pointer each, so their size is
 /// paid once by the elements that set one. Tripwire: a new inline field
-/// lands in a group, or raises this bound in review.
+/// lands in a group, or raises this bound in review: 1704 for the
+/// replaced-element group (`object-fit`, IMAGES), one pointer.
 #[test]
 fn computed_style_size_tripwire() {
-    const MAX: usize = 1700;
+    const MAX: usize = 1704;
     let size = std::mem::size_of::<ComputedStyle>();
     assert!(
         size <= MAX,

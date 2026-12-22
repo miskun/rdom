@@ -57,6 +57,11 @@ pub(super) fn compute_pseudo_style(
         return None;
     }
     let (dom, id) = (cx.dom, cx.id);
+    // A replaced element has no `::before` / `::after` (CSS Pseudo 4 §4.1:
+    // its content is outside CSS) — an `<img>`'s `alt` text goes with them.
+    if crate::runtime::builtins::image::shown(dom, id).is_some() {
+        return None;
+    }
 
     // Collect matching rules for this pseudo across all sheets, with
     // sheet_idx as the secondary tiebreaker.

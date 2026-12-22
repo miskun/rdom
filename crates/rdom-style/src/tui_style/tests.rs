@@ -345,6 +345,8 @@ fn every_property_has_important_setter() {
         .position_visibility_important(crate::layout::PositionVisibility::ALWAYS)
         .isolation_important(crate::layout::Isolation::Isolate)
         .background_blend_mode_important(std::borrow::Cow::Borrowed(&[]))
+        .object_fit_important(crate::layout::ObjectFit::Fill)
+        .object_position_important(crate::layout::ObjectPosition::default())
         .clip_path_important(crate::layout::ClipPath::None)
         .clip_important(crate::layout::ClipRect::Auto)
         .mask_image_important("x")

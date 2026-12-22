@@ -482,3 +482,40 @@ fn reachability_finds_what_tab_never_reaches() {
         .collect();
     assert_eq!(never.len(), 2, "{a:#?}");
 }
+
+/// A picture's pixels are nobody's palette (IMAGES): the color checks read
+/// the frame beside it, its own background included, and not the pixels.
+#[test]
+fn color_checks_leave_out_an_images_pixels() {
+    use rdom_tui::ImageData;
+    use rdom_tui::runtime::builtins::image::set_image;
+
+    struct Photo;
+    impl CaptureApp for Photo {
+        fn build(
+            &self,
+            env: &Environment,
+            _: Option<&str>,
+        ) -> Result<App<TestBackend>, Box<dyn Error>> {
+            let (mut dom, _) = rdom_parser::parse(r#"<div id="p"><img id="i"></div>"#)?;
+            let img = dom.query_selector("#i").ok_or("the image")?.id();
+            // Near-duplicate dark blues, every one a color of its own.
+            let rgba: Vec<u8> = (0..64 * 32)
+                .flat_map(|i| [0, (i % 64) as u8 / 4, 80 + (i / 64) as u8, 255])
+                .collect();
+            set_image(&mut dom, img, ImageData::new(64, 32, rgba)?);
+            let css = "#p { --a: #ffffff } img { width: 10; height: 2; object-fit: none; background-color: #123456 }";
+            Ok(env.app(dom, rdom_css::from_css(css))?)
+        }
+    }
+    let mut s = Session::new(Photo);
+    s.open(Environment::default().with_viewport(30, 8), None)
+        .unwrap();
+    let names = ["tokens", "palette", "depth-loss"];
+    let a = s.audit(&AuditRequest::of(&names.map(check))).unwrap();
+    assert!(found(&a, "palette").is_empty(), "{a:#?}");
+    assert!(found(&a, "depth-loss").is_empty(), "{a:#?}");
+    let f = found(&a, "tokens");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(f[0].starts_with("#123456"), "{f:?}");
+}

@@ -678,3 +678,9 @@ fn tile_54_multicol_rest() {
 fn tile_55_anchor_rest() {
     assert_tile(&refs::t55_anchor_rest::REF);
 }
+
+/// Tile 56: replaced elements — `object-fit`, `object-position`, `alt`.
+#[test]
+fn tile_56_images() {
+    assert_tile(&refs::t56_images::REF);
+}

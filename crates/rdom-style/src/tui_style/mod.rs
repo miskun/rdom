@@ -27,6 +27,7 @@ use crate::{Content, TuiColor, Value};
 pub use anchor::AnchorDeclarations;
 pub use effects::EffectsDeclarations;
 pub use grid::GridDeclarations;
+pub use image::ImageDeclarations;
 pub use important::ImportantMask;
 pub use mask::MaskDeclarations;
 pub use motion::MotionDeclarations;
@@ -263,6 +264,8 @@ pub struct TuiStyle {
     /// The transform, filter and compositing properties (`translate`,
     /// `transform`, …).
     pub effects: crate::Shared<EffectsDeclarations>,
+    /// The replaced-element properties (`object-fit`, `object-position`).
+    pub image: crate::Shared<ImageDeclarations>,
     /// The mask properties (`mask-image`, …), kept as text, inert.
     pub masks: crate::Shared<MaskDeclarations>,
     /// The table properties (`table-layout`, `caption-side`).
@@ -440,6 +443,7 @@ mod anchor;
 mod builder;
 mod effects;
 mod grid;
+mod image;
 mod important;
 mod mask;
 mod motion;

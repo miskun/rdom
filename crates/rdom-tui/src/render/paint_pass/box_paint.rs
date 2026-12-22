@@ -247,6 +247,16 @@ pub(super) fn paint_content(
     let inner = frame.inner;
     let children_clip = frame.children_clip;
 
+    // A replaced element's content is its pixels (IMAGES).
+    if let Some(slot) = crate::runtime::builtins::image::shown(dom, id) {
+        if frame.visible {
+            buf.painting(Some(id), PaintPart::Content, |buf| {
+                crate::render::pixels::paint(slot, &computed.image, inner, children_clip, buf)
+            });
+        }
+        return;
+    }
+
     // C.9 `<canvas>` escape hatch: when an element has a
     // registered canvas paint callback, invoke it with a bounded
     // `RenderContext` instead of running the normal inline paint

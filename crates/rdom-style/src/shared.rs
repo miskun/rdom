@@ -82,12 +82,14 @@ macro_rules! shared_default {
 
 shared_default!(
     crate::layout::EffectsStyle,
+    crate::layout::ImageStyle,
     crate::layout::MulticolStyle,
     crate::layout::AnchorStyle,
     crate::layout::UiStyle,
     crate::layout::GridStyle,
     crate::layout::MotionStyle,
     crate::tui_style::EffectsDeclarations,
+    crate::tui_style::ImageDeclarations,
     crate::tui_style::MaskDeclarations,
     crate::tui_style::MulticolDeclarations,
     crate::tui_style::AnchorDeclarations,

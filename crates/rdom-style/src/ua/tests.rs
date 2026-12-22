@@ -71,7 +71,8 @@ fn ua_total_rule_count() {
     // 193: the muted `:disabled` look is a control's — `button`,
     // `input`, `select`, `textarea`, `optgroup`, `option` — not a
     // disabled `<fieldset>`'s (ACID-FIX-8, one rule became six).
-    assert_eq!(ua.len(), 193);
+    // 195: `img` inline, its `alt` in `::before` (IMAGES, +2).
+    assert_eq!(ua.len(), 195);
     let disabled = ua
         .iter()
         .find(|r| r.source_text == "input:disabled")

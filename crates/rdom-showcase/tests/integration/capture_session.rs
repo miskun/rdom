@@ -342,7 +342,8 @@ fn every_acid_page_takes_a_full_audit() {
         (
             2,
             &[
-                ("alignment", 16),
+                // The 17th: tile 10's positioned `<b>`s, `right: 1` and `2`.
+                ("alignment", 17),
                 ("contrast", 13),
                 ("depth-loss", 4),
                 ("focus-visible", 4),
@@ -389,7 +390,8 @@ fn every_acid_page_takes_a_full_audit() {
         (
             7,
             &[
-                ("alignment", 2),
+                // Two of them: tile 26's positioned `<b>`s at the scroller.
+                ("alignment", 4),
                 ("contrast", 2),
                 ("focus-visible", 1),
                 ("tokens", 8),

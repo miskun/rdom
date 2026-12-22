@@ -1,6 +1,6 @@
 # ACID — an rdom acid test
 
-**Status:** DONE (2026-10-10) — static tiles 1–33 (9a / 9b / 9c, 15a / 15b / 15c), stage-2 tiles 34–49 and the left-out static tiles 50–55 on 13 pages; interactive steps I1–I24; the coverage test (`acid::coverage`, no exemptions); one summary test (`acid::summary`) listing every tile and step with its result — all green after ACID-FIX-1 … 16 (`CSS-COMPLETE-2026-10.md` Phase 16). `cargo run -p rdom-showcase --example acid` pages through it (Ctrl+N / Ctrl+P).
+**Status:** DONE (2026-10-10) — static tiles 1–33 (9a / 9b / 9c, 15a / 15b / 15c), stage-2 tiles 34–49 and the left-out static tiles 50–55 on 13 pages; tile 56 with IMAGES; interactive steps I1–I24; the coverage test (`acid::coverage`, no exemptions); one summary test (`acid::summary`) listing every tile and step with its result — all green after ACID-FIX-1 … 16 (`CSS-COMPLETE-2026-10.md` Phase 16). `cargo run -p rdom-showcase --example acid` pages through it (Ctrl+N / Ctrl+P).
 
 ## Why
 
@@ -160,6 +160,7 @@ Each tile: what it combines → what the spec says the cells must show.
 | 53 | **Floats: overflow over, cleared margin** (ACID-STATIC-REST, tile 19's) | a paragraph's `nowrap` word overflowing over a float; a parent's float followed by a first child with `clear` and `margin-top` | The text drawn over the float (Appendix E step 7 after 5); the parent not moved by the child's margin, the child below the float (CSS 2.1 §8.3.1, §9.5.2). |
 | 54 | **Multicol: whole box, cloned border** (ACID-STATIC-REST, tile 25's) | an `overflow: hidden` box after two lines in a 3-row column; a bordered box split across two 4-row columns under `box-decoration-break: clone` | The monolithic box moved whole to column 2; the bordered box's two fragments each closed by its border (Fragmentation 3 §4.1, §5.4). |
 | 55 | **Anchors: most-height, center, flip** (ACID-STATIC-REST, tile 26's) | a `position-area: bottom` box with a `flip-block` fallback under `position-try-order: most-height`; a `justify-self: anchor-center` box; a load-script-shown `popovertarget` popover on the page's last rows | The box flipped above (the taller area tried first); the centred box; the popover above its button (Anchor Positioning 1 §3.1, §3.4, §4). |
+| 56 | **Images: object-fit, alt** (IMAGES) | a 32 × 32 pixel picture of four quadrants by `object-fit: contain` and `cover` in 8 × 2 frames and by `none` in a 2 × 1 one, placed by `object-position`; an `<img>` without a picture | The fits' rectangles (CSS Images 3 §5.5–§5.6) as half blocks, 8 pixels a column and 16 a row; the `alt` text (HTML §15.4.2) |
 
 ### Part 2 notes (2026-10-10)
 

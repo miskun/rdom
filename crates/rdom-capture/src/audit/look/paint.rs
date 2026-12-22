@@ -22,7 +22,7 @@ pub(in crate::audit) fn contrast(f: &Frame<'_>, d: &DesignSystem) -> Checked {
     let dom = f.app.dom();
     // WCAG 1.4.3 exempts text of an inactive control.
     let disabled = |id: NodeId| dom.matches(id, ":disabled").unwrap_or(false);
-    for (x, y, c) in f.each() {
+    for (x, y, c) in f.styled() {
         if !c.inked() || is_block(&c.glyph) || c.owner.is_some_and(disabled) {
             continue;
         }
@@ -72,7 +72,7 @@ pub(in crate::audit) fn palette(f: &Frame<'_>) -> Result<Ran, String> {
             e.1.push(o);
         }
     };
-    for (_, _, c) in f.each() {
+    for (_, _, c) in f.styled() {
         if c.inked() {
             note(c.fg, c.owner);
         }
@@ -130,7 +130,7 @@ pub(in crate::audit) fn depth_loss(f: &Frame<'_>) -> Checked {
         }
     };
     let mut lost: BTreeMap<(Option<NodeId>, &str, Rgb, Rgb), Cells> = BTreeMap::new();
-    for (x, y, c) in f.each() {
+    for (x, y, c) in f.styled() {
         if !c.inked() || wcag_ratio(c.fg, c.bg) < 1.5 {
             continue;
         }

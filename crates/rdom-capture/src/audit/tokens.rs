@@ -75,7 +75,7 @@ pub(super) fn tokens_check(f: &Frame<'_>, d: &DesignSystem) -> Checked {
         );
     }
     let mut off: BTreeMap<Rgb, (Cells, Vec<NodeId>)> = BTreeMap::new();
-    for (x, y, c) in f.each() {
+    for (x, y, c) in f.styled() {
         let bold = c.mods.contains(&crate::capture::Attr::Bold);
         let mut note = |rgb: Rgb, glyph: bool| {
             if tokens
