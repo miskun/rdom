@@ -41,8 +41,8 @@ See [`examples/`](examples/) for three self-contained programs; the in-tree `rdo
 
 ```toml
 [dependencies]
-rdom-tui    = "0.6"
-rdom-css    = "0.6"   # optional: parse CSS text
+rdom-tui    = "0.7"
+rdom-css    = "0.7"   # optional: parse CSS text
 rdom-parser = "0.6"   # optional: HTML-ish template strings
 ```
 

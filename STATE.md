@@ -8,14 +8,10 @@ per-release notes in [`CHANGELOG.md`](CHANGELOG.md), the architecture in
 
 ## Current focus
 
-**CAPTURE — an agent-friendly renderer, inspector and design loop** ([`specs/CAPTURE.md`](specs/CAPTURE.md)),
-a new published crate, `rdom-capture`, over `rdom-tui`: headless capture sessions with a deterministic
-environment, paint traces and the inspector, edits without a rebuild, images from rdom's own rasterizer,
-audits and motion. Nine phases, each closed by a chief-architect review recorded in the spec's log; the
-release (a new `rdom-capture` and whatever substrate crates the phases change) follows the last phase.
-Phases 1–4 closed (2026-11-07; phase 4's seven blocking review findings fixed — the cause of an inspector-started
-animation now lives on the running instance). Phase 5 closed (its four blocking review findings fixed). Phase 6 closed (its six blocking review findings fixed). Phase 7 (audits) closed (its nine blocking review findings fixed); phase 8 (motion) closed (its four blocking review findings fixed); phase 9 (record/replay, follow-attach) closed (its review's blocking findings fixed or accepted in TECH_DEBT CAPTURE-REPLAY-1). CAPTURE shipped as rdom-capture 0.1.0.
-0.6.0 – 0.6.5 shipped (CSS completeness and the `rdom-tui` patch line); routing stays at 0.7.0.
+**IMAGES — `<img>` and `<canvas>` in real pixels** ([`specs/IMAGES.md`](specs/IMAGES.md)): all five phases closed,
+each with an independent review; shipped as 0.7.0. Next: a patch release on its open rows in TECH_DEBT
+(`IMG-MEMORY-1`, `CAPTURE-IMG-SHEETS-1`, `TINT-SAME-COLOR-1`, `FLEX-RATIO-1`) and on speed (IMAGES §Deferred).
+Routing moves to 0.8.0.
 
 ## Release track
 
@@ -31,7 +27,8 @@ animation now lives on the running instance). Phase 5 closed (its four blocking 
 | 0.6.1 – 0.6.5 | 2026-10-29 → 11-05 | `rdom-tui`-only patch line: the layout flush, the client box, borders follow paint order, out-of-flow children leave the collapse group, flex shrink overflow |
 | rdom-capture 0.1.0 (+ core/style/css 0.6.1, tui 0.6.6) | **2026-11-07** | CAPTURE: headless capture sessions, inspector, edits, images, variants, audits, motion, record/replay |
 | rdom-capture 0.1.1 | **2026-11-24** | Images draw the 17 TUI symbols unscii lacks (`✗ › ‹ ∙ ⏎ …`, #1); only rdom-capture bumps |
-| 0.7.0 | planned | Client-side routing primitive (slid from 0.6.0) |
+| 0.7.0 (style / css / tui; rdom-capture 0.2.0) | **2026-12-22** | IMAGES: `<img>` and pixel `<canvas>`; rdom-core 0.6.1 and rdom-parser 0.6.0 unchanged. Breaking: `ComputedStyle` / `TuiStyle` gained `image` |
+| 0.8.0 | planned | Client-side routing primitive (slid from 0.6.0) |
 | later | — | Async tasks during event handlers; `TABLE-TFC-1` real table formatting context |
 
 ## Open risks

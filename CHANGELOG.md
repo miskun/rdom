@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
+Images. `rdom-style`, `rdom-css` and `rdom-tui` 0.6.x → **0.7.0** (two public style types gained a field; `rdom-css` returns them), `rdom-capture` 0.1.1 → **0.2.0**. `rdom-core` (0.6.1) and `rdom-parser` (0.6.0) are unchanged. An app that names `rdom-tui` and `rdom-css` moves both to `0.7`.
+
 ### Added — `rdom-style`, `rdom-tui`
 
 - **`<img>` shows pixels** (IMAGES phase 1, `specs/IMAGES.md`): `runtime::builtins::image::set_image(dom, img, ImageData::new(w, h, rgba)?)` turns an `<img>` into a replaced element — a box of its natural size (8 image pixels a column, 16 a row), or following its natural ratio from one given side, that floats, flexes, clips, scrolls and stacks as any box — drawn in every terminal with 256 colors or more, as half blocks at least. Without pixels it shows its `alt` text. `image` reads them back, `clear_image` takes them off.

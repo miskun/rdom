@@ -12,9 +12,9 @@ Install:
 
 ```toml
 [dependencies]
-rdom-tui    = "0.6"
+rdom-tui    = "0.7"
 rdom-parser = "0.6"   # optional: HTML-ish template strings
-rdom-css    = "0.6"   # optional: parse real CSS at runtime
+rdom-css    = "0.7"   # optional: parse real CSS at runtime
 ```
 
 `rdom-core` and `rdom-style` are pulled in transitively. For headless DOM work — building and querying a tree without rendering anything — depend on `rdom-core` alone.
@@ -59,7 +59,7 @@ See [`crates/rdom-tui/examples/`](crates/rdom-tui/examples/) for three self-cont
 
 ## Features
 
-Everything below ships in 0.6.0. Upgrading from 0.5: [`UPGRADING-0.6.md`](UPGRADING-0.6.md). Release notes for every version: [`CHANGELOG.md`](CHANGELOG.md). What rdom-tui's CSS covers, area by area with worked examples: the [rdom-tui README](crates/rdom-tui/README.md#css-at-a-glance).
+Everything below ships in rdom-tui 0.7.0. Upgrading from 0.5: [`UPGRADING-0.6.md`](UPGRADING-0.6.md). Release notes for every version: [`CHANGELOG.md`](CHANGELOG.md). What rdom-tui's CSS covers, area by area with worked examples: the [rdom-tui README](crates/rdom-tui/README.md#css-at-a-glance).
 
 - **DOM substrate.** Arena with generational `NodeId`s, attributes, classes, tree mutation, CSS selectors (Selectors 4), 3-phase event dispatch with `stopPropagation` / `preventDefault` / `AbortSignal`, `MutationObserver`, `Selection` / `Range` / `Position`, the Custom Highlight API registry, serialization (`outer_markup` / `inner_markup`).
 - **HTML template parser.** Hand-rolled, no external deps. `parseFromString` equivalent, tokenizing per HTML §13.2. Round-trippable for the supported subset.
@@ -83,8 +83,9 @@ Everything below ships in 0.6.0. Upgrading from 0.5: [`UPGRADING-0.6.md`](UPGRAD
 ## Roadmap
 
 - **0.6.0** — CSS completeness: every CSS feature that means something in a terminal ([`specs/CSS-COMPLETE-2026-10.md`](specs/CSS-COMPLETE-2026-10.md)). What is still missing today is listed in [`specs/DIVERGENCES.md`](specs/DIVERGENCES.md) §3.
-- **0.7.0** — Client-side routing primitive.
-- **0.8.0** — Async tasks during event handlers.
+- **0.7.0** — Images: `<img>` and `<canvas>` in real pixels ([`specs/IMAGES.md`](specs/IMAGES.md)).
+- **0.8.0** — Client-side routing primitive.
+- **0.9.0** — Async tasks during event handlers.
 
 Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 
