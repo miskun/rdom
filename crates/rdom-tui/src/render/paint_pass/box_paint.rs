@@ -22,7 +22,8 @@ use crate::layout::{Display, LayoutRect};
 use crate::node::TuiNodeExt;
 use crate::render::layout_pass::is_ifc_block;
 use crate::render::stacking::children_clip;
-use crate::render::{Buffer, Rect};
+use crate::render::{Buffer, Rect, pixels};
+use crate::runtime::builtins::canvas;
 use crate::style::{Color, ComputedStyle};
 
 /// What [`box_frame`] hands to [`paint_content`]: the computed style (a
@@ -250,14 +251,10 @@ pub(super) fn paint_content(
     // A replaced element's content is its pixels (IMAGES).
     if let Some(slot) = crate::runtime::builtins::image::shown(dom, id) {
         if frame.visible {
+            let stretch = crate::style::cascade::image_output(dom).stretch();
+            let object = pixels::object_rect(&slot.data, computed, stretch, inner);
             buf.painting(Some(id), PaintPart::Content, |buf| {
-                crate::render::pixels::paint(
-                    slot,
-                    (computed, crate::style::cascade::cell_stretch(dom)),
-                    inner,
-                    children_clip,
-                    buf,
-                )
+                pixels::paint(slot, object, inner, children_clip, buf)
             });
         }
         return;
@@ -268,12 +265,21 @@ pub(super) fn paint_content(
     // `RenderContext` instead of running the normal inline paint
     // path + child recursion. No callback → fall through to the
     // normal paint (HTML fallback-content behavior).
-    if let Some(paint) = dom.node(id).ext().and_then(|e| e.canvas_paint.clone()) {
+    // Its pixels (`canvas::set_pixels`) lie beneath the callback's cells.
+    let drawing = canvas::pixels::shown(dom, id);
+    let cells = dom.node(id).ext().and_then(|e| e.canvas_paint.clone());
+    if drawing.is_some() || cells.is_some() {
         if !frame.visible {
             return;
         }
         buf.painting(Some(id), PaintPart::Content, |buf| {
-            let mut ctx = crate::runtime::builtins::canvas::RenderContext::new(
+            let size = (inner.width, inner.height);
+            if let Some(slot) = drawing.and_then(|d| d.picture(dom, size)) {
+                let whole = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
+                pixels::paint(&slot, whole, inner, children_clip, buf);
+            }
+            let Some(paint) = cells else { return };
+            let mut ctx = canvas::RenderContext::new(
                 buf,
                 inner.x,
                 inner.y,

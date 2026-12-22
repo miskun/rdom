@@ -456,6 +456,9 @@ pub struct TuiExt {
     /// See `runtime::builtins::canvas` for the registration helpers.
     pub canvas_paint: Option<crate::runtime::builtins::canvas::CanvasPaint>,
 
+    /// `<canvas>` only: its drawing in pixels (`canvas::set_pixels`).
+    pub(crate) pixels: Option<std::rc::Rc<crate::runtime::builtins::canvas::pixels::PixelCanvas>>,
+
     /// `<img>` only: its decoded pixels (`runtime::builtins::image`).
     /// `None` until they are set: the element then shows its `alt` text.
     pub(crate) image: Option<std::rc::Rc<crate::runtime::builtins::image::ImageSlot>>,
@@ -497,7 +500,7 @@ impl TuiExt {
 /// submission events" flag; scroll offsets and the smooth scroll in
 /// flight (a new element is unscrolled); caret blink and reveal state;
 /// the undo history; a `<dialog>`'s return focus and a `<select>`'s
-/// type-ahead buffer; the `<canvas>` paint callback (a cloned canvas
+/// type-ahead buffer; the `<canvas>` drawings (a cloned canvas
 /// starts with a blank bitmap; listeners are not cloned either); the
 /// cascade, transition and layout caches and the dirty flags, which a
 /// new element gets from its first cascade and layout once inserted.

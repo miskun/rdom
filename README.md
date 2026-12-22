@@ -103,6 +103,7 @@ cargo run -p rdom-tui --example counter_button          # button + state
 cargo run -p rdom-tui --example tab_form                # focus navigation + form controls
 cargo run -p rdom-tui --example parse_and_render        # rdom-parser + rdom-css + rdom-tui
 cargo run -p rdom-tui --example images                  # <img>: real pixels, or half blocks
+cargo run -p rdom-tui --example pixel_canvas            # <canvas> in pixels, labels in cells
 # Showcase demos, standalone:
 cargo run -p rdom-showcase                              # the whole tour
 cargo run -p rdom-showcase --example scrollable_list    # overflow + wheel scrolling

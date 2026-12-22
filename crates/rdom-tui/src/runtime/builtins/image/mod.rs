@@ -132,7 +132,7 @@ impl fmt::Debug for ImageData {
     }
 }
 
-/// An `<img>`'s pixels and the last rendering of them.
+/// An `<img>`'s or a `<canvas>`'s pixels and the last rendering of them.
 #[derive(Debug)]
 pub(crate) struct ImageSlot {
     pub(crate) data: ImageData,
@@ -140,7 +140,7 @@ pub(crate) struct ImageSlot {
 }
 
 impl ImageSlot {
-    fn new(data: ImageData) -> Rc<Self> {
+    pub(crate) fn new(data: ImageData) -> Rc<Self> {
         Rc::new(Self {
             data,
             rendered: RefCell::new(None),
@@ -187,8 +187,14 @@ pub fn image(dom: &TuiDom, img: NodeId) -> Option<&ImageData> {
 /// the cascade ask of an image.
 pub(crate) fn shown(dom: &Dom<TuiExt>, id: NodeId) -> Option<&ImageSlot> {
     let slot = dom.node(id).ext()?.image.as_deref()?;
+    shows_pictures(dom).then_some(slot)
+}
+
+/// Whether the terminal has the colors for a picture: in two of sixteen a
+/// cell it is noise.
+pub(crate) fn shows_pictures(dom: &Dom<TuiExt>) -> bool {
     let depth = crate::style::cascade::document_color_depth(dom);
-    (!matches!(depth, ColorDepth::NoColor | ColorDepth::Ansi16)).then_some(slot)
+    !matches!(depth, ColorDepth::NoColor | ColorDepth::Ansi16)
 }
 
 fn is_img(dom: &Dom<TuiExt>, id: NodeId) -> bool {

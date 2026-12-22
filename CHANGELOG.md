@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`<img>` shows real pixels in kitty, Ghostty and iTerm2 3.7.7 and later** (IMAGES phase 2), through the kitty graphics protocol's Unicode placeholders: it clips, scrolls and stacks by the cell as before. `opacity` and `filter` are drawn on the pixels; while an animation moves them, and in other terminals and tmux, it is half blocks. `App::with_image_support(ImageSupport)` overrides the detection; a custom `Backend` that wraps another forwards `set_image_support`, `image_support` and `cell_pixels`.
 - **`object-fit` and `object-position`** (CSS Images 3 §5.5–§5.6), animated as the spec says (`object-fit` discretely, `object-position` by computed value). A `clip-path`'s `<position>` takes the same grammar now: the four-value form (`circle(2 at right 2 bottom 3)`) parses, and `at 2 left`, which CSS does not allow, is dropped.
 - **The `width` / `height` attributes of `<img>`** are presentational hints (HTML §15.4.3).
+- **`<canvas>` in pixels** (IMAGES phase 3): `canvas::set_pixels(dom, canvas, |dom, px| …)` draws into a `PixelContext`, RGBA at the terminal's own resolution, shown as an `<img>`'s pixels are. The picture is kept until `canvas::redraw(dom, canvas)` or a new size; `set_paint` cells lie over it. `clear_pixels`, `has_pixels`; the `pixel_canvas` example.
 
 ### Changed — `rdom-capture`
 

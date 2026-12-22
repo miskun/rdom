@@ -41,6 +41,26 @@ const MAX_CELLS: u16 = marks::MARKS.len() as u16;
 /// resolution.
 const MAX_PIXELS: f64 = 2_000_000.0;
 
+/// Whether the marks can number a box of `size` cells: a larger one is
+/// half blocks on every terminal.
+pub(crate) fn numbers(size: (u16, u16)) -> bool {
+    size.0 <= MAX_CELLS && size.1 <= MAX_CELLS
+}
+
+/// The pixels a box of `size` cells, `cell` pixels each, is drawn in: the
+/// terminal's own, or fewer in the same shape past [`MAX_PIXELS`].
+pub(crate) fn box_pixels(size: (u16, u16), cell: (u16, u16)) -> (u32, u32) {
+    let w = f64::from(size.0) * f64::from(cell.0);
+    let h = f64::from(size.1) * f64::from(cell.1);
+    let scale = (MAX_PIXELS / (w * h)).sqrt().min(1.0);
+    // A side is at least one pixel, which leaves the other fewer.
+    let side = |v: f64, other: f64| {
+        let most = MAX_PIXELS / (other * scale).max(1.0);
+        (v * scale).min(most).max(1.0) as u32
+    };
+    (side(w, h), side(h, w))
+}
+
 /// Pixels fitted to a box of cells: what a terminal is sent as one image.
 #[derive(Debug)]
 pub(crate) struct Surface {
@@ -68,8 +88,7 @@ impl Eq for Surface {}
 impl Surface {
     /// `None` for a box the placeholders cannot number.
     pub(crate) fn new(data: ImageData, object: [f64; 4], size: (u16, u16)) -> Option<Arc<Self>> {
-        (size.0 <= MAX_CELLS && size.1 <= MAX_CELLS)
-            .then(|| Arc::new(Surface::with(data, object, size, Vec::new())))
+        numbers(size).then(|| Arc::new(Surface::with(data, object, size, Vec::new())))
     }
 
     fn with(
@@ -98,6 +117,21 @@ impl Surface {
     /// coarser, and in the box's exact shape, since a terminal fits an
     /// image into its cells by its ratio.
     fn raster(&self, cell: (u16, u16)) -> (u32, u32, Vec<u8>) {
+        let (w, h, mut rgba) = self.fitted(cell);
+        for edit in &self.edits {
+            edit.apply(&mut rgba);
+        }
+        (w, h, rgba)
+    }
+
+    /// [`Self::raster`] before the effects.
+    fn fitted(&self, cell: (u16, u16)) -> (u32, u32, Vec<u8>) {
+        let drawn = (self.data.width(), self.data.height());
+        let whole = [0.0, 0.0, f64::from(self.size.0), f64::from(self.size.1)];
+        if self.object == whole && drawn == box_pixels(self.size, cell) {
+            // Made for this box, as a canvas is: pixel for pixel.
+            return (drawn.0, drawn.1, self.data.rgba().to_vec());
+        }
         let (columns, rows) = (f64::from(self.size.0), f64::from(self.size.1));
         let (w, h) = (columns * f64::from(cell.0), rows * f64::from(cell.1));
         let across = f64::from(self.data.width()) / self.object[2] * columns / w;
@@ -107,10 +141,7 @@ impl Surface {
         let scale = scale.min((MAX_PIXELS / (w * h)).sqrt()).min(1.0);
         let side = |v: f64| (v * scale).round().max(1.0) as u32;
         let (w, h) = (side(w), side(h));
-        let mut rgba = crate::render::pixels::raster(&self.data, self.object, self.size, (w, h));
-        for edit in &self.edits {
-            edit.apply(&mut rgba);
-        }
+        let rgba = crate::render::pixels::raster(&self.data, self.object, self.size, (w, h));
         (w, h, rgba)
     }
 }

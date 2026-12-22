@@ -76,10 +76,12 @@ impl<B: Backend> App<B> {
         // listeners may schedule timers.
         let _current = crate::runtime::timers::SchedulerGuard::install(&self.scheduler);
         self.service_animation_clock();
-        // The shape of the cells an image is drawn on (IMAGES).
-        let cell = self.terminal.backend().cell_pixels();
-        let reshaped = crate::style::cascade::set_cell_pixels(&mut self.dom, cell);
-        self.redraw.note_if(reshaped, Redraw::Paint);
+        // How the terminal shows pictures (IMAGES).
+        let backend = self.terminal.backend();
+        let pixels = backend.image_support().draws_pixels(backend.color_depth());
+        let output = (backend.cell_pixels(), pixels);
+        let changed = crate::style::cascade::set_image_output(&mut self.dom, output.0, output.1);
+        self.redraw.note_if(changed, Redraw::Paint);
         // Before the roots are taken, so what the stages dirty is
         // cascaded in this frame.
         self.run_prelude(PreludeRun::Frame);

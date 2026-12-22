@@ -101,7 +101,7 @@ pub(crate) use registered::{PropertyRegistry, active_registry};
 pub(crate) use scheme::{document_color_scheme, set_document_color_scheme};
 pub(crate) use starting::starting_style;
 pub(crate) use viewport::{
-    cell_stretch, document_viewport, set_cell_pixels, set_document_viewport,
+    ImageOutput, document_viewport, image_output, set_document_viewport, set_image_output,
 };
 mod colors;
 pub(crate) mod conditions;

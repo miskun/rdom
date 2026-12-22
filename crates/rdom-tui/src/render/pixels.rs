@@ -36,18 +36,19 @@ pub(crate) struct Rendered {
     surface: Option<Arc<Surface>>,
 }
 
-/// Where `data` is drawn in a content box `area` cells large, on cells
+/// Where `data` is drawn in the content box `inner`, in cells from its corner, on cells
 /// `stretch` times taller than the ones the box was sized by, so that it
 /// has its own shape on the screen: by `object-fit`, except that `fill` in
 /// a box which follows the image's ratio — where a browser's `fill`
 /// distorts nothing — leaves a strip of the box instead of stretching.
-fn object_rect(
+pub(crate) fn object_rect(
     data: &ImageData,
     computed: &ComputedStyle,
     stretch: f64,
-    area @ [w, h]: [f64; 2],
+    inner: LayoutRect,
 ) -> [f64; 4] {
     let style = &computed.image;
+    let area @ [w, h] = [f64::from(inner.width), f64::from(inner.height)];
     let (natural_w, natural_h) = data.natural_cells();
     let sized_by_ratio = (matches!(computed.width, Size::Auto)
         || matches!(computed.height, Size::Auto))
@@ -65,11 +66,11 @@ fn object_rect(
     style.object_rect(area, [natural_w, natural_h / stretch])
 }
 
-/// Paint `slot`, styled `computed`, in the content box `inner`, clipped to
-/// `clip`, on cells `stretch` times taller than twice their width.
+/// Paint `slot` at `object`, in cells from the corner of the content box
+/// `inner`, clipped to `clip`.
 pub(crate) fn paint(
     slot: &ImageSlot,
-    (computed, stretch): (&ComputedStyle, f64),
+    object: [f64; 4],
     inner: LayoutRect,
     clip: Rect,
     buf: &mut Buffer,
@@ -88,8 +89,6 @@ pub(crate) fn paint(
         (right - left) as u16,
         (bottom - top) as u16,
     ];
-    let area = [f64::from(inner.width), f64::from(inner.height)];
-    let object = object_rect(&slot.data, computed, stretch, area);
     let view = View { object, cells };
     let mut rendered = slot.rendered.borrow_mut();
     if rendered.as_ref().is_none_or(|r| r.view != view) {

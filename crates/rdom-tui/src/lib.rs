@@ -147,7 +147,7 @@ pub use runtime::animation::{AnimationInfo, AnimationKind, Longhand};
 /// The canvas paint surface a `<canvas>` `set_paint` callback receives.
 /// (Re-exported here as the canonical `RenderContext`; the old, unused
 /// `render::RenderContext` was removed in `RENDERCTX-DEDUP-1`.)
-pub use runtime::builtins::canvas::RenderContext;
+pub use runtime::builtins::canvas::{PixelContext, RenderContext};
 pub use runtime::builtins::form::SubmitOutcome;
 pub use runtime::builtins::image::{ImageData, ImageDataError};
 /// A `popover` attribute's state (HTML §6.12), what

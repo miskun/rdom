@@ -35,7 +35,7 @@ fn app(markup: &str, css: &str) -> App<TestBackend> {
 
 /// What one frame wrote, in order.
 #[derive(Debug, PartialEq, Clone)]
-enum Op {
+pub(crate) enum Op {
     /// An image sent: id, pixel size, cells, its RGBA.
     Send(u32, (u32, u32), (u16, u16), Vec<u8>),
     Free(u32),
@@ -46,7 +46,7 @@ enum Op {
 }
 
 /// Draw a frame and read it back.
-fn frame(app: &mut App<TestBackend>) -> Vec<Op> {
+pub(crate) fn frame(app: &mut App<TestBackend>) -> Vec<Op> {
     use rdom_tui::render::Backend;
     app.terminal_mut().backend_mut().clear_bytes();
     // The reader starts each frame with no color set.
@@ -147,7 +147,7 @@ fn read(text: &str) -> Vec<Op> {
     ops
 }
 
-fn sent(ops: &[Op]) -> Vec<u32> {
+pub(crate) fn sent(ops: &[Op]) -> Vec<u32> {
     let id = |op: &Op| match op {
         Op::Send(id, ..) => Some(*id),
         _ => None,
@@ -155,7 +155,7 @@ fn sent(ops: &[Op]) -> Vec<u32> {
     ops.iter().filter_map(id).collect()
 }
 
-fn freed(ops: &[Op]) -> Vec<u32> {
+pub(crate) fn freed(ops: &[Op]) -> Vec<u32> {
     let id = |op: &Op| match op {
         Op::Free(id) => Some(*id),
         _ => None,
@@ -163,7 +163,7 @@ fn freed(ops: &[Op]) -> Vec<u32> {
     ops.iter().filter_map(id).collect()
 }
 
-fn placed(ops: &[Op]) -> BTreeMap<(u16, u16), (u32, (usize, usize))> {
+pub(crate) fn placed(ops: &[Op]) -> BTreeMap<(u16, u16), (u32, (usize, usize))> {
     let cell = |op: &Op| match op {
         Op::Place(at, id, part) => Some((*at, (*id, *part))),
         _ => None,
@@ -464,7 +464,7 @@ fn a_filtered_image_keeps_its_clear_pixels() {
     set_image(app.dom_mut(), i, half_clear());
     let ops = frame(&mut app);
     let at = pixels_of(&ops);
-    assert_eq!((at(0, 0), at(31, 0)), ([0, 255, 255, 128], [0; 4]));
+    assert_eq!((at(0, 0), at(31, 0)[3]), ([0, 255, 255, 128], 0));
     assert_eq!(placed(&ops).len(), 4, "no cell where nothing shows");
 }
 

@@ -1,7 +1,7 @@
 # IMAGES — `<img>` and pixel `<canvas>` in the terminal
 
-**Status:** in progress (2026-12-22). Phases 1 and 2 are implemented: `<img>` from `set_image`, as half blocks
-and as placeholders, `opacity` and `filter` drawn on the pixels.
+**Status:** in progress (2026-12-22). Phases 1 to 3 are implemented: `<img>` from `set_image`, as half blocks
+and as placeholders, `opacity` and `filter` drawn on the pixels, and `<canvas>` in pixels (`canvas::set_pixels`).
 
 **Goal:** `<img src alt>` is an ordinary replaced element: it lays out, clips, scrolls, stacks and gets
 borders like any box. It shows real pixels where the terminal can and half-block cells everywhere else. A
@@ -60,9 +60,11 @@ draw outside the grid and would need a second compositor for all of that.
 9. **One pixel surface, two sources.** Fit, effects, upload, free and fallback belong to a surface that does not know
    whether a file or drawing code filled it.
 10. **`<canvas>` gets a pixel callback beside its cell one.** It receives an RGBA buffer at the canvas's real pixel size
-    and whether the output is pixels or half-blocks. It runs when the canvas is marked changed or resized, not on
+    (past two million pixels, coarser in the same shape) and whether the output is pixels or half-blocks. It runs when the canvas is marked changed or resized, not on
     every paint. Both callbacks may be set: cells paint over pixels (axis labels over a curve). Shapes and paths
-    are the app's (`tiny-skia` or the like); rdom has no `getContext('2d')`.
+    are the app's (`tiny-skia` or the like); rdom has no `getContext('2d')`. The app says it changed
+    (`canvas::redraw`), as rdom cannot see what the callback reads. With too few colors for pictures and no cell
+    callback, the canvas's content shows, HTML's fallback.
 11. **A changed surface uploads under a new image id** (a whole redraw, on a cleared screen, sends the same one again), then its cells switch and the old one is freed, so a
     half-sent picture never shows.
 

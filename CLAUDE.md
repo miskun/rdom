@@ -208,13 +208,14 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features rdom-tui/t
 
 Every crate README, rdom-tui's `docs/RECIPES.md`, the root `README.md` and the root `UPGRADING-0.6.md` are doctests (`#[cfg(doctest)] #[doc = include_str!(…)]` in each crate's `lib.rs`; the two root files' in `rdom-showcase`, since they are outside every published crate), so `cargo test --workspace` compiles every ```` ```rust ```` block in them and runs it unless it is `no_run` (an `App::run`). rdom-style's README ends with the generated list of every property name, which `property_dispatch::readme_tests` keeps equal to `property_names()`. A README example must be a complete snippet — no hidden `#` lines, which GitHub would show.
 
-Examples (smoke, when touching `rdom-tui`). The four in `rdom-tui` are self-contained programs; the eleven in `rdom-showcase/examples/` are shims around `rdom_showcase::demos::*`, whose paint is pinned by the snapshot tests in `rdom-showcase/tests/` — `acid` (one page of the acid test, `-- <page>`) by the acid references in `tests/integration/acid/`, derived from the spec (`specs/ACID.md`):
+Examples (smoke, when touching `rdom-tui`). The five in `rdom-tui` are self-contained programs; the eleven in `rdom-showcase/examples/` are shims around `rdom_showcase::demos::*`, whose paint is pinned by the snapshot tests in `rdom-showcase/tests/` — `acid` (one page of the acid test, `-- <page>`) by the acid references in `tests/integration/acid/`, derived from the spec (`specs/ACID.md`):
 
 ```bash
 cargo run -p rdom-tui --example counter_button
 cargo run -p rdom-tui --example tab_form
 cargo run -p rdom-tui --example parse_and_render
 cargo run -p rdom-tui --example images
+cargo run -p rdom-tui --example pixel_canvas
 cargo run -p rdom-showcase
 cargo run -p rdom-showcase --example scrollable_list
 cargo run -p rdom-showcase --example selectable_text

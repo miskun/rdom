@@ -34,23 +34,48 @@ pub(crate) fn set_document_viewport(dom: &mut Dom<TuiExt>, viewport: Viewport) {
     }
 }
 
-/// The document-data slot holding a cell's width and height in pixels.
-#[derive(Debug, Clone, Copy)]
-struct CellPixels((u16, u16));
-
-/// How much taller the terminal's cells are than the twice-as-tall-as-wide
-/// ones layout sizes images by (IMAGES): what an image's shape on the
-/// screen is corrected by. Never read by layout. 1 until an `App` says.
-pub(crate) fn cell_stretch(dom: &Dom<TuiExt>) -> f64 {
-    let (w, h) = dom.document_data::<CellPixels>().map_or((8, 16), |c| c.0);
-    f64::from(h) / (2.0 * f64::from(w))
+/// How the terminal shows pictures (IMAGES). The document data an `App`
+/// keeps it in; paint reads it, layout never does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImageOutput {
+    /// A cell's width and height in pixels, neither 0.
+    pub(crate) cell: (u16, u16),
+    /// Real pixels, not half blocks.
+    pub(crate) pixels: bool,
 }
 
-/// Set the size of the terminal's cells; whether their shape changed.
-pub(crate) fn set_cell_pixels(dom: &mut Dom<TuiExt>, (w, h): (u16, u16)) -> bool {
-    let before = cell_stretch(dom);
-    dom.set_document_data(CellPixels((w.max(1), h.max(1))));
-    cell_stretch(dom) != before
+impl Default for ImageOutput {
+    fn default() -> Self {
+        ImageOutput {
+            cell: (8, 16),
+            pixels: false,
+        }
+    }
+}
+
+impl ImageOutput {
+    /// How much taller the cells are than the twice-as-tall-as-wide ones
+    /// layout sizes images by: what an image's shape on the screen is
+    /// corrected by.
+    pub(crate) fn stretch(self) -> f64 {
+        f64::from(self.cell.1) / (2.0 * f64::from(self.cell.0))
+    }
+}
+
+/// How `dom`'s terminal shows pictures; the default until an `App` says.
+pub(crate) fn image_output(dom: &Dom<TuiExt>) -> ImageOutput {
+    dom.document_data().copied().unwrap_or_default()
+}
+
+/// Set how the terminal shows pictures; whether that changed.
+pub(crate) fn set_image_output(dom: &mut Dom<TuiExt>, cell: (u16, u16), pixels: bool) -> bool {
+    let output = ImageOutput {
+        cell: (cell.0.max(1), cell.1.max(1)),
+        pixels,
+    };
+    let changed = image_output(dom) != output;
+    dom.set_document_data(output);
+    changed
 }
 
 /// Whether a viewport was ever given (`set_viewport`, a layout, an `App`

@@ -158,6 +158,7 @@ pub use crate::{
     Overflow,
     Padding,
     PaintExt,
+    PixelContext,
     // Selection types (re-exported from rdom-core)
     Position,
     PositionAnchor,

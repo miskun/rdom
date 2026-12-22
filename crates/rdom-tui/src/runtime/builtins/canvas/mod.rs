@@ -1,4 +1,5 @@
-//! `<canvas>` — raw cell-buffer escape hatch for custom rendering.
+//! `<canvas>` — custom rendering, in cells ([`set_paint`]) or in pixels
+//! ([`set_pixels`]), or in both: the cells lie over the pixels.
 //!
 //! ## Contract (adapted from HTML)
 //!
@@ -26,7 +27,14 @@
 //! });
 //! ```
 //!
-//! The callback is invoked every paint pass. Apps redraw from
+//! In pixels — a chart's curve, a diagram — the drawing gets the canvas's
+//! content box as RGBA ([`PixelContext`]), at the terminal's own resolution
+//! where it shows real pixels ([`ImageSupport`](crate::ImageSupport)), and
+//! the picture is kept until [`redraw`]. At 16 colors or fewer it is not
+//! shown. There is no `getContext('2d')`: shapes and paths are the app's or
+//! a drawing library's ([`PixelContext::rgba_mut`]).
+//!
+//! The [`set_paint`] callback is invoked every paint pass. Apps redraw from
 //! scratch (same model as HTML `<canvas>` — the bitmap is not
 //! preserved between frames). `RenderContext` clips silently for
 //! out-of-bounds writes.
@@ -35,7 +43,7 @@
 //!
 //! HTML canvas renders its DOM children when the feature is
 //! unavailable (old browsers, JS disabled). rdom-tui mirrors this:
-//! `<canvas>` with NO registered paint callback falls through to
+//! `<canvas>` with NO registered drawing falls through to
 //! the normal paint pass, so text children + CSS work normally.
 //! Apps can place a fallback `<p>loading…</p>` inside the canvas
 //! until their render function is ready.
@@ -47,12 +55,13 @@
 //!   helpers (box-drawing characters, `h_line`, `v_line`) land
 //!   in a follow-up.
 //! - No save/restore state stacks — apps pass `Style` per call.
-//! - No sixel / kitty graphics protocol — later.
 //! - The callback cannot mutate the DOM during paint (same
-//!   constraint as `MutationObserver::observe`). Apps that need
-//!   reactive drawing call `AppHandle::needs_redraw()` when state
-//!   changes; the next paint invokes the callback with the new
-//!   state.
+//!   constraint as `MutationObserver::observe`). When the state a drawing
+//!   reads changes, call [`redraw`]: the next frame draws it again.
+
+pub(crate) mod pixels;
+
+pub use pixels::{PixelContext, clear_pixels, has_pixels, redraw, set_pixels};
 
 use std::fmt;
 use std::rc::Rc;
@@ -135,6 +144,12 @@ pub fn has_paint(dom: &crate::TuiDom, canvas: NodeId) -> bool {
         .ext()
         .map(|e| e.canvas_paint.is_some())
         .unwrap_or(false)
+}
+
+/// Whether `id` is drawn by the app, so its content is not: in cells or in
+/// pixels.
+pub(crate) fn draws(dom: &Dom<TuiExt>, id: NodeId) -> bool {
+    dom.node(id).ext().is_some_and(|e| e.canvas_paint.is_some()) || pixels::shown(dom, id).is_some()
 }
 
 // ── RenderContext ──────────────────────────────────────────────────
