@@ -42,7 +42,7 @@ pub(crate) const METHODS: &[MethodInfo] = &[
     },
     MethodInfo {
         name: "capture",
-        summary: "Capture the current frame. Params: {layers?: [\"grid\" | \"owners\" | \"boxes\" | \"nodes\"], text?: {bg?, fg?, owners?}, png?: {profile?: name (describe lists them), scale?: 1-4}, out?: path}. Layers that name elements bring a nodes table. The png view is the frame drawn by rdom's rasterizer at the profile's cell size (8x16 per cell at scale 1), with the glyphs the font lacks listed. With out, writes <out>.json (and <out>.txt, <out>.png) and returns their paths instead of the content; without it, the png comes back as base64.",
+        summary: "Capture the current frame. Params: {layers?: [\"grid\" | \"owners\" | \"boxes\" | \"nodes\"], text?: {bg?, fg?, owners?}, png?: {profile?: name (describe lists them), scale?: 1-4}, out?: path}. Layers that name elements bring a nodes table. The png view is the frame drawn by rdom's rasterizer at the profile's cell size (8x16 per cell at scale 1), with the glyphs the font lacks listed; an <img> or a <canvas> is half blocks in it, or real pixels when opened with env {\"images\": \"pixels\"}. With out, writes <out>.json (and <out>.txt, <out>.png) and returns their paths instead of the content; without it, the png comes back as base64.",
     },
     MethodInfo {
         name: "report",
@@ -94,7 +94,7 @@ pub(crate) const METHODS: &[MethodInfo] = &[
     },
     MethodInfo {
         name: "explain",
-        summary: "Why a cell or an element looks as it does: the cell's paint operations, the element whose paint it shows, and for each relevant property the winning declaration (value, selector, specificity, file:line), what it overrode, or the ancestor it inherits from. Params: one of {at: [x, y]} | {select: css} | {node: id}; properties?: [names]; detail?; budget?.",
+        summary: "Why a cell or an element looks as it does: the cell's paint operations, the element whose paint it shows, and for each relevant property the winning declaration (value, selector, specificity, file:line), what it overrode, or the ancestor it inherits from; for an <img>, its picture: status, size, what shows (pixels, half-blocks, alt, nothing) and why. Params: one of {at: [x, y]} | {select: css} | {node: id}; properties?: [names]; detail?; budget?.",
     },
     MethodInfo {
         name: "query",
@@ -379,6 +379,7 @@ fn explain<A: CaptureApp>(session: &Session<A>, p: ExplainParams) -> Result<Valu
             None,
             p.detail,
             &crate::capture::identity::identities(app.dom()),
+            &crate::query::explain::FramePaint::new(),
         )
     };
     let mut v = json(answer)?;

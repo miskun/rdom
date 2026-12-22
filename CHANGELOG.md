@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The `width` / `height` attributes of `<img>`** are presentational hints (HTML §15.4.3).
 - **`<canvas>` in pixels** (IMAGES phase 3): `canvas::set_pixels(dom, canvas, |dom, px| …)` draws into a `PixelContext`, RGBA at the terminal's own resolution, shown as an `<img>`'s pixels are. The picture is kept until `canvas::redraw(dom, canvas)` or a new size; `set_paint` cells lie over it. `clear_pixels`, `has_pixels`; the `pixel_canvas` example.
 
+- **`Terminal::for_each_image_cell` and `shows_pixels_at`** (IMAGES phase 5) give the pixels each cell of the last frame shows, for a program that draws the frame itself.
+
+### Added — `rdom-capture`
+
+- **Screenshots with real pixels** (IMAGES phase 5): with `Environment::images` set to `Images::Pixels` (`"images": "pixels"`), the PNG view and the HTML report draw an `<img>`'s and a `<canvas>`'s pixels, as kitty, Ghostty and iTerm2 do (`raster::render_frame`). The default is half blocks. The grid and its hash are the same either way, unless a canvas draws differently by `PixelContext::real_pixels`; sheets, filmstrips and `whatif` images show half blocks.
+- **`explain` describes an `<img>`'s picture**: its `src`, whether it loaded, its size in pixels, and why its `alt` text, half blocks or nothing shows. The HTML report shows the same.
+
 ### Changed — `rdom-capture`
 
 - **The audits' color checks leave out an image's pixels** (`contrast`, `palette`, `depth-loss`, `tokens`): they judge the colors CSS chose.

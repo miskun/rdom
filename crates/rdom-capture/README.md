@@ -70,7 +70,7 @@ Then ask about it:
 ```
 
 - `outline` — landmarks, headings, lists and controls, nested, with roles, names, rects and state: read it first.
-- `explain` — why a cell or an element looks as it does: the paint operations on the cell, the element whose paint it shows (through any `opacity` layer), and for each property its winning declaration (value, selector, specificity, `file:line`), what that overrode, or the ancestor it inherits from.
+- `explain` — why a cell or an element looks as it does: the paint operations on the cell, the element whose paint it shows (through any `opacity` layer), and for each property its winning declaration (value, selector, specificity, `file:line`), what that overrode, or the ancestor it inherits from. For an `<img>` also its `picture`: its size in pixels, whether it loaded, and why its `alt` text, half blocks or nothing shows.
 - `query` — who uses a color, what is painted in a rectangle, where a text is, what a selector matches.
 - `capture` layers `owners`, `boxes`, `nodes` — which element painted every cell, every element's boxes, what each element is.
 
@@ -106,7 +106,7 @@ Then look at it, try alternatives, and check it:
 {"jsonrpc":"2.0","id":23,"method":"film","params":{"ms":600,"inputs":[{"type":"key","key":"enter"}],"nodes":[".panel"],"cast":true}}
 ```
 
-- `png` — the frame drawn by rdom-capture's own rasterizer through a terminal profile (`xterm-dark`, `xterm-light`, `console-16`, `solarized-light`, or the app's own), with the bundled unscii-16 font (plus the TUI symbols it lacks, drawn for rdom-capture); the same capture is the same bytes on every OS, and a glyph the font lacks is an explicit box, listed.
+- `png` — the frame drawn by rdom-capture's own rasterizer through a terminal profile (`xterm-dark`, `xterm-light`, `console-16`, `solarized-light`, or the app's own), with the bundled unscii-16 font (plus the TUI symbols it lacks, drawn for rdom-capture); the same capture is the same bytes on every OS, and a glyph the font lacks is an explicit box, listed. An `<img>` or a `<canvas>` is drawn as half blocks, or in real pixels when the session was opened with `"env":{"images":"pixels"}` (`report` too).
 - `report` — the frame as one self-contained HTML page with an inspector over the image: hover a cell for its colors, the element whose paint it is, its boxes and each style's winning declaration.
 - `diff` — two moments: changed cells, elements added, removed, moved or resized, and declared style changes, matched by identity (`id`, then `data-key`, then tag, classes and place).
 - `whatif`, `matrix`, `stress`, `mockup` — candidate changes tried from the same moment, the session's steps across environments with a contact sheet, text rewritten to stress the layout, and the frame compared with a screen written as a text view. Each runs in a fork of the session, which is left as it was.

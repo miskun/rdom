@@ -12,6 +12,7 @@ use crate::demos::form_lifecycle::FormLifecycle;
 use crate::demos::headings::Headings;
 use crate::demos::hello::HelloWorld;
 use crate::demos::hover::Hover;
+use crate::demos::images::Images;
 use crate::demos::inline_formatting::InlineFormatting;
 use crate::demos::interval_counter::IntervalCounter;
 use crate::demos::lists_generated::ListsGenerated;
@@ -61,6 +62,7 @@ pub const DEMOS: &[&dyn Demo] = &[
     &SelectionHosts,
     &ListsGenerated,
     &ScrollLiveStyle,
+    &Images,
     &Acid,
 ];
 

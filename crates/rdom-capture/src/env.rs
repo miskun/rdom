@@ -20,7 +20,8 @@ use rdom_tui::render::{Terminal, TestBackend};
 use rdom_tui::runtime::selection::clipboard::MemoryClipboard;
 use rdom_tui::runtime::url_opener::MemoryUrlOpener;
 use rdom_tui::{
-    App, ColorDepth, ColorScheme, Contrast, MediaPreferences, SgrCapabilities, Stylesheet, TuiDom,
+    App, ColorDepth, ColorScheme, Contrast, ImageSupport, MediaPreferences, SgrCapabilities,
+    Stylesheet, TuiDom,
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +39,8 @@ pub struct Environment {
     pub color_scheme: Scheme,
     /// The SGR extensions the terminal reads.
     pub sgr: Sgr,
+    /// How the terminal shows an `<img>`'s and a `<canvas>`'s pixels.
+    pub images: Images,
     /// `prefers-reduced-motion: reduce`.
     pub reduced_motion: bool,
     /// `prefers-reduced-transparency: reduce`.
@@ -60,6 +63,7 @@ impl Default for Environment {
             color_depth: Depth::TrueColor,
             color_scheme: Scheme::Dark,
             sgr: Sgr::Extended,
+            images: Images::HalfBlocks,
             reduced_motion: false,
             reduced_transparency: false,
             contrast: ContrastPreference::NoPreference,
@@ -142,6 +146,28 @@ impl Sgr {
     }
 }
 
+/// How the terminal shows pictures ([`ImageSupport`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum Images {
+    /// As cells of two colors each, as most terminals, and tmux, do.
+    HalfBlocks,
+    /// In real pixels, as kitty, Ghostty and iTerm2 do: the image views draw
+    /// them.
+    Pixels,
+}
+
+impl Images {
+    /// The runtime's support.
+    pub fn support(self) -> ImageSupport {
+        match self {
+            Images::HalfBlocks => ImageSupport::HalfBlocks,
+            Images::Pixels => ImageSupport::KittyPlaceholders,
+        }
+    }
+}
+
 /// `prefers-contrast` ([`Contrast`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -205,7 +231,7 @@ impl Environment {
     }
 
     /// `app` with every setting of this environment applied, whatever the
-    /// app set itself: the color depth, the SGR extensions, the color
+    /// app set itself: the color depth, the SGR extensions, how pictures show, the color
     /// scheme, the media preferences, the frame rate, a steady caret, the
     /// virtual clock (no frame reads the wall clock), no mouse re-arm on
     /// stdout (which carries the protocol), an in-memory clipboard and URL
@@ -214,6 +240,7 @@ impl Environment {
     pub fn enforce(&self, app: App<TestBackend>) -> App<TestBackend> {
         let mut app = app
             .with_sgr_capabilities(self.sgr.capabilities())
+            .with_image_support(self.images.support())
             .with_color_depth(self.color_depth.color_depth())
             .with_color_scheme(self.color_scheme.color_scheme())
             .with_media_preferences(self.media_preferences())

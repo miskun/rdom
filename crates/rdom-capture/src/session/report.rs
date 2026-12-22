@@ -11,7 +11,7 @@ use crate::app::CaptureApp;
 use crate::capture::{Layer, node_key};
 use crate::query::Detail;
 use crate::query::explain;
-use crate::raster::{Raster, render};
+use crate::raster::{Raster, render_frame};
 use crate::views::html::{Report, page};
 
 impl<A: CaptureApp> Session<A> {
@@ -39,7 +39,8 @@ impl<A: CaptureApp> Session<A> {
             capture.nodes.as_ref().expect("asked for"),
             capture.boxes.as_ref().expect("asked for"),
         );
-        let image = render(grid, how).map_err(|e| SessionError::InvalidInput(e.to_string()))?;
+        let image = render_frame(o.app.terminal(), grid, how)
+            .map_err(|e| SessionError::InvalidInput(e.to_string()))?;
         let profile = how.profile();
         let dom = o.app.dom();
         let ids: HashMap<String, NodeId> = std::iter::once(dom.root())
@@ -47,11 +48,13 @@ impl<A: CaptureApp> Session<A> {
             .map(|n| (node_key(n), n))
             .collect();
         let identities = crate::capture::identity::identities(dom);
+        let paint = explain::FramePaint::new();
         let explain = nodes
             .iter()
             .map(|(key, _)| {
                 let id = ids[key];
-                let e = explain::element(&o.app, id, &[], None, Detail::Summary, &identities);
+                let e =
+                    explain::element(&o.app, id, &[], None, Detail::Summary, &identities, &paint);
                 let e = serde_json::to_value(e).expect("an explanation serializes");
                 (key.to_string(), e)
             })

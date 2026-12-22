@@ -11,10 +11,16 @@
 //! color), strikethrough, overline. A wide glyph spans its two cells. A
 //! character the font lacks is drawn as a box with its code point and
 //! listed ([`Image::missing`]): never blank, never guessed.
+//!
+//! A grid knows an `<img>` or a `<canvas>` as half blocks. [`render_frame`]
+//! draws the pixels over them where the environment's terminal does,
+//! resampled and faded in floating point.
 
 pub(crate) mod font;
 pub(crate) mod png;
 pub mod sheet;
+
+use rdom_tui::render::{Backend, Terminal};
 
 use crate::capture::{Attr, Grid};
 use crate::profile::{Profile, Rgb};
@@ -216,6 +222,32 @@ pub fn render(grid: &Grid, how: Raster<'_>) -> Result<Image, RasterError> {
             }
         }
     }
+    Ok(img)
+}
+
+/// The frame `terminal` drew last, `grid` being its grid: [`render`], with
+/// the pixels of the pictures where the terminal shows them
+/// ([`Images::Pixels`](crate::env::Images::Pixels)). A grid of another frame
+/// gives pictures out of place.
+pub fn render_frame<B: Backend>(
+    terminal: &Terminal<B>,
+    grid: &Grid,
+    how: Raster<'_>,
+) -> Result<Image, RasterError> {
+    let mut img = render(grid, how)?;
+    let [cw, ch] = how.cell_px();
+    terminal.for_each_image_cell((cw as u16, ch as u16), |cell| {
+        let beneath = how.profile.rgb(cell.beneath.into(), false, false);
+        let (left, top) = (u32::from(cell.x) * cw, u32::from(cell.y) * ch);
+        for (i, px) in (0u32..).zip(cell.rgba.chunks_exact(4)) {
+            let alpha = u32::from(px[3]);
+            let over = |c: usize| {
+                let sum = u32::from(px[c]) * alpha + u32::from(beneath[c]) * (255 - alpha);
+                ((sum + 127) / 255) as u8
+            };
+            img.set(left + i % cw, top + i / cw, [over(0), over(1), over(2)]);
+        }
+    });
     Ok(img)
 }
 

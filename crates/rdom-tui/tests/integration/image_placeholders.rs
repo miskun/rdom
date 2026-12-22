@@ -812,3 +812,36 @@ fn a_picture_keeps_its_shape_on_any_cells() {
     let css = "#i { aspect-ratio: 4; width: 40 }";
     assert_eq!(drawn(css, (14, 34)).1, drawn(css, (14, 34)).0);
 }
+
+// ── For programs that draw the frame themselves ─────────────────────
+
+/// What a screenshot draws is what the terminal is sent: each cell's part
+/// of the image, over the cell's background, and no cell that text covers.
+#[test]
+fn a_frames_image_cells_can_be_read() {
+    let markup = r#"<div><img id="i"><b>x</b></div>"#;
+    let css = "div { position: relative } b { position: absolute; left: 0; top: 0 }
+        img { display: block; background: #102030 }";
+    let mut app = app(markup, css);
+    app.draw_if_dirty().unwrap();
+    let mut cells = BTreeMap::new();
+    app.terminal().for_each_image_cell((2, 4), |c| {
+        assert_eq!(c.rgba.len(), 2 * 4 * 4);
+        assert!(c.rgba.chunks(4).all(|p| p == &c.rgba[..4]), "one quarter");
+        cells.insert((c.x, c.y), (c.rgba[..3].to_vec(), c.beneath));
+    });
+    let beneath = rdom_tui::Color::Rgb(0x10, 0x20, 0x30);
+    assert_eq!(cells.len(), 7, "all but the one under the text");
+    assert_eq!(cells[&(1, 0)], (vec![255, 0, 0], beneath));
+    assert_eq!(cells[&(2, 0)], (vec![0, 255, 0], beneath));
+    assert_eq!(cells[&(0, 1)], (vec![0, 0, 255], beneath));
+    assert_eq!(cells[&(3, 1)], (vec![255, 255, 255], beneath));
+    assert!(app.terminal().shows_pixels_at(1, 0));
+    assert!(!app.terminal().shows_pixels_at(0, 0));
+
+    let mut app = app.with_image_support(ImageSupport::HalfBlocks);
+    app.draw_if_dirty().unwrap();
+    app.terminal()
+        .for_each_image_cell((2, 4), |c| panic!("half blocks: {c:?}"));
+    assert!(!app.terminal().shows_pixels_at(1, 0));
+}

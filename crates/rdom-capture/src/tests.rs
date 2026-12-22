@@ -1349,3 +1349,229 @@ fn film_answers_over_the_protocol() {
             .starts_with("iVBORw0KGgo")
     );
 }
+
+// ── pictures ──
+
+/// `#i`, 2 × 1 cells: 32 × 32 pixels, red over half-clear blue, with a white
+/// bar down the left finer than a half block. The fixture names what shows
+/// instead of it, or is CSS to add: `#b` is a second one, not displayed.
+struct Pictures;
+
+impl CaptureApp for Pictures {
+    fn build(
+        &self,
+        env: &Environment,
+        fixture: Option<&str>,
+    ) -> Result<App<TestBackend>, Box<dyn Error>> {
+        use rdom_tui::runtime::builtins::image::set_image;
+        let mut dom = TuiDom::new();
+        let root = dom.root();
+        let img = dom.create_element("img");
+        dom.set_attribute(img, "id", "i")?;
+        dom.append_child(root, img)?;
+        let over = dom.create_element("img");
+        dom.set_attribute(over, "id", "b")?;
+        dom.append_child(root, over)?;
+        match fixture {
+            Some("no-src") => {}
+            Some("no-src-alt") => dom.set_attribute(img, "alt", "words")?,
+            Some("missing") => {
+                dom.set_attribute(img, "alt", "words")?;
+                dom.set_attribute(img, "src", "no/such/picture.png")?;
+            }
+            _ => {
+                let row = |c: [u8; 4]| [[255; 4].repeat(8), c.repeat(24)].concat();
+                let mut rgba = row([255, 0, 0, 255]).repeat(16);
+                rgba.extend(row([0, 0, 255, 128]).repeat(16));
+                let picture = rdom_tui::ImageData::new(32, 32, rgba)?;
+                set_image(&mut dom, img, picture.clone());
+                set_image(&mut dom, over, picture);
+                if fixture == Some("with-alt") {
+                    dom.set_attribute(img, "alt", "words")?;
+                }
+                if fixture == Some("cleared") {
+                    dom.set_attribute(img, "alt", "words")?;
+                    dom.set_attribute(img, "src", "no/such/picture.png")?;
+                    rdom_tui::runtime::builtins::image::clear_image(&mut dom, img);
+                }
+            }
+        }
+        let css = "#i { display: block; width: 2; height: 1; background: #00ff00; }
+            #b { display: none; }";
+        let more = fixture.filter(|f| f.contains('{')).unwrap_or_default();
+        Ok(env.app(dom, rdom_css::from_css(&format!("{css} {more}")))?)
+    }
+}
+
+fn pictures(env: Environment, fixture: &str) -> Session<Pictures> {
+    let mut s = Session::new(Pictures);
+    s.open(env, Some(fixture)).unwrap();
+    s
+}
+
+fn drawing_pixels() -> Environment {
+    Environment {
+        images: crate::Images::Pixels,
+        ..small()
+    }
+}
+
+/// The PNG view of `s`, as pixels.
+fn shot(s: &Session<Pictures>) -> crate::raster::Image {
+    let grid = s
+        .capture(&CaptureRequest::with_layers([Layer::Grid]))
+        .unwrap()
+        .grid
+        .unwrap();
+    let profile = crate::profile::Profile::default_profile();
+    let how = crate::raster::Raster::new(&profile, 1).unwrap();
+    crate::raster::render_frame(s.app().unwrap().terminal(), &grid, how).unwrap()
+}
+
+#[test]
+fn a_screenshot_draws_a_pictures_pixels_where_the_terminal_does() {
+    let s = pictures(drawing_pixels(), "");
+    let img = shot(&s);
+    assert_eq!(img.at(3, 0), Some([255, 255, 255]));
+    assert_eq!(img.at(4, 0), Some([255, 0, 0]));
+    assert_eq!(img.at(15, 7), Some([255, 0, 0]));
+    // Half-clear pixels show the background beneath.
+    assert_eq!(img.at(3, 8), Some([255, 255, 255]));
+    assert_eq!(img.at(4, 8), Some([0, 127, 128]));
+    assert_eq!(img.at(15, 15), Some([0, 127, 128]));
+    assert_eq!(img.at(16, 0), Some([0, 0, 0]), "past the picture");
+
+    // The same frame, whatever the terminal shows.
+    let blocks = pictures(small(), "");
+    let hash = |s: &Session<Pictures>| {
+        let layers = CaptureRequest::with_layers([Layer::Grid]);
+        s.capture(&layers).unwrap().meta.grid_hash
+    };
+    assert_eq!(hash(&s), hash(&blocks));
+}
+
+#[test]
+fn the_png_view_and_the_report_draw_pixels() {
+    let request =
+        r#"{"jsonrpc":"2.0","id":1,"method":"capture","params":{"layers":[],"png":{"scale":2}}}"#;
+    let png = |env| {
+        let mut s = pictures(env, "");
+        let r = serde_json::to_value(handle_line(&mut s, request).unwrap()).unwrap();
+        r["result"]["png"]["base64"].as_str().unwrap().to_string()
+    };
+    let profile = crate::profile::Profile::default_profile();
+    let how = crate::raster::Raster::new(&profile, 1).unwrap();
+    let s = pictures(drawing_pixels(), "");
+    let wanted = crate::views::base64::base64(&shot(&s).png());
+    assert!(s.report(how).unwrap().contains(&wanted));
+    let blocks = pictures(
+        Environment {
+            images: crate::Images::HalfBlocks,
+            ..small()
+        },
+        "",
+    );
+    assert!(!blocks.report(how).unwrap().contains(&wanted));
+    assert_ne!(png(drawing_pixels()), png(small()));
+}
+
+/// `explain`'s `picture` for `#i`.
+fn picture(env: Environment, fixture: &str) -> serde_json::Value {
+    let mut s = pictures(env, fixture);
+    let request = r##"{"jsonrpc":"2.0","id":1,"method":"explain","params":{"select":"#i"}}"##;
+    let r = serde_json::to_value(handle_line(&mut s, request).unwrap()).unwrap();
+    r["result"]["picture"].clone()
+}
+
+/// `p` shows `shows`, is `status`, and says `why`.
+#[track_caller]
+fn assert_picture(p: &serde_json::Value, shows: &str, status: &str, why: &str) {
+    assert_eq!(
+        (&p["shows"], &p["status"]),
+        (&shows.into(), &status.into()),
+        "{p}"
+    );
+    assert!(p["why"].as_str().unwrap().contains(why), "{p}");
+}
+
+#[test]
+fn explain_says_what_a_picture_shows_and_why() {
+    let p = picture(drawing_pixels(), "");
+    let ready = serde_json::json!({"status": "ready", "pixels": [32, 32], "shows": "pixels"});
+    assert_eq!(p, ready);
+    // Faded, it still shows.
+    let p = picture(drawing_pixels(), "#i { opacity: 0.5 }");
+    assert_eq!(p, ready);
+
+    let p = picture(small(), "");
+    assert_picture(&p, "half-blocks", "ready", "images: half-blocks");
+    let few = |depth| Environment {
+        color_depth: depth,
+        ..drawing_pixels()
+    };
+    let p = picture(few(Depth::Ansi16), "with-alt");
+    assert_picture(&p, "alt", "ready", "16 colors");
+    let p = picture(few(Depth::Ansi16), "");
+    assert_picture(&p, "nothing", "ready", "16 colors");
+    let p = picture(few(Depth::Ansi256), "");
+    assert_picture(&p, "half-blocks", "ready", "24-bit color");
+}
+
+/// Without a picture its `alt` shows, if it has one.
+#[test]
+fn explain_says_why_there_is_no_picture() {
+    let p = picture(drawing_pixels(), "no-src");
+    assert_picture(&p, "nothing", "empty", "no alt");
+    let p = picture(drawing_pixels(), "no-src-alt");
+    assert_picture(&p, "alt", "empty", "no src");
+    let p = picture(drawing_pixels(), "missing");
+    assert_picture(&p, "alt", "failed", "did not load");
+    assert_eq!(p["src"], "no/such/picture.png");
+    assert!(!p["error"].as_str().unwrap().is_empty());
+    let p = picture(drawing_pixels(), "cleared");
+    assert_picture(&p, "alt", "empty", "cleared");
+}
+
+/// The terminal is not blamed for a picture that is not to be seen, and
+/// another picture's pixels are not taken for it.
+#[test]
+fn explain_says_a_picture_is_out_of_sight() {
+    let hidden = "none of it is painted";
+    for (css, why) in [
+        ("#i { display: none }", "no box"),
+        ("#i { visibility: hidden }", hidden),
+        ("#i { opacity: 0 }", hidden),
+        ("#i { width: 0 }", hidden),
+        ("#i { position: absolute; top: 90 }", hidden),
+        (
+            "#b { display: block; position: absolute; left: 0; top: 0; width: 2; height: 1 }",
+            hidden,
+        ),
+    ] {
+        for env in [small(), drawing_pixels()] {
+            let p = picture(env, css);
+            assert_eq!(p["shows"], "nothing", "{css}: {p}");
+            assert_picture(&p, "nothing", "ready", why);
+        }
+    }
+}
+
+/// Coarser than its cells, at every scale, over a light terminal's own
+/// background, with text on it.
+#[test]
+fn a_screenshot_places_a_pictures_pixels_at_every_scale() {
+    let css = "#i { width: 6; height: 3; background: none }";
+    let s = pictures(drawing_pixels(), css);
+    let layers = CaptureRequest::with_layers([Layer::Grid]);
+    let grid = s.capture(&layers).unwrap().grid.unwrap();
+    let light = crate::profile::Profile::named("xterm-light").unwrap();
+    for scale in 1..=4 {
+        let how = crate::raster::Raster::new(&light, scale).unwrap();
+        let img = crate::raster::render_frame(s.app().unwrap().terminal(), &grid, how).unwrap();
+        let at = |x: u32, y: u32| img.at(x * scale, y * scale).unwrap();
+        assert_eq!(at(1, 1), [255, 255, 255], "x{scale}");
+        assert_eq!(at(40, 4), [255, 0, 0], "x{scale}");
+        assert_eq!(at(40, 40), [127, 127, 255], "x{scale}");
+        assert_eq!(at(49, 4), [255, 255, 255], "x{scale}: past it");
+    }
+}

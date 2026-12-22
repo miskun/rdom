@@ -12,7 +12,7 @@ use super::{RpcError, code};
 use crate::app::CaptureApp;
 use crate::capture::{Capture, Layer};
 use crate::profile::Profile;
-use crate::raster::{Raster, RasterError, render};
+use crate::raster::{Raster, RasterError, render_frame};
 use crate::session::{CaptureRequest, Session};
 use crate::views::base64::base64;
 use crate::views::text::{TextOptions, capture_text};
@@ -126,7 +126,8 @@ pub(crate) fn capture<A: CaptureApp>(
     let image = match png_how {
         Some((profile, scale)) => {
             let grid = capture.grid.as_ref().expect("the grid was asked for");
-            let image = render(grid, Raster::new(&profile, scale)?)?;
+            let how = Raster::new(&profile, scale)?;
+            let image = render_frame(session.app()?.terminal(), grid, how)?;
             let result = PngResult {
                 profile: profile.name.clone(),
                 scale,

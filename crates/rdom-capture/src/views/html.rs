@@ -180,6 +180,11 @@ function showElement(key, part) {
   if (n) h += `<b>path</b><span>${esc(n.path)}</span>`;
   if (part) h += `<b>part</b><span>${esc(part)}</span>`;
   if (b) h += `<b>border box</b><span>${b.border.join(", ")}</span>` + (b.content ? `<b>content</b><span>${b.content.join(", ")}</span>` : "");
+  const pic = e && e.picture;
+  if (pic) {
+    h += `<b>picture</b><span>${pic.pixels ? pic.pixels.join(" × ") + " px, " : ""}${esc(pic.status)}, shown as ${esc(pic.shows)}${pic.why ? `: ${esc(pic.why)}` : ""}${pic.error ? ` — ${esc(pic.error)}` : ""}</span>`;
+    if (pic.src) h += `<b>src</b><span>${esc(pic.src)}</span>`;
+  }
   if (e && e.animations && e.animations.length) h += `<b>animating</b><span>${esc(e.animations.join(", "))}</span>`;
   h += `</div>`;
   if (e && e.style && e.style.length) {
@@ -256,6 +261,12 @@ mod tests {
             "b.padding",
             "b.content",
             "n.path",
+            "pic.pixels",
+            "pic.status",
+            "pic.shows",
+            "pic.why",
+            "pic.error",
+            "pic.src",
             "n.parent",
             "n.classes",
             "D.palette",

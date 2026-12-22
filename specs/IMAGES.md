@@ -1,7 +1,7 @@
 # IMAGES — `<img>` and pixel `<canvas>` in the terminal
 
-**Status:** in progress (2026-12-22). Phases 1 to 4 are implemented: `<img>` from `src` or `set_image`, as half blocks
-and as placeholders, `opacity` and `filter` drawn on the pixels, and `<canvas>` in pixels (`canvas::set_pixels`).
+**Status:** done (2026-12-22), all five phases: `<img>` from `src` or `set_image`, as half blocks and as placeholders,
+`opacity` and `filter` drawn on the pixels, `<canvas>` in pixels (`canvas::set_pixels`), and `rdom-capture`'s images of them.
 
 **Goal:** `<img src alt>` is an ordinary replaced element: it lays out, clips, scrolls, stacks and gets
 borders like any box. It shows real pixels where the terminal can and half-block cells everywhere else. A
@@ -105,7 +105,9 @@ images again, since the alternate screen and `ESC [2J` drop them; so does a chan
 2. **Placeholders**: the cell's image reference, cell size query, upload, free, terminal list, teardown.
 3. **Pixel `<canvas>`**: the callback, its change mark, cells over pixels.
 4. **Loading**: files, `data:`, the app's loader, decoding, `load` / `error`.
-5. **Around it**: `rdom-capture` draws the real pixels in its PNG view, a showcase gallery and chart page, docs.
+5. **Around it**: `rdom-capture` draws the real pixels in its PNG view and report when its environment says the terminal
+   does (`images: "pixels"`), from what `Terminal::for_each_image_cell` gives; its grid stays the half blocks. `explain`
+   says what an `<img>` shows and why. The showcase's Images page is a gallery and a chart.
 
 Each phase ends with the two milestone reviews. Phases 1 and 2 together reproduce the screenshot that started this.
 
@@ -116,8 +118,8 @@ without changing the contract above; sixel and OSC 1337 would need the second co
 
 ## Deferred
 
-A selection does not tint an image's pixels, nor does a blend mode change them (decision 2). `rdom-capture` draws the half blocks the terminal shows; the real
-pixels are phase 5's.
+A selection does not tint an image's pixels, nor does a blend mode change them (decision 2). `rdom-capture`'s
+sheets, filmstrips and `whatif` images draw half blocks (`CAPTURE-IMG-SHEETS-1`).
 
 Every loaded picture keeps all its pixels in memory (`IMG-MEMORY-1`).
 

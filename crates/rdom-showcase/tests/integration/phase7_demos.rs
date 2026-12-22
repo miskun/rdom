@@ -6,7 +6,7 @@
 
 use crossterm::event::{Event as CtEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use rdom_showcase::demos::{
-    form_lifecycle, lists_generated, scroll_live_style, selection_hosts, translucency,
+    form_lifecycle, images, lists_generated, scroll_live_style, selection_hosts, translucency,
 };
 use rdom_tui::node::TuiNodeExt;
 use rdom_tui::render::{Terminal, TestBackend};
@@ -163,6 +163,12 @@ fn translucency_initial_paint() {
         20,
     );
     assert_snapshot(&painted(&app), "translucency.snap");
+}
+
+#[test]
+fn images_initial_paint() {
+    let app = app_with(mount(images::build), images::stylesheet(), 60, 24);
+    assert_snapshot(&painted(&app), "images.snap");
 }
 
 #[test]

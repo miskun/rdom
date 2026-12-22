@@ -17,6 +17,7 @@ pub mod form_lifecycle;
 pub mod headings;
 pub mod hello;
 pub mod hover;
+pub mod images;
 pub mod inline_formatting;
 pub mod interval_counter;
 pub mod lists_generated;

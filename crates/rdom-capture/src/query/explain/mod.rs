@@ -15,7 +15,10 @@ use rdom_tui::render::TestBackend;
 use rdom_tui::{App, Rect};
 use serde::Serialize;
 
+mod picture;
 mod property;
+
+pub(crate) use picture::{FramePaint, Picture};
 
 use property::{Traces, property};
 
@@ -31,6 +34,9 @@ pub(crate) struct Explanation {
     /// The paint operations on the cell, in order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paint: Vec<OpInfo>,
+    /// An `<img>`'s picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
     /// How the element's styles came to be, property by property.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub style: Vec<PropertyInfo>,
@@ -281,7 +287,7 @@ pub(crate) fn animation_name(a: &rdom_tui::runtime::animation::AnimationInfo) ->
 
 /// Explain element `id`: its node, boxes, animations, and the properties
 /// `properties` (all its declared ones when empty); `ids` is the document's
-/// identities, computed once by the caller.
+/// identities and `paint` the frame's, each worked out once for the caller.
 pub(crate) fn element(
     app: &App<TestBackend>,
     id: NodeId,
@@ -289,6 +295,7 @@ pub(crate) fn element(
     part: Option<PaintPart>,
     detail: Detail,
     ids: &Identities,
+    paint: &FramePaint,
 ) -> Explanation {
     let dom = app.dom();
     let mut traces = Traces::new(app);
@@ -315,6 +322,7 @@ pub(crate) fn element(
         },
         cell: None,
         paint: Vec::new(),
+        picture: picture::picture(app, id, paint),
         style,
         animations,
     }
@@ -345,7 +353,15 @@ pub(crate) fn cell(
     // first of them.
     let id = painter.node.or_else(|| painter.joined.first().copied())?;
     let ids = identities(app.dom());
-    let mut out = element(app, id, properties, Some(painter.part), detail, &ids);
+    let mut out = element(
+        app,
+        id,
+        properties,
+        Some(painter.part),
+        detail,
+        &ids,
+        &FramePaint::new(),
+    );
     out.target.via = via;
     let shown = app.terminal().buffer().cell(x, y)?;
     out.cell = Some(CellInfo {

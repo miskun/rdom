@@ -19,6 +19,7 @@
 //!
 //! `kitty` has the escape sequences, `support` the terminals.
 
+mod cells;
 mod effects;
 mod kitty;
 mod marks;
@@ -31,6 +32,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use crate::runtime::builtins::image::ImageData;
 use crate::style::Color;
 
+pub use cells::ImageCell;
 pub use support::ImageSupport;
 pub(crate) use uploads::{Uploads, restore_bytes};
 
