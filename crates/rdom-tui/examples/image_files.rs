@@ -27,7 +27,7 @@ body, #app { height: 100vh; }
 header, footer { padding: 0 1; }
 header span, footer, main { color: #a0a0a0; }
 main { flex: 1; min-height: 0; }
-img { width: 100%; height: 100%; object-fit: contain; }
+img { display: block; width: 100%; height: 100%; object-fit: contain; }
 "#;
 
 fn main() -> io::Result<()> {
