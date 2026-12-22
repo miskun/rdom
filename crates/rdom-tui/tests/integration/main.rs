@@ -58,6 +58,7 @@ mod flex_shrink;
 mod flex_two_slot_layout;
 mod glyph_overpaint;
 mod image;
+mod image_placeholders;
 mod implicit_detach_events;
 mod input_render_integration;
 mod m5_abortsignal;

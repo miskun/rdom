@@ -1,0 +1,125 @@
+//! Images as real pixels (IMAGES, `specs/IMAGES.md`): the kitty graphics
+//! protocol's *Unicode placeholders*. An image is sent once, then every
+//! cell showing a part of it prints U+10EEEE with marks for its row and
+//! column and the image's id as its foreground — so the cells clip,
+//! scroll and stack as text does.
+//!
+//! - The paint pass writes half blocks, the same on every terminal, and
+//!   notes on each cell which part of which [`Surface`] it shows
+//!   ([`CellImage`]).
+//! - A cell is a placeholder only while it still looks as the image left
+//!   it (`Cell::image`): whatever writes, tints or blends it afterwards
+//!   gets the half block, so an effect is never lost.
+//! - `Terminal` sends a surface before the first frame that shows it and
+//!   frees it after the first that does not (`uploads`); leaving TUI mode
+//!   frees what is left, on a panic too ([`restore_bytes`]).
+//!
+//! `kitty` has the escape sequences, `support` the terminals.
+
+mod kitty;
+mod marks;
+mod support;
+mod uploads;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use crate::runtime::builtins::image::ImageData;
+use crate::style::Color;
+
+pub use support::ImageSupport;
+pub(crate) use uploads::{Uploads, restore_bytes};
+
+/// The longest side of an image in cells: what the marks can number.
+const MAX_CELLS: u16 = marks::MARKS.len() as u16;
+
+/// The most pixels sent for one surface; a larger box is sent at a lower
+/// resolution.
+const MAX_PIXELS: f64 = 2_000_000.0;
+
+/// Pixels fitted to a box of cells: what a terminal is sent as one image.
+#[derive(Debug)]
+pub(crate) struct Surface {
+    /// 24 bits, never 0: a placeholder's foreground color.
+    id: u32,
+    data: ImageData,
+    /// Where the pixels lie in the box, in cells: x, y, width, height.
+    pub(crate) object: [f64; 4],
+    /// The box, columns and rows.
+    pub(crate) size: (u16, u16),
+}
+
+impl PartialEq for Surface {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Surface {}
+
+impl Surface {
+    /// `None` for a box the placeholders cannot number.
+    pub(crate) fn new(data: ImageData, object: [f64; 4], size: (u16, u16)) -> Option<Arc<Self>> {
+        (size.0 <= MAX_CELLS && size.1 <= MAX_CELLS).then(|| {
+            Arc::new(Surface {
+                id: next_id(),
+                data,
+                object,
+                size,
+            })
+        })
+    }
+
+    /// The box's pixels on a terminal of `cell` pixels a cell: its width,
+    /// height and RGBA. As fine as the terminal or the image, whichever is
+    /// coarser, and in the box's exact shape, since a terminal fits an
+    /// image into its cells by its ratio.
+    fn raster(&self, cell: (u16, u16)) -> (u32, u32, Vec<u8>) {
+        let (columns, rows) = (f64::from(self.size.0), f64::from(self.size.1));
+        let (w, h) = (columns * f64::from(cell.0), rows * f64::from(cell.1));
+        let across = f64::from(self.data.width()) / self.object[2] * columns / w;
+        let down = f64::from(self.data.height()) / self.object[3] * rows / h;
+        // No side so short that rounding it changes the shape.
+        let scale = across.max(down).max(64.0 / w.min(h));
+        let scale = scale.min((MAX_PIXELS / (w * h)).sqrt()).min(1.0);
+        let side = |v: f64| (v * scale).round().max(1.0) as u32;
+        let (w, h) = (side(w), side(h));
+        let rgba = crate::render::pixels::raster(&self.data, self.object, self.size, (w, h));
+        (w, h, rgba)
+    }
+}
+
+/// An id for a surface: ids are the terminal window's, shared with every
+/// program in it, so they start at a place of this process's own.
+fn next_id() -> u32 {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = std::process::id().wrapping_mul(0x9E37_79B1) >> 8;
+    (id.wrapping_add(n) & 0x00FF_FFFF).max(1)
+}
+
+/// The part of a surface a cell shows, and how the half block standing for
+/// it was painted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CellImage {
+    pub(crate) surface: Arc<Surface>,
+    pub(crate) column: u16,
+    pub(crate) row: u16,
+    /// The background beneath the image, which its transparent pixels show.
+    pub(crate) beneath: Color,
+    /// The half block's glyph and colors.
+    pub(crate) glyph: &'static str,
+    pub(crate) fg: Color,
+    pub(crate) bg: Color,
+}
+
+impl CellImage {
+    /// The placeholder and its foreground color.
+    pub(crate) fn placeholder(&self) -> (String, Color) {
+        let [_, r, g, b] = self.surface.id.to_be_bytes();
+        (
+            kitty::placeholder(self.row, self.column),
+            Color::Rgb(r, g, b),
+        )
+    }
+}

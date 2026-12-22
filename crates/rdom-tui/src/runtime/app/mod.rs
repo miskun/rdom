@@ -30,6 +30,7 @@
 //! | Caret blink half-period | [`with_caret_blink`](App::with_caret_blink) | 530 ms | steady (`None`) |
 //! | SGR extensions emitted | [`with_sgr_capabilities`](App::with_sgr_capabilities) | from the environment ([`SgrCapabilities::from_env`](crate::SgrCapabilities::from_env)) | the backend's (a `TestBackend`'s `BASIC`) |
 //! | Color depth (24-bit, 256, 16, none) — and the `color` / `color-index` / `monochrome` media features | [`with_color_depth`](App::with_color_depth); at run time [`set_color_depth`](App::set_color_depth) | from the environment ([`ColorDepth::detect`](crate::ColorDepth::detect): `NO_COLOR`, `COLORTERM`, `TERM`) | the backend's (a `TestBackend`'s `TrueColor`) |
+//! | Images as real pixels or half blocks | [`with_image_support`](App::with_image_support) | from the environment ([`ImageSupport::from_env`](crate::ImageSupport::from_env)) | the backend's (a `TestBackend`'s `HalfBlocks`) |
 //! | Pointer-shape protocol | [`with_pointer_shapes`](App::with_pointer_shapes) | from the environment ([`PointerShapes::from_env`](crate::PointerShapes::from_env)) | `None` |
 //! | Mouse capture re-armed on stdout at each resize | [`with_mouse_rearm`](App::with_mouse_rearm) | on | off (writes nothing to stdout) |
 //! | Preferred color scheme | [`with_color_scheme`](App::with_color_scheme); at run time [`set_color_scheme`](App::set_color_scheme) | asked of the terminal when `run` starts (OSC 11), dark without an answer | dark |
@@ -329,7 +330,8 @@ impl App<CrosstermBackend<Stdout>> {
         // known to read them (CSS Text Decoration's underline styles).
         let backend = CrosstermBackend::new(io::stdout())
             .with_sgr_capabilities(crate::render::SgrCapabilities::from_env())
-            .with_color_depth(crate::ColorDepth::detect(|name| std::env::var(name).ok()));
+            .with_color_depth(crate::ColorDepth::detect(|name| std::env::var(name).ok()))
+            .with_image_support(crate::ImageSupport::from_env());
         let terminal = Terminal::new(backend)?;
         let mut app = Self::build(dom, stylesheet, terminal)?
             .with_pointer_shapes(crate::runtime::pointer_shape::PointerShapes::from_env());

@@ -20,15 +20,14 @@ use crossterm::event::{
 use crossterm::terminal;
 use crossterm::{cursor, execute, queue};
 
-use super::backend::{Backend, BackendState, draw_iter};
+use super::backend::{Backend, BackendState, Output, draw_iter};
 use super::sgr::{SgrCapabilities, emit_cup};
-use super::{Cell, Rect};
+use super::{Cell, ImageSupport, Rect};
 
 pub struct CrosstermBackend<W: Write> {
     writer: W,
     state: BackendState,
-    caps: SgrCapabilities,
-    depth: crate::ColorDepth,
+    out: Output,
 }
 
 impl<W: Write> CrosstermBackend<W> {
@@ -38,8 +37,11 @@ impl<W: Write> CrosstermBackend<W> {
         Self {
             writer,
             state: BackendState::default(),
-            caps: SgrCapabilities::BASIC,
-            depth: crate::ColorDepth::TrueColor,
+            out: Output {
+                caps: SgrCapabilities::BASIC,
+                depth: crate::ColorDepth::TrueColor,
+                images: ImageSupport::HalfBlocks,
+            },
         }
     }
 
@@ -47,7 +49,7 @@ impl<W: Write> CrosstermBackend<W> {
     /// color, the overline — as to a terminal that has them
     /// ([`SgrCapabilities::from_env`] guesses the running terminal's).
     pub fn with_sgr_capabilities(mut self, caps: SgrCapabilities) -> Self {
-        self.caps = caps;
+        self.out.caps = caps;
         self
     }
 
@@ -56,7 +58,14 @@ impl<W: Write> CrosstermBackend<W> {
     /// [`ColorDepth::detect`](crate::ColorDepth::detect) reads the
     /// running terminal's).
     pub fn with_color_depth(mut self, depth: crate::ColorDepth) -> Self {
-        self.depth = depth;
+        self.out.depth = depth;
+        self
+    }
+
+    /// Show images as `support` says, initially as half blocks
+    /// ([`ImageSupport::from_env`] guesses the running terminal's).
+    pub fn with_image_support(mut self, support: ImageSupport) -> Self {
+        self.out.images = support;
         self
     }
 
@@ -117,12 +126,7 @@ impl<W: Write> Backend for CrosstermBackend<W> {
     where
         I: Iterator<Item = (u16, u16, &'a Cell)>,
     {
-        draw_iter(
-            &mut self.writer,
-            &mut self.state,
-            (self.caps, self.depth),
-            content,
-        )
+        draw_iter(&mut self.writer, &mut self.state, self.out, content)
     }
 
     fn reset_style_cache(&mut self) {
@@ -130,19 +134,38 @@ impl<W: Write> Backend for CrosstermBackend<W> {
     }
 
     fn set_sgr_capabilities(&mut self, caps: SgrCapabilities) {
-        self.caps = caps;
+        self.out.caps = caps;
     }
 
     fn sgr_capabilities(&self) -> SgrCapabilities {
-        self.caps
+        self.out.caps
     }
 
     fn set_color_depth(&mut self, depth: crate::ColorDepth) {
-        self.depth = depth;
+        self.out.depth = depth;
     }
 
     fn color_depth(&self) -> crate::ColorDepth {
-        self.depth
+        self.out.depth
+    }
+
+    fn set_image_support(&mut self, support: ImageSupport) {
+        self.out.images = support;
+    }
+
+    fn image_support(&self) -> ImageSupport {
+        self.out.images
+    }
+
+    fn cell_pixels(&self) -> (u16, u16) {
+        // `TIOCGWINSZ`: 0 where the terminal does not say, an error on
+        // Windows.
+        match terminal::window_size() {
+            Ok(s) if s.columns > 0 && s.rows > 0 && s.width >= s.columns && s.height >= s.rows => {
+                (s.width / s.columns, s.height / s.rows)
+            }
+            _ => (8, 16),
+        }
     }
 }
 
@@ -249,6 +272,8 @@ pub(crate) fn restore_terminal<W: Write>(
     if let Some(reset) = crate::runtime::pointer_shape::restore_bytes() {
         step(writer.write_all(reset));
     }
+    // The images still in the terminal: they are the alternate screen's.
+    step(writer.write_all(&super::graphics::restore_bytes()));
     step(queue!(writer, terminal::LeaveAlternateScreen));
     #[cfg(unix)]
     step(writer.write_all(THEME_REPORTS_OFF));

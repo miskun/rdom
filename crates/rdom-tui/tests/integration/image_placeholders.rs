@@ -1,0 +1,356 @@
+//! Images as real pixels (IMAGES phase 2): the kitty graphics protocol's
+//! Unicode placeholders, read back from the bytes an `App` writes.
+use std::collections::BTreeMap;
+
+use crate::css_phase15::{by_id, doc, sheet};
+use rdom_tui::render::{Terminal, TestBackend};
+use rdom_tui::runtime::builtins::image::{clear_image, set_image};
+use rdom_tui::{App, ColorDepth, ImageData, ImageSupport, TuiDom};
+
+/// Four colors, one a quarter: red, green over blue, white.
+fn quarters(w: u32, h: u32) -> ImageData {
+    let px = |x: u32, y: u32| match (x * 2 < w, y * 2 < h) {
+        (true, true) => [255, 0, 0, 255],
+        (false, true) => [0, 255, 0, 255],
+        (true, false) => [0, 0, 255, 255],
+        (false, false) => [255, 255, 255, 255],
+    };
+    let rgba: Vec<u8> = (0..h)
+        .flat_map(|y| (0..w).flat_map(move |x| px(x, y)))
+        .collect();
+    ImageData::new(w, h, rgba).unwrap()
+}
+
+/// `markup`, `#i` a 4 × 2 cell image, in a 10 × 4 terminal that draws
+/// placeholders.
+fn app(markup: &str, css: &str) -> App<TestBackend> {
+    let mut dom: TuiDom = doc(markup);
+    let i = by_id(&dom, "i");
+    set_image(&mut dom, i, quarters(32, 32));
+    let terminal = Terminal::new(TestBackend::new(10, 4)).unwrap();
+    App::with_backend(dom, sheet(css), terminal)
+        .unwrap()
+        .with_image_support(ImageSupport::KittyPlaceholders)
+}
+
+/// What one frame wrote, in order.
+#[derive(Debug, PartialEq, Clone)]
+enum Op {
+    /// An image sent: id, pixel size, cells, its RGBA.
+    Send(u32, (u32, u32), (u16, u16), Vec<u8>),
+    Free(u32),
+    /// A placeholder: the cell, the image's id, its row and column there.
+    Place((u16, u16), u32, (usize, usize)),
+    /// Any other glyph.
+    Text((u16, u16), char),
+}
+
+/// Draw a frame and read it back.
+fn frame(app: &mut App<TestBackend>) -> Vec<Op> {
+    use rdom_tui::render::Backend;
+    app.terminal_mut().backend_mut().clear_bytes();
+    // The reader starts each frame with no color set.
+    app.terminal_mut().backend_mut().reset_style_cache();
+    app.draw_if_dirty().unwrap();
+    read(std::str::from_utf8(app.terminal().backend().bytes()).unwrap())
+}
+
+fn unbase64(s: &str) -> Vec<u8> {
+    let v = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let bytes: Vec<u8> = s.bytes().filter(|&c| c != b'=').collect();
+    let mut out = Vec::new();
+    for g in bytes.chunks(4) {
+        let n = g.iter().fold(0u32, |n, &c| n << 6 | u32::from(v(c))) << (6 * (4 - g.len()));
+        out.extend_from_slice(&n.to_be_bytes()[1..g.len()]);
+    }
+    out
+}
+
+/// The first marks of kitty's table: enough for these images.
+const MARKS: [char; 6] = [
+    '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}',
+];
+
+fn read(text: &str) -> Vec<Op> {
+    let mut ops = Vec::new();
+    let (mut at, mut fg) = ((0u16, 0u16), 0u32);
+    let mut data = String::new();
+    let mut sending = (0, (0, 0));
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if let Some(apc) = rest.strip_prefix("\x1b_G") {
+            let (body, after) = apc.split_once("\x1b\\").unwrap();
+            rest = after;
+            let (keys, payload) = body.split_once(';').unwrap_or((body, ""));
+            let keys: BTreeMap<&str, &str> = keys
+                .split(',')
+                .map(|k| k.split_once('=').unwrap())
+                .collect();
+            assert_eq!(keys["q"], "2", "no replies: {body:.60}");
+            let n = |k: &str| keys[k].parse::<u32>().unwrap();
+            match keys.get("a") {
+                Some(&"t") => sending = (n("i"), (n("s"), n("v"))),
+                Some(&"p") => {
+                    assert_eq!((keys["U"], n("i")), ("1", sending.0));
+                    let cells = (n("c") as u16, n("r") as u16);
+                    ops.push(Op::Send(sending.0, sending.1, cells, unbase64(&data)));
+                    data.clear();
+                }
+                Some(&"d") => {
+                    assert_eq!(keys["d"], "I");
+                    ops.push(Op::Free(n("i")));
+                }
+                _ => {}
+            }
+            data.push_str(payload);
+        } else if let Some(csi) = rest.strip_prefix("\x1b[") {
+            let end = csi.find(|c: char| c.is_ascii_alphabetic()).unwrap();
+            let args = &csi[..end];
+            let nums: Vec<u32> = args
+                .split([';', ':'])
+                .filter_map(|n| n.parse().ok())
+                .collect();
+            match &csi[end..=end] {
+                "H" => at = (nums[1] as u16 - 1, nums[0] as u16 - 1),
+                "m" => {
+                    if let Some(i) = nums.windows(2).position(|w| w == [38, 2]) {
+                        fg = nums[i + 2] << 16 | nums[i + 3] << 8 | nums[i + 4];
+                    }
+                }
+                _ => {}
+            }
+            rest = &csi[end + 1..];
+        } else {
+            rest = &rest[c.len_utf8()..];
+            if c == '\u{10EEEE}' {
+                let mut marks = rest.chars();
+                let mut n = || {
+                    let m = marks.next().unwrap();
+                    MARKS.iter().position(|&x| x == m).unwrap()
+                };
+                let part = (n(), n());
+                rest = marks.as_str();
+                ops.push(Op::Place(at, fg, part));
+            } else {
+                ops.push(Op::Text(at, c));
+            }
+            at.0 += 1;
+        }
+    }
+    ops
+}
+
+fn sent(ops: &[Op]) -> Vec<u32> {
+    let id = |op: &Op| match op {
+        Op::Send(id, ..) => Some(*id),
+        _ => None,
+    };
+    ops.iter().filter_map(id).collect()
+}
+
+fn freed(ops: &[Op]) -> Vec<u32> {
+    let id = |op: &Op| match op {
+        Op::Free(id) => Some(*id),
+        _ => None,
+    };
+    ops.iter().filter_map(id).collect()
+}
+
+fn placed(ops: &[Op]) -> BTreeMap<(u16, u16), (u32, (usize, usize))> {
+    let cell = |op: &Op| match op {
+        Op::Place(at, id, part) => Some((*at, (*id, *part))),
+        _ => None,
+    };
+    ops.iter().filter_map(cell).collect()
+}
+
+/// The image is sent whole, in the shape of its cells, then shown by a
+/// placeholder a cell; a later frame sends nothing.
+#[test]
+fn an_image_is_sent_once_and_placed_by_cell() {
+    let mut app = app(r#"<img id="i"><b id="b">x</b>"#, "");
+    let ops = frame(&mut app);
+    let Op::Send(id, size, cells, rgba) = &ops[0] else {
+        panic!("sent before any cell: {ops:?}")
+    };
+    assert_eq!((*size, *cells), ((32, 32), (4, 2)), "8 x 16 pixels a cell");
+    assert_eq!(rgba, quarters(32, 32).rgba());
+    let expected: BTreeMap<_, _> = (0..2u16)
+        .flat_map(|y| (0..4u16).map(move |x| ((x, y), (y as usize, x as usize))))
+        .map(|(at, part)| (at, (*id, part)))
+        .collect();
+    assert_eq!(placed(&ops), expected);
+    let b = by_id(app.dom(), "b");
+    app.dom_mut()
+        .set_attribute(b, "style", "color: red")
+        .unwrap();
+    let ops = frame(&mut app);
+    assert!(sent(&ops).is_empty() && freed(&ops).is_empty() && placed(&ops).is_empty());
+}
+
+/// Clipped and scrolled, the cells name the parts that show, of the same
+/// image.
+#[test]
+fn a_moved_image_is_not_sent_again() {
+    let css = "#p { position: relative; width: 3; height: 1; overflow: hidden }
+               #i { position: absolute; left: 0; top: 0 }";
+    let mut app = app(r#"<div id="p"><img id="i"></div>"#, css);
+    let ops = frame(&mut app);
+    let id = sent(&ops)[0];
+    let parts = |ops: &[Op]| placed(ops).into_values().collect::<Vec<_>>();
+    assert_eq!(parts(&ops), [(id, (0, 0)), (id, (0, 1)), (id, (0, 2))]);
+    let i = by_id(app.dom(), "i");
+    app.dom_mut()
+        .set_attribute(i, "style", "left: -1; top: -1")
+        .unwrap();
+    let ops = frame(&mut app);
+    assert!(sent(&ops).is_empty() && freed(&ops).is_empty());
+    assert_eq!(parts(&ops), [(id, (1, 1)), (id, (1, 2)), (id, (1, 3))]);
+}
+
+/// Text above an image takes its cells and no others; gone, they show the
+/// image again.
+#[test]
+fn text_above_replaces_its_cells() {
+    let css = "#t { position: absolute; left: 1; top: 0 }";
+    let mut app = app(r#"<img id="i"><b id="t">hi</b>"#, css);
+    let ops = frame(&mut app);
+    assert_eq!(placed(&ops).len(), 6);
+    assert!(ops.contains(&Op::Text((1, 0), 'h')) && ops.contains(&Op::Text((2, 0), 'i')));
+    let t = by_id(app.dom(), "t");
+    let parent = app.dom().node(t).parent_node().unwrap().id();
+    app.dom_mut().remove_child(parent, t).unwrap();
+    let ops = frame(&mut app);
+    assert_eq!(
+        placed(&ops).into_keys().collect::<Vec<_>>(),
+        [(1, 0), (2, 0)]
+    );
+    assert!(sent(&ops).is_empty());
+}
+
+/// New pixels are a new image: sent before the cells switch, the old one
+/// freed after; and an image no longer shown is freed.
+#[test]
+fn a_changed_or_hidden_image_is_freed_after_the_cells() {
+    let mut app = app(r#"<img id="i">"#, "");
+    let old = sent(&frame(&mut app))[0];
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, quarters(32, 32));
+    let ops = frame(&mut app);
+    let new = sent(&ops)[0];
+    assert_ne!(new, old);
+    assert!(matches!(ops[0], Op::Send(..)));
+    assert_eq!(ops.last(), Some(&Op::Free(old)));
+    assert_eq!(placed(&ops).len(), 8);
+    clear_image(app.dom_mut(), i);
+    let ops = frame(&mut app);
+    assert_eq!((sent(&ops), freed(&ops)), (vec![], vec![new]));
+    assert_eq!(ops.last(), Some(&Op::Free(new)));
+}
+
+/// A frame drawn whole (a resize, a resume) sends the images again: what
+/// cleared the screen may have dropped them.
+#[test]
+fn a_whole_redraw_sends_the_images_again() {
+    let mut app = app(r#"<img id="i">"#, "");
+    let id = sent(&frame(&mut app))[0];
+    app.terminal_mut().backend_mut().resize(9, 4);
+    app.handle_event(crossterm::event::Event::Resize(9, 4));
+    let ops = frame(&mut app);
+    assert_eq!(freed(&ops), [id]);
+    assert_eq!(sent(&ops), [id]);
+    assert_eq!(placed(&ops).len(), 8);
+}
+
+/// Two boxes, two images, each with its own cells — one element's pixels
+/// at another size too.
+#[test]
+fn images_side_by_side_do_not_mix() {
+    let mut app = app(r#"<img id="i"><img id="j">"#, "#j { width: 2 }");
+    let j = by_id(app.dom(), "j");
+    set_image(app.dom_mut(), j, quarters(32, 32));
+    let ops = frame(&mut app);
+    let ids = sent(&ops);
+    assert_eq!(ids.len(), 2);
+    let of = |id: u32| placed(&ops).values().filter(|p| p.0 == id).count();
+    assert_eq!((of(ids[0]), of(ids[1])), (8, 2));
+}
+
+/// The pixels are the box's: `object-fit` leaves the rest transparent.
+#[test]
+fn the_pixels_have_the_shape_of_the_box() {
+    let css = "#i { width: 8; height: 2; object-fit: contain }";
+    let mut app = app(r#"<img id="i">"#, css);
+    let ops = frame(&mut app);
+    let Op::Send(_, size, cells, rgba) = &ops[0] else {
+        panic!("{ops:?}")
+    };
+    assert_eq!((*size, *cells), ((64, 32), (8, 2)));
+    let at = |x: usize, y: usize| &rgba[(y * 64 + x) * 4..][..4];
+    assert_eq!(at(0, 0), [0, 0, 0, 0]);
+    assert_eq!(at(16, 0), [255, 0, 0, 255]);
+    assert_eq!(at(47, 31), [255, 255, 255, 255]);
+    assert_eq!(at(48, 0), [0, 0, 0, 0]);
+    assert_eq!(placed(&ops).len(), 8, "the cells beside it are plain");
+}
+
+/// An effect on the cells shows: they are half blocks.
+#[test]
+fn a_tinted_image_is_half_blocks() {
+    for effect in ["opacity: 0.5", "filter: invert(1)"] {
+        let mut app = app(r#"<img id="i">"#, &format!("#i {{ {effect} }}"));
+        let ops = frame(&mut app);
+        assert!(placed(&ops).is_empty() && sent(&ops).is_empty(), "{effect}");
+        assert!(ops.contains(&Op::Text((0, 0), '▀')), "{effect}");
+    }
+}
+
+/// Half blocks where the terminal shows no pixels, or fewer than 24-bit
+/// colors, which the image's id needs.
+#[test]
+fn other_terminals_get_half_blocks() {
+    for change in [
+        (|a| a) as fn(App<TestBackend>) -> App<TestBackend>,
+        |a| a.with_image_support(ImageSupport::HalfBlocks),
+        |a| a.with_color_depth(ColorDepth::Ansi256),
+    ] {
+        let mut app = change(app(r#"<img id="i">"#, ""));
+        let ops = frame(&mut app);
+        let pixels = app.image_support() == ImageSupport::KittyPlaceholders
+            && app.color_depth() == ColorDepth::TrueColor;
+        assert_eq!(sent(&ops).len(), usize::from(pixels));
+        assert_eq!(placed(&ops).len(), if pixels { 8 } else { 0 });
+    }
+}
+
+#[test]
+fn the_terminals_that_draw_placeholders() {
+    let detect = |vars: &[(&str, &str)]| {
+        let found =
+            ImageSupport::detect(|name| vars.iter().find(|v| v.0 == name).map(|v| v.1.to_string()));
+        found == ImageSupport::KittyPlaceholders
+    };
+    let iterm = |v| detect(&[("TERM_PROGRAM", "iTerm.app"), ("TERM_PROGRAM_VERSION", v)]);
+    assert!(detect(&[("TERM", "xterm-kitty")]));
+    assert!(detect(&[("TERM", "xterm-ghostty")]));
+    assert!(detect(&[("TERM_PROGRAM", "ghostty")]));
+    assert!(iterm("3.7.7") && iterm("3.7.10") && iterm("3.10.0"));
+    assert!(!iterm("3.7.6") && !iterm("3.7beta2") && !iterm("3.6.12"));
+    assert!(!detect(&[("TERM_PROGRAM", "WezTerm")]));
+    assert!(!detect(&[
+        ("TERM_PROGRAM", "Apple_Terminal"),
+        ("KITTY_WINDOW_ID", "1")
+    ]));
+    assert!(!detect(&[("TERM", "xterm-256color")]));
+    assert!(!detect(&[
+        ("TERM", "tmux-256color"),
+        ("KITTY_WINDOW_ID", "1")
+    ]));
+    assert!(!detect(&[("TERM", "xterm-kitty"), ("TMUX", "/tmp/x")]));
+}

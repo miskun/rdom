@@ -68,6 +68,23 @@ impl<B: Backend> App<B> {
         self.terminal.backend().sgr_capabilities()
     }
 
+    /// Show images as `support` says — real pixels or half blocks —
+    /// overriding what the backend had: [`App::new`]'s guess from the
+    /// environment ([`ImageSupport::from_env`](crate::ImageSupport::from_env)),
+    /// a [`TestBackend`](crate::TestBackend)'s
+    /// [`HalfBlocks`](crate::ImageSupport::HalfBlocks). The next frame is
+    /// drawn whole.
+    pub fn with_image_support(mut self, support: crate::ImageSupport) -> Self {
+        self.terminal.backend_mut().set_image_support(support);
+        self.terminal.queue_full_redraw();
+        self
+    }
+
+    /// How the app's backend shows images.
+    pub fn image_support(&self) -> crate::ImageSupport {
+        self.terminal.backend().image_support()
+    }
+
     /// Emit every color at `depth` — the nearest the terminal shows: the
     /// xterm 256-color palette, the 16 ANSI colors, or none — overriding
     /// what the backend had: [`App::new`]'s guess from the environment

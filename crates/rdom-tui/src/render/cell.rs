@@ -19,12 +19,13 @@
 //!
 //! ## Size
 //!
-//! On 64-bit: 40 bytes with padding. A 200×80 buffer is ~640KB for
-//! one side, ~1.3MB for a Terminal's front+back pair.
+//! On 64-bit: 72 bytes with padding. A 200×80 buffer is ~1.2 MB for
+//! one side, ~2.3 MB for a Terminal's front+back pair.
 
 use compact_str::CompactString;
 use unicode_width::UnicodeWidthStr;
 
+use super::graphics::CellImage;
 use super::{Color, Modifier};
 
 /// Diff-control hint on a cell.
@@ -65,10 +66,13 @@ pub struct Cell {
     /// ESC ] 8 ;; ESC \\`. Runs of consecutive same-URL cells
     /// emit one open + one close pair. `None` = no link.
     ///
-    /// Boxed so Cell stays ≤48 bytes even with URLs present —
+    /// Boxed to keep the cell small (`size_budget`) —
     /// hyperlinks are rare enough per-frame that the extra heap
     /// allocation on cells that have one is a fine trade.
     pub link: Option<Box<str>>,
+    /// The part of an image the cell was painted with
+    /// ([`Self::image`]).
+    image: Option<Box<CellImage>>,
 }
 
 impl Cell {
@@ -82,6 +86,7 @@ impl Cell {
         underline_color: Color::Reset,
         diff: CellDiff::Normal,
         link: None,
+        image: None,
     };
 
     /// Construct a cell with the given grapheme cluster. `s` is stored
@@ -129,18 +134,38 @@ impl Cell {
 
     // ── Builders / setters ───────────────────────────────────────────
 
+    /// The part of an image the cell shows: what it was painted with,
+    /// while it still looks so. A glyph, color or attribute written since —
+    /// text above, a tint, a blend — makes it a cell like any other.
+    pub(crate) fn image(&self) -> Option<&CellImage> {
+        self.image.as_deref().filter(|i| {
+            self.symbol() == i.glyph
+                && (self.fg, self.bg) == (i.fg, i.bg)
+                && self.modifier.is_empty()
+                && self.underline_color == Color::Reset
+        })
+    }
+
+    /// Note that the half block in the cell stands for `image`.
+    pub(crate) fn set_image(&mut self, image: CellImage) {
+        self.image = Some(Box::new(image));
+    }
+
     pub fn set_symbol(&mut self, symbol: impl Into<CompactString>) -> &mut Self {
+        self.image = None;
         self.symbol = Some(symbol.into());
         self
     }
 
     pub fn set_blank(&mut self) -> &mut Self {
+        self.image = None;
         self.symbol = None;
         self
     }
 
     /// Mark as the trailing spacer of a wide glyph.
     pub fn set_spacer(&mut self) -> &mut Self {
+        self.image = None;
         self.symbol = Some(CompactString::const_new(""));
         self
     }
@@ -420,16 +445,14 @@ mod tests {
 
     #[test]
     fn size_budget() {
-        // Pre-Polish #9 target was 48 bytes (actual 40). Adding
-        // `Option<Box<str>>` for OSC 8 hyperlinks pushed us to 56
-        // — Box<str> is 16 bytes (ptr + len) and Rust's niche
-        // optimization keeps Option<Box<str>> the same 16. The
-        // 64-byte target aligns with a cache line and costs a
-        // predictable 8 bytes of padding over actual data; still
-        // small enough that a terminal-sized Buffer fits
-        // comfortably in memory.
+        // A frame is two buffers of these. The glyph is 24 bytes, the
+        // link 16, the colors, attributes and diff hint 18, the image
+        // reference 8 (IMAGES). That last one took the cell from 64 to 72;
+        // `benches/runtime.rs` `full_frame` and `paint_only`, 80x24 and
+        // 200x60, three runs each, did not tell the two apart (within 2%,
+        // 2026-12-22). Measure again before raising this.
         assert!(
-            std::mem::size_of::<Cell>() <= 64,
+            std::mem::size_of::<Cell>() <= 72,
             "Cell is {} bytes, over budget",
             std::mem::size_of::<Cell>()
         );

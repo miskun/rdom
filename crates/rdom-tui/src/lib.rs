@@ -133,6 +133,7 @@ pub use rdom_style::calc::Viewport;
 pub use rdom_style::conditional::{
     Contrast, MediaEnvironment, MediaList, MediaPreferences, PointerAccuracy,
 };
+pub use render::ImageSupport;
 /// Test-only VT emulator; see [`render::virtual_screen`].
 #[cfg(any(test, feature = "test-util"))]
 pub use render::VirtualScreen;

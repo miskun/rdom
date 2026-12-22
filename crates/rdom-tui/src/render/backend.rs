@@ -30,6 +30,7 @@ use std::io;
 use super::sgr::{SgrCapabilities, SgrState, emit_cup, emit_sgr_transition_at};
 use super::{Cell, Rect};
 use crate::ColorDepth;
+use crate::render::ImageSupport;
 
 /// The minimum a Backend must do.
 ///
@@ -40,9 +41,12 @@ use crate::ColorDepth;
 /// tees the output) must forward
 /// [`set_sgr_capabilities`](Self::set_sgr_capabilities),
 /// [`sgr_capabilities`](Self::sgr_capabilities),
-/// [`set_color_depth`](Self::set_color_depth) and
-/// [`color_depth`](Self::color_depth) to the inner backend.
-/// Both are provided methods: left out, the wrapper takes their defaults,
+/// [`set_color_depth`](Self::set_color_depth),
+/// [`color_depth`](Self::color_depth),
+/// [`set_image_support`](Self::set_image_support),
+/// [`image_support`](Self::image_support) and
+/// [`cell_pixels`](Self::cell_pixels) to the inner backend.
+/// They are provided methods: left out, the wrapper takes their defaults,
 /// so `App::with_sgr_capabilities` is silently dropped and the inner
 /// backend draws the common subset.
 pub trait Backend: io::Write {
@@ -105,6 +109,33 @@ pub trait Backend: io::Write {
     fn color_depth(&self) -> ColorDepth {
         ColorDepth::TrueColor
     }
+
+    /// Show images as `support` says from the next draw on
+    /// ([`App::with_image_support`](crate::App::with_image_support) calls
+    /// it): where it is placeholders, draw a cell's image as one. A backend
+    /// that draws cells as they are, as this default does, ignores it.
+    fn set_image_support(&mut self, support: ImageSupport) {
+        let _ = support;
+    }
+
+    /// How the backend shows images.
+    fn image_support(&self) -> ImageSupport {
+        ImageSupport::HalfBlocks
+    }
+
+    /// A cell's width and height in pixels, which images are sent at —
+    /// never part of layout. 8 × 16 where the terminal does not say.
+    fn cell_pixels(&self) -> (u16, u16) {
+        (8, 16)
+    }
+}
+
+/// What a backend emits: the SGR extensions, the color depth, images.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Output {
+    pub(crate) caps: SgrCapabilities,
+    pub(crate) depth: ColorDepth,
+    pub(crate) images: ImageSupport,
 }
 
 /// Internal tracking shared by both backend implementations. Both
@@ -132,13 +163,14 @@ pub(crate) struct BackendState {
 pub(crate) fn draw_iter<'a, W, I>(
     writer: &mut W,
     state: &mut BackendState,
-    (caps, depth): (SgrCapabilities, ColorDepth),
+    out: Output,
     iter: I,
 ) -> io::Result<()>
 where
     W: io::Write,
     I: Iterator<Item = (u16, u16, &'a Cell)>,
 {
+    let pixels = out.images.draws_pixels(out.depth);
     for (x, y, cell) in iter {
         // CUP if not adjacent to last position.
         let need_cup = match state.cursor {
@@ -150,13 +182,17 @@ where
         }
 
         // SGR transition.
+        let image = cell.image().filter(|_| pixels);
+        let placeholder = image.map(|i| (i.placeholder(), i.beneath));
         let new_sgr = SgrState {
-            fg: cell.fg,
-            bg: cell.bg,
+            fg: placeholder.as_ref().map_or(cell.fg, |((_, id), _)| *id),
+            bg: placeholder
+                .as_ref()
+                .map_or(cell.bg, |(_, beneath)| *beneath),
             modifier: cell.modifier,
             underline_color: cell.underline_color,
         };
-        state.sgr = emit_sgr_transition_at(writer, state.sgr, new_sgr, caps, depth)?;
+        state.sgr = emit_sgr_transition_at(writer, state.sgr, new_sgr, out.caps, out.depth)?;
 
         // OSC 8 hyperlink transition (Polish #9). Emit close when
         // leaving a link, open when entering one, close+open when
@@ -187,7 +223,10 @@ where
         }
 
         // Symbol bytes.
-        let symbol = cell.symbol();
+        let symbol = match &placeholder {
+            Some(((text, _), _)) => text,
+            None => cell.symbol(),
+        };
         writer.write_all(symbol.as_bytes())?;
 
         // Cursor advances by the cell's visible width.
@@ -214,8 +253,7 @@ pub struct TestBackend {
     buffer: Vec<u8>,
     state: BackendState,
     cursor_visible: bool,
-    caps: SgrCapabilities,
-    depth: ColorDepth,
+    out: Output,
 }
 
 impl TestBackend {
@@ -225,15 +263,18 @@ impl TestBackend {
             buffer: Vec::new(),
             state: BackendState::default(),
             cursor_visible: true,
-            caps: SgrCapabilities::BASIC,
-            depth: ColorDepth::TrueColor,
+            out: Output {
+                caps: SgrCapabilities::BASIC,
+                depth: ColorDepth::TrueColor,
+                images: ImageSupport::HalfBlocks,
+            },
         }
     }
 
     /// Emit the SGR extensions `caps` lists (initially
     /// [`SgrCapabilities::BASIC`]), as to a terminal that has them.
     pub fn with_sgr_capabilities(mut self, caps: SgrCapabilities) -> Self {
-        self.caps = caps;
+        self.out.caps = caps;
         self
     }
 
@@ -241,7 +282,7 @@ impl TestBackend {
     /// [`TrueColor`](ColorDepth::TrueColor)), as to a terminal that shows
     /// that many.
     pub fn with_color_depth(mut self, depth: ColorDepth) -> Self {
-        self.depth = depth;
+        self.out.depth = depth;
         self
     }
 
@@ -324,13 +365,9 @@ impl Backend for TestBackend {
         // Split the borrow: draw_iter needs &mut state and the writer.
         // We wrap `self.buffer` as a short-lived writer.
         let Self {
-            buffer,
-            state,
-            caps,
-            depth,
-            ..
+            buffer, state, out, ..
         } = self;
-        draw_iter(buffer, state, (*caps, *depth), content)
+        draw_iter(buffer, state, *out, content)
     }
 
     fn reset_style_cache(&mut self) {
@@ -338,19 +375,27 @@ impl Backend for TestBackend {
     }
 
     fn set_sgr_capabilities(&mut self, caps: SgrCapabilities) {
-        self.caps = caps;
+        self.out.caps = caps;
     }
 
     fn sgr_capabilities(&self) -> SgrCapabilities {
-        self.caps
+        self.out.caps
     }
 
     fn set_color_depth(&mut self, depth: ColorDepth) {
-        self.depth = depth;
+        self.out.depth = depth;
     }
 
     fn color_depth(&self) -> ColorDepth {
-        self.depth
+        self.out.depth
+    }
+
+    fn set_image_support(&mut self, support: ImageSupport) {
+        self.out.images = support;
+    }
+
+    fn image_support(&self) -> ImageSupport {
+        self.out.images
     }
 }
 

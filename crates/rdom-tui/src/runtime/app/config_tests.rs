@@ -27,6 +27,7 @@ fn every_construction_option_is_a_with_builder() {
         .with_animation_frame_rate(30)
         .with_caret_blink(None)
         .with_sgr_capabilities(SgrCapabilities::EXTENDED)
+        .with_image_support(crate::ImageSupport::KittyPlaceholders)
         .with_pointer_shapes(PointerShapes::None)
         .with_color_scheme(ColorScheme::Light)
         .with_clipboard(Box::new(MemoryClipboard::new()))
@@ -36,6 +37,7 @@ fn every_construction_option_is_a_with_builder() {
     assert!(app.on_tick.is_some());
     assert_eq!(app.animation_frame_ms, 33);
     assert_eq!(app.sgr_capabilities(), SgrCapabilities::EXTENDED);
+    assert_eq!(app.image_support(), crate::ImageSupport::KittyPlaceholders);
     assert_eq!(app.color_scheme(), ColorScheme::Light);
 }
 
@@ -48,6 +50,7 @@ fn with_backend_defaults_match_the_table() {
     assert_eq!(app.tick_rate, Duration::from_millis(50));
     assert_eq!(app.animation_frame_ms, 16);
     assert_eq!(app.sgr_capabilities(), SgrCapabilities::BASIC);
+    assert_eq!(app.image_support(), crate::ImageSupport::HalfBlocks);
     assert_eq!(app.pointer_shapes(), PointerShapes::None);
     assert_eq!(app.color_scheme(), ColorScheme::Dark);
     assert!(app.on_tick.is_none());

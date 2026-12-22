@@ -1,6 +1,7 @@
 # IMAGES — `<img>` and pixel `<canvas>` in the terminal
 
-**Status:** in progress (2026-12-22). Phase 1 is implemented: half-block `<img>` from `set_image`.
+**Status:** in progress (2026-12-22). Phases 1 and 2 are implemented: `<img>` from `set_image`, as half blocks
+and as placeholders. Effects on pixels (decision 2) are not: an image with one shows half blocks.
 
 **Goal:** `<img src alt>` is an ordinary replaced element: it lays out, clips, scrolls, stacks and gets
 borders like any box. It shows real pixels where the terminal can and half-block cells everywhere else. A
@@ -72,6 +73,10 @@ draw outside the grid and would need a second compositor for all of that.
 Test catalogue: clip at each edge; scroll by one row; text and a dialog over an image; two images sharing a row;
 the same `src` twice; removal while visible; resize; full redraw after `clear`; a panic mid-frame; a corrupt file; a FIFO or device as `src`;
 a header claiming 65535×65535; a `src` containing escape bytes.
+
+A cell notes the image and how its half block was painted, and is a placeholder only while it still looks so: any
+later write, tint or blend gets the half block without having to know about images. A whole redraw frees and sends the
+images again, since the alternate screen and `ESC [2J` drop them; so does a change of the cell's pixel size.
 
 ## Phases
 

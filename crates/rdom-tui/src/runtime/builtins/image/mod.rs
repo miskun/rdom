@@ -13,7 +13,9 @@
 //!   the scale media queries use — on every terminal. The `width` and
 //!   `height` attributes, in pixels or percent, are CSS sizes at that
 //!   scale (presentational hints, as in HTML §15.4.3).
-//! - **Pixels are half blocks:** a cell shows two, one above the other
+//! - **Real pixels** where the terminal draws them
+//!   ([`ImageSupport`](crate::ImageSupport)) and nothing tints the cells;
+//!   else **half blocks:** a cell shows two, one above the other
 //!   (`▀`), each the average of the image under it, blended over the
 //!   cell's background where the image is translucent. `opacity` and
 //!   `filter` apply as to any content.

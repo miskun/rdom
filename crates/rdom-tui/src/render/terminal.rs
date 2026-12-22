@@ -34,6 +34,7 @@
 use std::io;
 
 use super::backend::Backend;
+use super::graphics::Uploads;
 use super::{Buffer, Rect};
 
 /// Front+back buffer terminal with diff-driven updates.
@@ -46,6 +47,8 @@ pub struct Terminal<B: Backend> {
     /// Set when something happened (resize, explicit clear) that
     /// invalidates the front buffer. Next draw emits every cell.
     force_full_redraw: bool,
+    /// The images the terminal holds (IMAGES).
+    uploads: Uploads,
 }
 
 /// Returned by `draw` so callers can inspect what happened this frame.
@@ -67,6 +70,7 @@ impl<B: Backend> Terminal<B> {
             front: Buffer::empty(size),
             back: Buffer::empty(size),
             force_full_redraw: true,
+            uploads: Uploads::default(),
         })
     }
 
@@ -164,6 +168,13 @@ impl<B: Backend> Terminal<B> {
         // not worth losing hover for. Re-enable when iTerm2 fixes
         // the interaction OR rdom-tui adds a runtime opt-in.
         let mut cells_emitted = 0usize;
+        self.force_full_redraw |= self.uploads.outdated(&self.backend);
+        if self.force_full_redraw {
+            // Whatever cleared the screen may have dropped the images.
+            self.uploads
+                .free_except(&Default::default(), &mut self.backend)?;
+        }
+        let shown = self.uploads.send(&self.back, &mut self.backend)?;
         let was_full_redraw = self.force_full_redraw;
 
         if self.force_full_redraw {
@@ -185,6 +196,8 @@ impl<B: Backend> Terminal<B> {
             self.backend.draw(self.back.diff_iter(&self.front))?;
         }
 
+        // Once no cell shows them.
+        self.uploads.free_except(&shown, &mut self.backend)?;
         // ESU intentionally omitted — see BSU comment above.
         self.backend.flush()?;
 

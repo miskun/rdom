@@ -4,9 +4,12 @@
 //! Only the cells that show are sampled, and the last sampling is kept
 //! with the image, so an unchanged one costs a copy per frame.
 
+use std::sync::Arc;
+
 use crate::layout::ImageStyle;
 use crate::layout::LayoutRect;
 use crate::render::compose::{alpha_blend, canvas_bg};
+use crate::render::graphics::{CellImage, Surface};
 use crate::render::{Buffer, Rect, Style};
 use crate::runtime::builtins::image::{ImageData, ImageSlot};
 use crate::style::Color;
@@ -28,6 +31,9 @@ struct View {
 pub(crate) struct Rendered {
     view: View,
     cells: Vec<[Rgba; 2]>,
+    /// The whole box's pixels, for a terminal that shows them; kept while
+    /// the box and the fit are the same.
+    surface: Option<Arc<Surface>>,
 }
 
 /// Paint `slot` in the content box `inner`, clipped to `clip`.
@@ -60,9 +66,16 @@ pub(crate) fn paint(
     let view = View { object, cells };
     let mut rendered = slot.rendered.borrow_mut();
     if rendered.as_ref().is_none_or(|r| r.view != view) {
+        let size = (inner.width, inner.height);
+        let surface = rendered
+            .take()
+            .and_then(|r| r.surface)
+            .filter(|s| s.object == object && s.size == size)
+            .or_else(|| Surface::new(slot.data.clone(), object, size));
         *rendered = Some(Rendered {
             view,
             cells: sample(&slot.data, view),
+            surface,
         });
     }
     let Some(rendered) = rendered.as_ref() else {
@@ -70,22 +83,37 @@ pub(crate) fn paint(
     };
     let columns = usize::from(cells[2]);
     for (i, halves) in rendered.cells.iter().enumerate() {
-        let x = left as u16 + (i % columns) as u16;
-        let y = top as u16 + (i / columns) as u16;
-        put(buf, x, y, *halves);
+        let (column, row) = ((i % columns) as u16, (i / columns) as u16);
+        let (x, y) = (left as u16 + column, top as u16 + row);
+        let part = (cells[0] + column, cells[1] + row);
+        put(
+            buf,
+            x,
+            y,
+            *halves,
+            rendered.surface.as_ref().map(|s| (s, part)),
+        );
     }
 }
 
 /// Write one cell: `▀` in the upper half's color over the lower's, `▄`
 /// where only the lower half shows, so an uncovered half keeps the
-/// background beneath — the terminal's default one too.
-fn put(buf: &mut Buffer, x: u16, y: u16, [upper, lower]: [Rgba; 2]) {
+/// background beneath — the terminal's default one too — and note which
+/// column and row of the surface it stands for.
+fn put(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    [upper, lower]: [Rgba; 2],
+    surface: Option<(&Arc<Surface>, (u16, u16))>,
+) {
     if upper[3] == 0 && lower[3] == 0 {
         return;
     }
     let Some(cell) = buf.cell(x, y) else { return };
-    let beneath = canvas_bg(cell.bg, buf.color_scheme());
-    let over = |[r, g, b, a]: Rgba| alpha_blend(Color::Rgb(r, g, b), f32::from(a) / 255.0, beneath);
+    let beneath = cell.bg;
+    let canvas = canvas_bg(beneath, buf.color_scheme());
+    let over = |[r, g, b, a]: Rgba| alpha_blend(Color::Rgb(r, g, b), f32::from(a) / 255.0, canvas);
     let (glyph, style) = if upper[3] == 0 {
         ("▄", Style::new().fg(over(lower)))
     } else if lower[3] == 0 {
@@ -94,6 +122,18 @@ fn put(buf: &mut Buffer, x: u16, y: u16, [upper, lower]: [Rgba; 2]) {
         ("▀", Style::new().fg(over(upper)).bg(over(lower)))
     };
     buf.write_text(x, y, glyph, 1, style, true);
+    if let (Some((surface, (column, row))), Some(cell)) = (surface, buf.cell_mut(x, y)) {
+        let (fg, bg) = (cell.fg, cell.bg);
+        cell.set_image(CellImage {
+            surface: surface.clone(),
+            column,
+            row,
+            beneath,
+            glyph,
+            fg,
+            bg,
+        });
+    }
 }
 
 /// A run of image pixels along one axis, `from..to` with fractions, and
@@ -146,6 +186,32 @@ fn sample(data: &ImageData, view: View) -> Vec<[Rgba; 2]> {
                 .iter()
                 .map(|across| [0, 1].map(|half| average(data, across, &halves[half]))),
         );
+    }
+    out
+}
+
+/// A box `size` cells large as `width` × `height` RGBA pixels, `data` drawn
+/// at `object` (in cells from its corner): each the average of the image
+/// under it, transparent beside it.
+pub(crate) fn raster(
+    data: &ImageData,
+    [x, y, w, h]: [f64; 4],
+    size: (u16, u16),
+    (width, height): (u32, u32),
+) -> Vec<u8> {
+    let spans = |cells: u16, pixels: u32, start, extent, source| -> Vec<Span> {
+        let step = f64::from(cells) / f64::from(pixels);
+        (0..pixels)
+            .map(|p| Span::new(f64::from(p) * step, step, start, extent, source))
+            .collect()
+    };
+    let across = spans(size.0, width, x, w, data.width());
+    let down = spans(size.1, height, y, h, data.height());
+    let mut out = Vec::with_capacity(across.len() * down.len() * 4);
+    for down in &down {
+        for across in &across {
+            out.extend_from_slice(&average(data, across, down));
+        }
     }
     out
 }

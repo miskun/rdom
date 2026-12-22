@@ -23,6 +23,7 @@ pub mod buffer;
 pub mod cell;
 pub(crate) mod clip;
 pub(crate) mod compose;
+pub(crate) mod graphics;
 pub(crate) mod highlight_index;
 pub mod inline;
 pub mod layout_pass;
@@ -47,6 +48,7 @@ pub use cell::{Cell, CellDiff};
 // `Color` + `Modifier` live in rdom-style as of the M4b mid-stream
 // restructure; re-exported here so existing `rdom_tui::render::Color`
 // callers keep working.
+pub use graphics::ImageSupport;
 pub use inline::{
     GeneratedFragment, InlineFlow, InlineFragment, InlineLayout, LineBox, compute_inline_layout,
     compute_inline_layout_for_run, inline_flow_for_text, inline_flow_layout,
