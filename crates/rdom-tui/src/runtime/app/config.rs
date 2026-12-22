@@ -150,7 +150,8 @@ impl<B: Backend> App<B> {
     /// construction: no frame syncs it to the wall clock, not even one
     /// drawn before the first `advance` (which otherwise switches to the
     /// virtual clock itself). For headless drivers that need every run of
-    /// the same steps to be the same — capture sessions, simulations.
+    /// the same steps to be the same — capture sessions, simulations. A
+    /// frame waits for the `<img src>`s it asked for, for the same reason.
     pub fn with_virtual_clock(mut self) -> Self {
         self.virtual_clock = true;
         self
@@ -167,7 +168,8 @@ impl<B: Backend> App<B> {
 
     /// The tick handler: a callback that fires each iteration where no
     /// crossterm event arrived within the tick rate
-    /// ([`with_tick_rate`](Self::with_tick_rate)). Primarily for
+    /// ([`with_tick_rate`](Self::with_tick_rate)) — sooner while something
+    /// animates or a picture loads. Primarily for
     /// draining app-level channels (watch streams, timers, inter-thread
     /// signals) into DOM mutations. Replaces an earlier one.
     ///
@@ -186,6 +188,8 @@ impl<B: Backend> App<B> {
     /// included**: record only where the person running the app chose to
     /// (a flag of the app's own), and handle the log as a secret. A write
     /// that fails stops the recording; [`run`](App::run) returns it.
+    /// While it records, a frame waits for the `<img src>`s it asked for,
+    /// as a replay does.
     pub fn with_recorder(mut self, mut recorder: crate::runtime::record::Recorder) -> Self {
         let now = self.scheduler.borrow().now();
         let area = self.terminal.buffer().area;

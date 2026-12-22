@@ -91,7 +91,7 @@ Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 ## Out of scope (by design)
 
 - **Subpixel anything.** Terminal cells are integer-aligned, monospaced. No subpixel positioning, no fractional widths, no anti-aliasing.
-- **CSS with no meaning on a character grid.** Fonts (`font-family` and `font-size` parse and do nothing; `@font-face` is dropped), images, pixel and font-relative units (`px`, `em`) as geometry (they only select: a border's weight, a breakpoint, a column count), rotation, scaling and 3D transforms (they parse and draw nothing), print and paged media. These are dropped with a warning (or, where noted, kept and inert); the full list is in [`specs/DIVERGENCES.md`](specs/DIVERGENCES.md) §1. (An at-rule rdom does not evaluate is consumed whole with `WarningKind::UnsupportedAtRule`; `@media`, `@supports` and `@container` are evaluated.)
+- **CSS with no meaning on a character grid.** Fonts (`font-family` and `font-size` parse and do nothing; `@font-face` is dropped), CSS images, pixel and font-relative units (`px`, `em`) as geometry (they only select: a border's weight, a breakpoint, a column count), rotation, scaling and 3D transforms (they parse and draw nothing), print and paged media. These are dropped with a warning (or, where noted, kept and inert); the full list is in [`specs/DIVERGENCES.md`](specs/DIVERGENCES.md) §1. (An at-rule rdom does not evaluate is consumed whole with `WarningKind::UnsupportedAtRule`; `@media`, `@supports` and `@container` are evaluated.)
 - **Touch, IME / composition, drag-and-drop, long-press gestures.** Web-platform features tied to input devices or interaction models that don't map onto a terminal.
 - **Higher-level component libraries.** The substrate ships native HTML elements and zero opinionated components — same shape as the browser. Component libraries that compose those primitives belong in downstream consumer crates, not in this workspace. See [`CLAUDE.md`](CLAUDE.md) §"Substrate First, Backend Second" for the rationale.
 
@@ -103,6 +103,7 @@ cargo run -p rdom-tui --example counter_button          # button + state
 cargo run -p rdom-tui --example tab_form                # focus navigation + form controls
 cargo run -p rdom-tui --example parse_and_render        # rdom-parser + rdom-css + rdom-tui
 cargo run -p rdom-tui --example images                  # <img>: real pixels, or half blocks
+cargo run -p rdom-tui --example image_files -- a.png    # <img src>: a viewer of picture files
 cargo run -p rdom-tui --example pixel_canvas            # <canvas> in pixels, labels in cells
 # Showcase demos, standalone:
 cargo run -p rdom-showcase                              # the whole tour

@@ -13,7 +13,11 @@ keywords = ["tui", "dom", "terminal", "css", "layout"]
 categories = ["command-line-interface", "gui"]
 
 [features]
-default = []
+default = ["image-decoding"]
+# `<img src>` files are decoded: PNG, JPEG, WebP and GIF, through the
+# `image` crate. Without it an app's image loader can still hand over
+# decoded pixels, and `set_image` works; an encoded picture is an `error`.
+image-decoding = ["dep:image"]
 # Skip BSU/ESU synchronized output sequences (for terminals that don't
 # handle DEC private mode 2026 gracefully). Default off = emit them;
 # non-supporting terminals ignore.
@@ -67,12 +71,16 @@ open = { workspace = true }
 # Unicode classes.
 regex = "1"
 
+# Decodes `<img src>` files (`image-decoding`). arboard pulls it in too;
+# WebP and GIF add `image-webp`, `gif` and `color_quant`. Only the four formats browsers and terminals share.
+image = { version = "0.25.8", optional = true, default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+
 # rdom reads terminal input itself on Unix (`runtime::input`): `poll` +
 # `read` on the terminal, and the SIGWINCH self-pipe crossterm's reader
 # used. Both already in the tree through crossterm; rustix's `event`
-# adds `poll`, signal-hook's `low_level::pipe` needs no feature.
+# adds `poll`, `fs` the open flags of an `<img src>` file, signal-hook's `low_level::pipe` needs no feature.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "0.38", default-features = false, features = ["std", "event"] }
+rustix = { version = "0.38", default-features = false, features = ["std", "event", "fs"] }
 signal-hook = { version = "0.3", default-features = false }
 
 [build-dependencies]
@@ -83,6 +91,8 @@ signal-hook = { version = "0.3", default-features = false }
 rdom-style = { path = "../rdom-style", version = "0.6.1" }
 
 [dev-dependencies]
+# Encodes the pictures the `<img src>` tests load.
+image = { version = "0.25.8", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 proptest = "1"
 criterion = { version = "0.5", default-features = false, features = ["rayon"] }
 # Used by the `parse_and_render` example (the three crates composing).

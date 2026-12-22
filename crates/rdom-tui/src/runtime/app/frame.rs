@@ -82,6 +82,7 @@ impl<B: Backend> App<B> {
         let output = (backend.cell_pixels(), pixels);
         let changed = crate::style::cascade::set_image_output(&mut self.dom, output.0, output.1);
         self.redraw.note_if(changed, Redraw::Paint);
+        self.service_images();
         // Before the roots are taken, so what the stages dirty is
         // cascaded in this frame.
         self.run_prelude(PreludeRun::Frame);

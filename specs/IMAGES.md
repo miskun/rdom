@@ -1,6 +1,6 @@
 # IMAGES — `<img>` and pixel `<canvas>` in the terminal
 
-**Status:** in progress (2026-12-22). Phases 1 to 3 are implemented: `<img>` from `set_image`, as half blocks
+**Status:** in progress (2026-12-22). Phases 1 to 4 are implemented: `<img>` from `src` or `set_image`, as half blocks
 and as placeholders, `opacity` and `filter` drawn on the pixels, and `<canvas>` in pixels (`canvas::set_pixels`).
 
 **Goal:** `<img src alt>` is an ordinary replaced element: it lays out, clips, scrolls, stacks and gets
@@ -45,12 +45,14 @@ draw outside the grid and would need a second compositor for all of that.
 5. **Local files load by default; the network is the app's.** `src` takes a relative path (from the working
    directory, or a base the app sets), an absolute path, `file://` and `data:`. Any other scheme goes to the app's
    loader; with none, it is an `error`. rdom opens regular files only, up to a size cap, off the UI thread.
+   A path is taken as written, not as a URL reference: `100%.png` is that file, and `a.png?v=2` is not `a.png`.
    `set_image(dom, id, pixels)` takes pixels made in memory; the last writer wins
    between it and `src`, and `clear_image` leaves the `alt` text. `load` and `error` fire as in HTML.
 6. **Until an image is loaded, or when it fails, `alt` shows** as inline text. With `alt=""` nothing does. At 16 colors or fewer, or with
    `NO_COLOR`, `alt` shows too: a picture in two of sixteen colors a cell is noise.
 7. **PNG, JPEG, WebP and GIF (first frame)**, recognised by content, not extension. Decoding is a cargo feature over
-   the `image` crate, already in our build through `arboard`; without it, `set_image` still works.
+   the `image` crate, already in our build through `arboard`; without it, `set_image` still works, and so does a
+   loader that returns pixels. On by default (`image-decoding`), as a `src` that shows nothing would surprise.
 8. **Terminals are recognised from a list, not from a query alone.** iTerm2 is reported to have answered the
    kitty query before it drew placeholders. First list: kitty ≥ 0.28, Ghostty, iTerm2 ≥ 3.7.7 (its notes fix
    cropped placeholders there). Verified by eye on iTerm2 3.7.10 (2026-12-22): whole,
@@ -70,7 +72,19 @@ draw outside the grid and would need a second compositor for all of that.
 
 ## Limits and safety
 
-- Decoded size is capped before allocation; past the cap is an `error`, never an abort.
+- A source is read up to 64 MiB and decoded up to 64 Mi pixels, the size checked in the header before allocation; past
+  either is an `error`, never an abort. Loading one picture takes about 512 MiB at most, besides what its
+  decoder works in. A WebP's chunks are checked before its
+  decoder reads it: it allocates what a chunk claims, before it looks whether the bytes are there. A panic in a decoder or the app's loader is that picture's `error`: it is caught, and
+  the panic hook, which would restore the terminal under a running app, stays out of it.
+- A path is checked to be a regular file before it is opened, as opening a device can act on it, and again on the open
+  handle, opened without blocking, as it may have been swapped for a FIFO. On Windows a path to another machine
+  (`\\server\share`) or a device (`CON`) is refused: opening the first sends the user's credentials.
+- At most four sources load at a time. One replaced before it started is not loaded; the result of one replaced after is
+  dropped. The threads are not joined at exit, so a loader stuck on a network cannot hold the app.
+- **A frame on a virtual clock, or while recording, waits for the pictures it asked for**, so captures, tests and replays
+  draw the same frames each run. On the wall clock nothing waits.
+- What a file, server or loader put in a reason loses its control characters when shown.
 - Upload happens once per surface content, rendered size and effect, in 4096-byte chunks, with replies silenced (`q=2`).
 - Uploaded images are freed when their last element goes, and on exit **and panic** with the rest of the terminal state.
 - An image side is at most 297 cells per upload (the protocol's row/column marks); larger ones fall back to half-blocks.
@@ -104,6 +118,8 @@ without changing the contract above; sixel and OSC 1337 would need the second co
 
 A selection does not tint an image's pixels, nor does a blend mode change them (decision 2). `rdom-capture` draws the half blocks the terminal shows; the real
 pixels are phase 5's.
+
+Every loaded picture keeps all its pixels in memory (`IMG-MEMORY-1`).
 
 Speed. An image is sampled again when the part that shows changes (each scroll step), and new pixels of the same size
 lay the page out again. Every changed surface is a full upload (a 400 × 200 canvas is about 430 KB a frame uncompressed), which suits

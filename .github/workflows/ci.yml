@@ -54,6 +54,9 @@ jobs:
       # `--all-targets` lints lib + bins + tests + examples + benches.
       # Examples therefore can't ship warnings either.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Without the default `image-decoding`. `--lib`: the crate's own
+      # dev-dependency turns the defaults back on for every other target.
+      - run: cargo clippy -p rdom-tui --no-default-features --lib --locked -- -D warnings
 
   rustdoc:
     name: Rustdoc

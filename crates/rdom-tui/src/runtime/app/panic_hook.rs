@@ -25,12 +25,35 @@
 //! panic after the app has ended, or in a program that never entered
 //! TUI mode on stdout, writes nothing to stdout (C16G-HYGIENE).
 
+use std::cell::Cell;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::render::backend_crossterm::leave_tui_mode;
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static CONTAINED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// While it lives, a panic on this thread is one the runtime catches and
+/// reports itself (a picture that does not load): the app goes on, so the
+/// hook neither restores the terminal nor prints over its screen.
+pub(crate) struct Contained;
+
+impl Contained {
+    pub(crate) fn enter() -> Self {
+        CONTAINED.set(true);
+        Contained
+    }
+}
+
+impl Drop for Contained {
+    fn drop(&mut self) {
+        CONTAINED.set(false);
+    }
+}
 
 /// Install the terminal-restoring panic hook. Idempotent — multiple
 /// calls leave only the first install in place. Safe to call before,
@@ -41,6 +64,10 @@ pub fn install() {
     }
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        // Built to abort on a panic, nothing is caught: this is the end.
+        if cfg!(panic = "unwind") && CONTAINED.get() {
+            return;
+        }
         if crate::render::terminal::tui_mode_held() {
             let _ = leave_tui_mode(&mut io::stdout());
         }

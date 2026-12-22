@@ -325,6 +325,7 @@ the `TuiEvent::keydown` / `keyup` / `keypress` / `click` / mouse /
 
 ## Features
 
+- `image-decoding` (default) — decodes the PNG, JPEG, WebP and GIF files an `<img src>` names, through the `image` crate. Without it `image::set_image`, and an `App::with_image_loader` that returns pixels, still work.
 - `test-util` — exposes `VirtualScreen` (`rdom_tui::VirtualScreen`, also in the prelude), a headless VT emulator that replays the ANSI bytes a backend emits into an inspectable cell grid, for asserting what a real terminal would show after a sequence of frames, resizes and clears. It is for test suites: enable it on the dev-dependency (`rdom-tui = { version = "…", features = ["test-util"] }`), not on the normal one. It is not part of the default API, and docs.rs builds with it so the type is documented.
 - `no-synchronized-output` — skips the BSU / ESU synchronized-output sequences (DEC private mode 2026) for terminals that mishandle them. Off by default; terminals without support ignore the sequences.
 
@@ -361,6 +362,7 @@ cargo run -p rdom-tui --example counter_button    # click listener + text-node m
 cargo run -p rdom-tui --example tab_form          # native form controls, focus navigation, submit
 cargo run -p rdom-tui --example parse_and_render  # rdom-parser + rdom-css + rdom-tui composing
 cargo run -p rdom-tui --example images            # <img>: real pixels, or half blocks
+cargo run -p rdom-tui --example image_files -- a.png b.jpg   # <img src>: a viewer of picture files
 cargo run -p rdom-tui --example pixel_canvas      # <canvas> in pixels, labels in cells
 ```
 

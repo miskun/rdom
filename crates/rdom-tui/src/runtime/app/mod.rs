@@ -38,6 +38,8 @@
 //! | Clipboard | [`with_clipboard`](App::with_clipboard) | the system clipboard | the system clipboard |
 //! | `<a href>` URL opener | [`with_url_opener`](App::with_url_opener) | the system opener | the system opener |
 //! | `@import` loader for `<style>` sheets | [`with_import_loader`](App::with_import_loader) | none (imports unresolved) | none |
+//! | Loader for `<img src>` schemes but `file:` and `data:` | [`with_image_loader`](App::with_image_loader) | none (an `error`) | none |
+//! | Where relative `<img src>` paths start | [`with_image_base`](App::with_image_base) | the working directory | the working directory |
 //!
 //! At run time: [`set_color_scheme`](App::set_color_scheme),
 //! [`set_media_preferences`](App::set_media_preferences), the
@@ -71,6 +73,7 @@
 //! - `autoscroll` — the DRAG-AUTOSCROLL session.
 //! - `frame` — `draw_if_dirty`, the off-frame cascade + layout, and the
 //!   transition-event drain.
+//! - `images` — the `<img src>` options and each frame's loads.
 //! - `redraw` — `Redraw`, what the next frame must redo.
 //! - `scheme` — the color-scheme options and the startup query.
 //! - `media` — the media preferences, `matchMedia` and its reports.
@@ -84,6 +87,7 @@ mod autoscroll;
 mod config;
 mod event_loop;
 mod frame;
+mod images;
 mod input;
 mod inspector;
 #[cfg(any(test, feature = "test-util"))]
@@ -261,6 +265,8 @@ pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     pub(crate) recorder: Option<crate::runtime::record::Recorder>,
     /// The pointer and the shape last sent for it (`pointer`).
     pointer: pointer::Pointer,
+    /// The `<img src>`s being loaded (`images`).
+    images: images::ImageLoads,
 
     /// DRAG-AUTOSCROLL session state (`autoscroll::AutoscrollSession`).
     autoscroll: autoscroll::AutoscrollSession,
@@ -406,6 +412,7 @@ impl<B: Backend> App<B> {
         // the selectedness setting algorithm on every `<select>` now,
         // and on each select whose options change from here on.
         crate::runtime::builtins::select::seed_all(&mut dom);
+        crate::runtime::builtins::image::load::install(&mut dom);
         let prelude = prelude::FramePrelude::install(&mut dom);
         // Install the implicit-detach event observer: dispatches
         // `blur` / `focusout` / `mouseout` / `mouseleave` when the
@@ -445,6 +452,7 @@ impl<B: Backend> App<B> {
             next_tick: None,
             recorder: None,
             pointer: pointer::Pointer::default(),
+            images: Default::default(),
             autoscroll: autoscroll::AutoscrollSession::default(),
             redraw: Redraw::Cascade,
             #[cfg(test)]

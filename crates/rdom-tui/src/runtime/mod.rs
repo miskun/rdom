@@ -42,6 +42,7 @@ pub(crate) mod derived_state;
 pub mod editing;
 pub mod focus;
 pub mod hit_test;
+pub(crate) mod image_loader;
 pub(crate) mod implicit_events;
 #[cfg(test)]
 mod inert_tests;

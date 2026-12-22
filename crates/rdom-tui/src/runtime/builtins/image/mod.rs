@@ -2,9 +2,18 @@
 //!
 //! ## Contract (from HTML §4.8.3, adapted)
 //!
-//! - The pixels are set with [`set_image`]; rdom does not read `src` yet.
-//!   Until they are set, and at a color depth of 16 colors or fewer, the
-//!   element shows its `alt` text as inline content.
+//! - The pixels come from `src`, which an [`App`](crate::App) loads in the
+//!   background, or from [`set_image`]; the last one written wins. Until
+//!   they are there, when they fail to load ([`status`] says why), and at a
+//!   color depth of 16 colors or fewer, the element shows its `alt` text
+//!   as inline content.
+//! - **`src`** is a path — relative ones from the working directory or
+//!   [`App::with_image_base`](crate::App::with_image_base) — taken as
+//!   written, a `file:` or a `data:` URL; any other scheme is the app's
+//!   ([`App::with_image_loader`](crate::App::with_image_loader)). PNG,
+//!   JPEG, WebP and GIF (its first frame) are told by their bytes. Only
+//!   regular files up to 64 MiB are read, and pictures up to 64 Mi pixels
+//!   decoded. `load` and `error` fire at the element and do not bubble.
 //! - With pixels it is a replaced element: an inline-level box that takes
 //!   its natural size where `width` / `height` are `auto`, keeps its
 //!   natural ratio when one is given, and paints the pixels in its content
@@ -20,6 +29,8 @@
 //!   cell's background where the image is translucent. `opacity` and
 //!   `filter` apply as to any content.
 
+pub(crate) mod load;
+
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
@@ -32,6 +43,8 @@ use rdom_style::color::ColorDepth;
 use crate::TuiDom;
 use crate::ext::TuiExt;
 use crate::render::pixels::Rendered;
+
+pub use load::{ImageStatus, status};
 
 /// Decoded pixels: 8-bit sRGB with straight alpha, `[r, g, b, a]` each,
 /// rows from the top (HTML's `ImageData`). Cheap to clone: the pixels are
@@ -136,20 +149,36 @@ impl fmt::Debug for ImageData {
 #[derive(Debug)]
 pub(crate) struct ImageSlot {
     pub(crate) data: ImageData,
+    pub(crate) origin: Origin,
     pub(crate) rendered: RefCell<Option<Rendered>>,
+}
+
+/// Who set an `<img>`'s pixels, and when: a clone has them with no other
+/// record of it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Origin {
+    /// The app ([`set_image`]), not its `src`.
+    pub(crate) by_app: bool,
+    /// The element's `src` then. Another one now has not loaded.
+    pub(crate) src: Option<Rc<str>>,
 }
 
 impl ImageSlot {
     pub(crate) fn new(data: ImageData) -> Rc<Self> {
+        Self::from(data, Origin::default())
+    }
+
+    pub(crate) fn from(data: ImageData, origin: Origin) -> Rc<Self> {
         Rc::new(Self {
             data,
+            origin,
             rendered: RefCell::new(None),
         })
     }
 
     /// The same pixels (shared), not rendered yet.
     pub(crate) fn fresh(&self) -> Rc<Self> {
-        Self::new(self.data.clone())
+        Self::from(self.data.clone(), self.origin.clone())
     }
 }
 
@@ -159,18 +188,26 @@ impl PartialEq for ImageSlot {
     }
 }
 
-/// Show `data` in the `<img>` `img`, replacing what it showed. Under an
-/// `App` the next frame lays it out and paints it. Does nothing on any
-/// other element.
+/// Show `data` in the `<img>` `img`, replacing what it showed — a `src`
+/// set before, loaded or still loading, included. No `load` event fires.
+/// Under an `App` the next frame lays it out and paints it. Does nothing
+/// on any other element.
 pub fn set_image(dom: &mut TuiDom, img: NodeId, data: ImageData) {
     if !is_img(dom, img) {
         return;
     }
-    store(dom, img, Some(ImageSlot::new(data)));
+    let src = load::app_wrote(dom, img);
+    let origin = Origin { by_app: true, src };
+    store(dom, img, Some(ImageSlot::from(data, origin)));
 }
 
-/// Take the pixels off the `<img>` `img`: it shows its `alt` text again.
+/// Take the pixels off the `<img>` `img`: it shows its `alt` text again. A
+/// `src` still loading is dropped too; the next one set loads.
 pub fn clear_image(dom: &mut TuiDom, img: NodeId) {
+    if !is_img(dom, img) {
+        return;
+    }
+    load::app_wrote(dom, img);
     if image(dom, img).is_some() {
         store(dom, img, None);
     }

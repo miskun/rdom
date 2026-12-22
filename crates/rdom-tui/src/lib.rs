@@ -149,13 +149,14 @@ pub use runtime::animation::{AnimationInfo, AnimationKind, Longhand};
 /// `render::RenderContext` was removed in `RENDERCTX-DEDUP-1`.)
 pub use runtime::builtins::canvas::{PixelContext, RenderContext};
 pub use runtime::builtins::form::SubmitOutcome;
-pub use runtime::builtins::image::{ImageData, ImageDataError};
+pub use runtime::builtins::image::{ImageData, ImageDataError, ImageStatus};
 /// A `popover` attribute's state (HTML §6.12), what
 /// [`runtime::builtins::popover::popover_state`] returns.
 pub use runtime::builtins::popover::PopoverState;
 pub use runtime::builtins::validation::ValidityState;
 /// `focus(options)` (HTML `FocusOptions`), `TuiAccessorsMut::focus_with`.
 pub use runtime::focus::FocusOptions;
+pub use runtime::image_loader::{ImageLoadError, ImageLoader, LoadedImage};
 pub use runtime::pointer_shape::PointerShapes;
 /// The timer API on event contexts (`set_timeout`, `request_animation_frame`, …).
 pub use runtime::timers::TuiTimers;

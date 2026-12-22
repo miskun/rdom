@@ -16,6 +16,9 @@ use crate::render::backend::Backend;
 use crate::render::backend_crossterm::{CrosstermBackend, leave_tui_mode};
 use crate::runtime::input::InputReader;
 
+/// How often the loop looks for loaded pictures while any is loading.
+const IMAGE_POLL: Duration = Duration::from_millis(50);
+
 impl App<CrosstermBackend<Stdout>> {
     /// Block until exit. Runs the event loop: read the terminal's input,
     /// route events, tick, cascade + layout + paint when dirty. Exits on
@@ -187,6 +190,10 @@ impl<B: Backend> App<B> {
         }
         if let Some(step) = self.prelude.smooth_scroll_next {
             base = base.min(step.saturating_duration_since(now));
+        }
+        // A picture shows soon after it is loaded, however slow the ticks.
+        if self.images_loading() {
+            base = base.min(IMAGE_POLL);
         }
         // While a drag-autoscroll is armed, wake at least once per period so the
         // tick fires even with the pointer held still (no new input events).
