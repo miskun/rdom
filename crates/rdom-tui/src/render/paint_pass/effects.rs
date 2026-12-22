@@ -40,7 +40,7 @@ use crate::ext::TuiExt;
 use crate::layout::{BlendMode, FilterList};
 use crate::node::TuiNodeExt;
 use crate::render::buffer::coverage::{ALL, BG, BORDER, GLYPH, SHADOW};
-use crate::render::compose::{canvas_bg, canvas_fg};
+use crate::render::compose::{canvas_bg, canvas_fg, rgb_of};
 use crate::render::{Buffer, Rect};
 use crate::style::Color;
 
@@ -60,6 +60,9 @@ pub(super) struct Effects<'a> {
     pub isolate: bool,
     /// A `clip-path` or a legacy `clip` that clips (`render::clip::clip_of`).
     pub clip: Option<crate::render::clip::Clip<'a>>,
+    /// An animation is moving `opacity` or a filter: images are half
+    /// blocks meanwhile, not pixels sent again each frame.
+    pub moving: bool,
 }
 
 #[cfg(test)]
@@ -105,6 +108,9 @@ impl<'a> Effects<'a> {
             blend,
             isolate,
             clip,
+            moving: ext
+                .presentation_for(crate::ext::StyleSlot::Host)
+                .is_some_and(|p| p.moves_effects()),
         })
     }
 
@@ -140,6 +146,7 @@ impl<'a> Effects<'a> {
                 },
                 |_, c| filtered(list, 0, canvas_bg(c, scheme)),
                 |_, c| filtered(list, 0, canvas_fg(c, scheme)),
+                Some((list, true)),
             );
         }
         if self.filter.is_some() || self.blend.is_some() || self.isolate {
@@ -161,6 +168,7 @@ impl<'a> Effects<'a> {
                 },
                 |_, c| filtered(list, 0, canvas_bg(c, scheme)),
                 |_, c| filtered(list, 0, canvas_fg(c, scheme)),
+                Some((list, false)),
             );
         }
         if let Some(clip) = self.clip {
@@ -168,6 +176,9 @@ impl<'a> Effects<'a> {
         }
         if let Some(mode) = self.blend {
             blend_cells(parent, layer, mode);
+        }
+        if self.moving {
+            layer.drop_own_images(parent);
         }
     }
 }
@@ -211,15 +222,6 @@ fn has_blending_member(dom: &Dom<TuiExt>, root: NodeId) -> bool {
     walk(dom, root)
 }
 
-/// The opaque sRGB channels of a definite color.
-fn rgb_of(c: Color) -> (u8, u8, u8) {
-    match c {
-        Color::Rgb(r, g, b) | Color::Rgba(r, g, b, _) => (r, g, b),
-        Color::Indexed(n) => rdom_style::color::palette::xterm_rgb(n),
-        Color::Reset => (0, 0, 0),
-    }
-}
-
 /// Blend the colors `layer` painted with `parent`'s — the backdrop the
 /// layer was copied from — by `mode` (Compositing 1 §10): each with the
 /// backdrop cell's background, where the backdrop is in the group (the
@@ -253,6 +255,7 @@ fn blend_cells(parent: &Buffer, layer: &mut Buffer, mode: BlendMode) {
         },
         |i, c| mix(i, c, canvas_back),
         |i, c| mix(i, c, canvas_text),
+        None,
     );
 }
 

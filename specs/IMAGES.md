@@ -1,7 +1,7 @@
 # IMAGES — `<img>` and pixel `<canvas>` in the terminal
 
 **Status:** in progress (2026-12-22). Phases 1 and 2 are implemented: `<img>` from `set_image`, as half blocks
-and as placeholders. Effects on pixels (decision 2) are not: an image with one shows half blocks.
+and as placeholders, `opacity` and `filter` drawn on the pixels.
 
 **Goal:** `<img src alt>` is an ordinary replaced element: it lays out, clips, scrolls, stacks and gets
 borders like any box. It shows real pixels where the terminal can and half-block cells everywhere else. A
@@ -26,8 +26,10 @@ draw outside the grid and would need a second compositor for all of that.
    therefore the same on every terminal, so snapshots, `VirtualScreen` and `rdom-capture` need no terminal.
 2. **Effects run on the pixels; the terminal gets the result.** `filter`'s color functions map every pixel, `opacity`
    goes into the alpha channel (the terminal blends it over the cell's background; a glyph beneath cannot show,
-   a cell holds one), a selection tints. A blend mode does the same over a uniform backdrop and keeps the
-   half-block cells over a mixed one. An effect never touches a placeholder's foreground color, which names the
+   a cell holds one). A background the faded group painted behind clear pixels is baked into them, up to four colors.
+   While an animation moves `opacity` or a filter the cells are half blocks, sharp again when it settles: each value
+   would be a whole upload a frame. What moves them another way still is one: a scroll timeline, a transition of a
+   custom property they read, an app that sets `opacity` on a timer, the background behind clear pixels. A blend mode, a highlight and an image faded over another keep the half blocks. An effect never touches a placeholder's foreground color, which names the
    image. A glyph written over a cell replaces that piece of the image.
 3. **A size in cells is that size; pixels only fill in what is not given.** `width: 10; height: 10` is 10 × 10 cells.
    With one side given the other follows the natural ratio; with neither, the natural size is taken at 8 image
@@ -77,7 +79,8 @@ the same `src` twice; removal while visible; resize; full redraw after `clear`; 
 a header claiming 65535×65535; a `src` containing escape bytes.
 
 A cell notes the image and how its half block was painted, and is a placeholder only while it still looks so: any
-later write, tint or blend gets the half block without having to know about images. A whole redraw frees and sends the
+later write, tint or blend gets the half block without having to know about images. An effect makes a surface derived
+from the image's, remembered by it, so a value that stays is worked out and sent once. A whole redraw frees and sends the
 images again, since the alternate screen and `ESC [2J` drop them; so does a change of the cell's pixel size.
 
 ## Phases
@@ -97,7 +100,7 @@ without changing the contract above; sixel and OSC 1337 would need the second co
 
 ## Deferred
 
-A selection does not tint an image yet (decision 2). `rdom-capture` draws the half blocks the terminal shows; the real
+A selection does not tint an image's pixels, nor does a blend mode change them (decision 2). `rdom-capture` draws the half blocks the terminal shows; the real
 pixels are phase 5's.
 
 Speed. An image is sampled again when the part that shows changes (each scroll step), and new pixels of the same size

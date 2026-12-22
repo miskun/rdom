@@ -7,23 +7,26 @@
 //! - The paint pass writes half blocks, the same on every terminal, and
 //!   notes on each cell which part of which [`Surface`] it shows
 //!   ([`CellImage`]).
+//! - `opacity` and `filter` are drawn on the pixels (`effects`): the cell
+//!   then shows a surface derived from its own.
 //! - A cell is a placeholder only while it still looks as the image left
-//!   it (`Cell::image`): whatever writes, tints or blends it afterwards
-//!   gets the half block, and a color effect takes the image off it
-//!   (`Cell::drop_image`), so an effect is never lost.
+//!   it (`Cell::image`): whatever else writes, tints or blends it gets the
+//!   half block, and takes the image off it (`Cell::drop_image`) where the
+//!   half block's two colors may not tell.
 //! - `Terminal` sends a surface before the first frame that shows it and
 //!   frees it after the first that does not (`uploads`); leaving TUI mode
 //!   frees what is left, on a panic too ([`restore_bytes`]).
 //!
 //! `kitty` has the escape sequences, `support` the terminals.
 
+mod effects;
 mod kitty;
 mod marks;
 mod support;
 mod uploads;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::runtime::builtins::image::ImageData;
 use crate::style::Color;
@@ -48,6 +51,10 @@ pub(crate) struct Surface {
     pub(crate) object: [f64; 4],
     /// The box, columns and rows.
     pub(crate) size: (u16, u16),
+    /// What effects do to the box's pixels, in order.
+    edits: Vec<effects::Edit>,
+    /// The surfaces made from this one by one edit more.
+    derived: Mutex<Vec<Arc<Surface>>>,
 }
 
 impl PartialEq for Surface {
@@ -61,14 +68,29 @@ impl Eq for Surface {}
 impl Surface {
     /// `None` for a box the placeholders cannot number.
     pub(crate) fn new(data: ImageData, object: [f64; 4], size: (u16, u16)) -> Option<Arc<Self>> {
-        (size.0 <= MAX_CELLS && size.1 <= MAX_CELLS).then(|| {
-            Arc::new(Surface {
-                id: next_id(),
-                data,
-                object,
-                size,
-            })
-        })
+        (size.0 <= MAX_CELLS && size.1 <= MAX_CELLS)
+            .then(|| Arc::new(Surface::with(data, object, size, Vec::new())))
+    }
+
+    fn with(
+        data: ImageData,
+        object: [f64; 4],
+        size: (u16, u16),
+        edits: Vec<effects::Edit>,
+    ) -> Self {
+        Surface {
+            id: next_id(),
+            data,
+            object,
+            size,
+            edits,
+            derived: Mutex::default(),
+        }
+    }
+
+    fn derived(&self) -> MutexGuard<'_, Vec<Arc<Surface>>> {
+        // Whole after any panic: each change is one retain or push.
+        self.derived.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The box's pixels on a terminal of `cell` pixels a cell: its width,
@@ -85,7 +107,10 @@ impl Surface {
         let scale = scale.min((MAX_PIXELS / (w * h)).sqrt()).min(1.0);
         let side = |v: f64| (v * scale).round().max(1.0) as u32;
         let (w, h) = (side(w), side(h));
-        let rgba = crate::render::pixels::raster(&self.data, self.object, self.size, (w, h));
+        let mut rgba = crate::render::pixels::raster(&self.data, self.object, self.size, (w, h));
+        for edit in &self.edits {
+            edit.apply(&mut rgba);
+        }
         (w, h, rgba)
     }
 }
@@ -108,6 +133,11 @@ pub(crate) struct CellImage {
     pub(crate) row: u16,
     /// The background beneath the image, which its transparent pixels show.
     pub(crate) beneath: Color,
+    /// Whether the element an effect is on painted `beneath` (its layer's
+    /// coverage), and not the page behind it.
+    pub(crate) beneath_painted: bool,
+    /// Whether no pixel of the cell shows `beneath`.
+    pub(crate) opaque: bool,
     /// The half block's glyph and colors.
     pub(crate) glyph: &'static str,
     pub(crate) fg: Color,

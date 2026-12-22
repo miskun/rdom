@@ -1,5 +1,5 @@
 //! `<img>`: one picture in frames of different shapes, under text, and in
-//! a scroll box — real pixels in kitty, Ghostty and iTerm2 3.7.7 or later
+//! a scroll box, with effects — real pixels in kitty, Ghostty and iTerm2 3.7.7 or later
 //! (outside tmux), half blocks elsewhere.
 //!
 //! Run: `cargo run -p rdom-tui --example images`
@@ -24,7 +24,12 @@ const MARKUP: &str = r#"
   <div class="over"><img><b>text over it</b></div>
   <div class="scroll" tabindex="0"><img></div>
 </main>
-<footer>Scroll the right picture with the wheel · Ctrl-C to exit</footer>
+<main class="effects">
+  <figure><img class="faded"><figcaption>opacity</figcaption></figure>
+  <figure><img class="gray"><figcaption>grayscale</figcaption></figure>
+  <figure><img class="hue"><figcaption>hue-rotate</figcaption></figure>
+</main>
+<footer>Scroll the right picture with the wheel · point at the faded one · Ctrl-C to exit</footer>
 "#;
 
 const CSS: &str = r#"
@@ -40,6 +45,11 @@ figcaption { color: #a0a0a0; text-align: center; }
 .over img { display: block; height: 8; }
 .over b { position: absolute; left: 3; top: 3; background: #202020; color: white; padding: 0 1; }
 .scroll { width: 32; height: 8; overflow: auto; }
+.effects figure img { width: 16; height: auto; border: none; }
+.faded { opacity: 0.4; transition: opacity 1s; }
+.faded:hover { opacity: 1; }
+.gray { filter: grayscale(1); }
+.hue { filter: hue-rotate(120deg); }
 .scroll img { display: block; width: 60; }
 "#;
 

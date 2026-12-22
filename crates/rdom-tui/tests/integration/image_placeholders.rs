@@ -301,14 +301,222 @@ fn the_pixels_have_the_shape_of_the_box() {
     assert_eq!(placed(&ops).len(), 8, "the cells beside it are plain");
 }
 
-/// An effect on the cells shows: they are half blocks.
+/// The pixels sent in `ops`, one image's: a function of the position.
+fn pixels_of(ops: &[Op]) -> impl Fn(u32, u32) -> [u8; 4] {
+    let sends: Vec<_> = ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Send(_, (w, _), _, rgba) => Some((*w, rgba.clone())),
+            _ => None,
+        })
+        .collect();
+    let [(w, rgba)] = sends.try_into().expect("one image sent");
+    move |x, y| rgba[((y * w + x) * 4) as usize..][..4].try_into().unwrap()
+}
+
+/// `opacity` and `filter` are drawn on the pixels, which are sent as they
+/// then are — once.
 #[test]
-fn a_tinted_image_is_half_blocks() {
-    for effect in ["opacity: 0.5", "filter: invert(1)"] {
-        let mut app = app(r#"<img id="i">"#, &format!("#i {{ {effect} }}"));
+fn effects_are_drawn_on_the_pixels() {
+    for (css, red) in [
+        ("opacity: 0.5", [255, 0, 0, 128]),
+        ("filter: opacity(0.5)", [255, 0, 0, 128]),
+        ("filter: invert(1)", [0, 255, 255, 255]),
+        ("filter: invert(1); opacity: 0.2", [0, 255, 255, 51]),
+    ] {
+        let mut app = app(r#"<img id="i">"#, &format!("#i {{ {css} }}"));
         let ops = frame(&mut app);
-        assert!(placed(&ops).is_empty() && sent(&ops).is_empty(), "{effect}");
-        assert!(ops.contains(&Op::Text((0, 0), '▀')), "{effect}");
+        assert_eq!(pixels_of(&ops)(0, 0), red, "{css}");
+        assert_eq!(placed(&ops).len(), 8, "{css}");
+        app.handle().request_redraw();
+        assert_eq!(sent(&frame(&mut app)), [], "{css}: sent once");
+    }
+}
+
+/// The effects of the boxes around the image run on it too, inmost first.
+#[test]
+fn effects_nest() {
+    let markup = r#"<div id="o"><div id="p"><img id="i"></div></div>"#;
+    let css = "#o { filter: invert(1) } #p { opacity: 0.5 } #i { opacity: 0.5 }";
+    let ops = frame(&mut app(markup, css));
+    assert_eq!(pixels_of(&ops)(0, 0), [0, 255, 255, 64]);
+    assert_eq!(placed(&ops).len(), 8);
+}
+
+/// Left half red, right half clear.
+fn half_clear() -> ImageData {
+    let rgba: Vec<u8> = (0..32 * 32)
+        .flat_map(|p| [255u8, 0, 0, if p % 32 < 16 { 255 } else { 0 }])
+        .collect();
+    ImageData::new(32, 32, rgba).unwrap()
+}
+
+/// A translucent group fades its background with the image on it: the
+/// clear pixels show the group's background, faded, over the page's.
+#[test]
+fn a_clear_pixel_shows_the_faded_group_behind_it() {
+    let css = "#p { background: rgb(200 100 50); opacity: 0.5 }";
+    let mut app = app(r#"<div id="p"><img id="i"></div>"#, css);
+    let i = by_id(app.dom(), "i");
+    let soft: Vec<u8> = (0..32 * 32).flat_map(|_| [255u8, 0, 0, 51]).collect();
+    set_image(app.dom_mut(), i, ImageData::new(32, 32, soft).unwrap());
+    let ops = frame(&mut app);
+    // A fifth red over the group's color, then half of that.
+    assert_eq!(pixels_of(&ops)(0, 0), [211, 80, 40, 128]);
+    assert_eq!(placed(&ops).len(), 8);
+}
+
+/// A filter maps the background its element painted behind the image, even
+/// one the color of the page.
+#[test]
+fn a_filter_maps_the_background_behind_the_image() {
+    let css = "body { background: black } #p { background: black; filter: invert(1) }";
+    let mut app = app(r#"<div id="p"><img id="i"></div>"#, css);
+    let i = by_id(app.dom(), "i");
+    let soft: Vec<u8> = (0..32 * 32).flat_map(|_| [255u8, 0, 0, 51]).collect();
+    set_image(app.dom_mut(), i, ImageData::new(32, 32, soft).unwrap());
+    let ops = frame(&mut app);
+    // A fifth red over black, inverted.
+    assert_eq!(pixels_of(&ops)(0, 0), [204, 255, 255, 255]);
+    assert_eq!(placed(&ops).len(), 8);
+}
+
+/// Every pixel `rgba`.
+fn plain(rgba: [u8; 4]) -> ImageData {
+    ImageData::new(32, 32, rgba.repeat(32 * 32)).unwrap()
+}
+
+/// A filter that clamps maps what shows, not its two layers one by one.
+#[test]
+fn a_filter_maps_a_clear_pixel_with_what_it_shows() {
+    let css = "#p { background: white; filter: brightness(1.5) } #i { opacity: 0.5 }";
+    let mut app = app(r#"<div id="p"><img id="i"></div>"#, css);
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, plain([255, 0, 0, 255]));
+    // Red at a half over white: 255 127 127, then half as bright again.
+    let ops = frame(&mut app);
+    let [r, g, b, a] = pixels_of(&ops)(0, 0);
+    assert_eq!((r, a), (255, 255));
+    assert!(g.abs_diff(191) <= 1 && g == b, "{g} {b}");
+}
+
+/// Another element's effect on the same rows leaves the image as it was:
+/// the page behind it is still the page's.
+#[test]
+fn a_siblings_effect_does_not_touch_the_image() {
+    let markup = r#"<div id="p"><img id="i"><span id="s">x</span></div>"#;
+    let css = "#p { filter: invert(1) }
+               #s { display: inline-block; filter: grayscale(1) }";
+    let mut app = app(markup, css);
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, plain([255, 0, 0, 51]));
+    let ops = frame(&mut app);
+    assert_eq!(pixels_of(&ops)(0, 0), [0, 255, 255, 51]);
+}
+
+/// A few colors behind clear pixels stay sharp when all change at once.
+#[test]
+fn new_colors_behind_an_image_do_not_crowd_out() {
+    let markup =
+        r#"<div id="g"><div id="a"></div><div id="b"></div><div id="c"></div><img id="i"></div>"#;
+    let css = "#g { position: relative; opacity: 0.5 }
+        #i { position: absolute; left: 0; top: 0 }
+        #a, #b, #c { position: absolute; top: 0; width: 1; height: 2 }
+        #a { left: 0; background: red } #b { left: 1; background: lime }
+        #c { left: 2; background: blue }
+        .n #a { background: maroon } .n #b { background: green }
+        .n #c { background: navy }";
+    let mut app = app(&format!("<div id=\"o\">{markup}</div>"), css);
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, plain([255, 255, 255, 51]));
+    assert_eq!(placed(&frame(&mut app)).len(), 8);
+    let o = by_id(app.dom(), "o");
+    app.dom_mut().set_attribute(o, "class", "n").unwrap();
+    let ops = frame(&mut app);
+    let halves = ops.iter().filter(|op| matches!(op, Op::Text(_, '▀')));
+    assert_eq!(halves.count(), 0);
+}
+
+/// A fade stopped halfway, its rule gone: the image is sharp, and as the
+/// style says.
+#[test]
+fn a_cancelled_fade_leaves_the_image_sharp() {
+    let css = "#i { opacity: 1 } #i.in { opacity: 0.5; transition: opacity 100ms linear }";
+    let mut app = app(r#"<img id="i">"#, css);
+    let i = by_id(app.dom(), "i");
+    app.advance(0).unwrap();
+    app.dom_mut().set_attribute(i, "class", "in").unwrap();
+    app.advance(0).unwrap();
+    app.advance(40).unwrap();
+    app.dom_mut().set_attribute(i, "class", "").unwrap();
+    app.terminal_mut().backend_mut().clear_bytes();
+    rdom_tui::render::Backend::reset_style_cache(app.terminal_mut().backend_mut());
+    app.advance(10).unwrap();
+    let ops = read(std::str::from_utf8(app.terminal().backend().bytes()).unwrap());
+    assert_eq!(pixels_of(&ops)(0, 0), [255, 0, 0, 255]);
+}
+
+/// A clear part of the box shows the page through a filtered image.
+#[test]
+fn a_filtered_image_keeps_its_clear_pixels() {
+    let mut app = app(r#"<img id="i">"#, "#i { filter: invert(1); opacity: 0.5 }");
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, half_clear());
+    let ops = frame(&mut app);
+    let at = pixels_of(&ops);
+    assert_eq!((at(0, 0), at(31, 0)), ([0, 255, 255, 128], [0; 4]));
+    assert_eq!(placed(&ops).len(), 4, "no cell where nothing shows");
+}
+
+/// What the pixels cannot show stays right as half blocks: a blend with
+/// the page, and a fade over another image.
+#[test]
+fn other_effects_are_half_blocks() {
+    let page = "body { background: rgb(0 128 0) }";
+    let mut one = app(
+        r#"<img id="i">"#,
+        &format!("{page} #i {{ mix-blend-mode: multiply }}"),
+    );
+    let ops = frame(&mut one);
+    assert!(placed(&ops).is_empty() && sent(&ops).is_empty());
+
+    let css = "#j { position: absolute; left: 0; top: 0; opacity: 0.5 }";
+    let mut two = app(r#"<img id="i"><img id="j">"#, css);
+    let j = by_id(two.dom(), "j");
+    let blue = [0, 0, 255, 255].repeat(32 * 32);
+    set_image(two.dom_mut(), j, ImageData::new(32, 32, blue).unwrap());
+    let ops = frame(&mut two);
+    assert!(placed(&ops).is_empty() && sent(&ops).is_empty());
+}
+
+/// A running fade is not sent frame by frame: half blocks until it ends,
+/// whether it leaves the style or holds its last value.
+#[test]
+fn a_running_fade_is_half_blocks_until_it_ends() {
+    let transition = "#i { opacity: 1; transition: opacity 100ms linear }
+                      #i.in { opacity: 0.5 }";
+    let held = "@keyframes fade { to { opacity: 0.5 } }
+                #i.in { animation: fade 100ms linear forwards }";
+    for css in [transition, held] {
+        let mut app = app(r#"<img id="i">"#, css);
+        app.advance(0).unwrap();
+        let step = |app: &mut App<TestBackend>, ms| {
+            use rdom_tui::render::Backend;
+            app.terminal_mut().backend_mut().clear_bytes();
+            app.terminal_mut().backend_mut().reset_style_cache();
+            app.advance(ms).unwrap();
+            read(std::str::from_utf8(app.terminal().backend().bytes()).unwrap())
+        };
+        let i = by_id(app.dom(), "i");
+        app.dom_mut().set_attribute(i, "class", "in").unwrap();
+        step(&mut app, 0);
+        for _ in 0..2 {
+            let ops = step(&mut app, 40);
+            assert!(sent(&ops).is_empty() && placed(&ops).is_empty(), "{css}");
+        }
+        let ops = step(&mut app, 40);
+        assert_eq!(pixels_of(&ops)(0, 0), [255, 0, 0, 128], "{css}");
+        assert_eq!(placed(&ops).len(), 8, "{css}");
     }
 }
 
@@ -473,7 +681,8 @@ fn a_filter_that_keeps_the_averages_still_shows() {
     let i = by_id(app.dom(), "i");
     set_image(app.dom_mut(), i, ImageData::new(32, 32, stripes).unwrap());
     let ops = frame(&mut app);
-    assert!(placed(&ops).is_empty() && sent(&ops).is_empty());
+    assert_eq!(pixels_of(&ops)(0, 0), [54, 54, 54, 255]);
+    assert_eq!(pixels_of(&ops)(1, 0), [201, 201, 201, 255]);
 }
 
 /// A backend whose writes fail after `left` bytes.

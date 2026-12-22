@@ -16,6 +16,9 @@
 //!   link). Otherwise the backdrop glyph stays.
 //! - **Tint.** A backdrop glyph that stays under a background the
 //!   layer changed is tinted toward it: `α·layer_bg + (1-α)·fg`.
+//! - **Images.** One the layer painted takes the cell as its half block, a
+//!   glyph, does, its pixels faded (`graphics::effects`); over another
+//!   image, or under a tint, a cell keeps its half block alone.
 //! - **Borders.** Border glyphs are materialised later by the joiner
 //!   from the per-direction contributions, so compositing blends the
 //!   colour the contributions carry instead of a glyph colour: the
@@ -42,6 +45,7 @@ use super::coverage::{BG, BORDER, GLYPH, SHADOW};
 use super::{BorderCell, Buffer};
 use crate::render::Cell;
 use crate::render::compose::{alpha_blend, canvas_bg, canvas_fg};
+use crate::render::graphics::CellImage;
 
 /// What the layer did to a cell's glyph.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -139,6 +143,7 @@ impl Buffer {
         next_blank: bool,
     ) -> bool {
         self.touch(i);
+        let backdrop_painted = self.coverage_of(i) & BG != 0;
         let before = &self.content[i];
         let after = &layer.content[j];
         let glyph = if after.is_spacer() && after_wide {
@@ -195,7 +200,15 @@ impl Buffer {
             // glyph, border contributions and quadrants (ACID-FIX-9,
             // C16G-DEFAULT-COLOUR-PATHS). Every blend below runs at
             // `α < 1` only, where both sides must be definite colours.
+            // One the layer drew: the backdrop's own is what it was.
+            let drawn = after.image().filter(|i| Some(*i) != before.image());
             self.content[i] = after.clone();
+            if backdrop_painted && let Some(image) = drawn {
+                self.content[i].set_image(CellImage {
+                    beneath_painted: true,
+                    ..image.clone()
+                });
+            }
             self.border_dirs[i] = layer.border_dirs[j];
             self.half_block_quads[i] = layer.half_block_quads[j];
             self.border_layers[i] = layer.border_layers[j];
@@ -223,8 +236,17 @@ impl Buffer {
                 out.diff = after.diff;
                 out.link = after.link.clone();
                 out.fg = alpha_blend(canvas_fg(after.fg, scheme), alpha, backdrop_bg);
+                let image = after.image();
+                if let Some(image) = image.and_then(|i| i.faded(alpha, before.bg, scheme)) {
+                    out.repaint_image(CellImage {
+                        beneath_painted: backdrop_painted,
+                        ..image
+                    });
+                }
             }
             LayerGlyph::Same => {
+                // Two images in one cell, or one and a tint of it.
+                out.drop_image();
                 out.modifier = after.modifier;
                 out.underline_color = after.underline_color;
                 out.diff = after.diff;
@@ -240,6 +262,7 @@ impl Buffer {
             }
             _ => {
                 if bg_painted && shows_glyph(before) {
+                    out.drop_image();
                     out.fg = alpha_blend(layer_bg, alpha, canvas_fg(before.fg, scheme));
                 }
             }

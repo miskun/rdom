@@ -108,7 +108,7 @@ impl AnimationRegistry {
             if let Some(e) = gone.cancel_event(now) {
                 self.css_events.push(e);
             }
-            self.css_cancelled.push((gone.node, gone.slot));
+            self.cancelled.push((gone.node, gone.slot));
         }
         self.css.extend(started);
     }
@@ -121,7 +121,7 @@ impl AnimationRegistry {
         now: Instant,
         targets: &mut Vec<(NodeId, StyleSlot)>,
     ) {
-        for (node, slot) in self.css_cancelled.drain(..) {
+        for (node, slot) in self.cancelled.drain(..) {
             if !targets.contains(&(node, slot)) {
                 targets.push((node, slot));
             }
@@ -205,7 +205,7 @@ impl AnimationRegistry {
                 if let Some(e) = gone.cancel_event(now) {
                     self.css_events.push(e);
                 }
-                self.css_cancelled.push((gone.node, gone.slot));
+                self.cancelled.push((gone.node, gone.slot));
             } else {
                 i += 1;
             }

@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — `rdom-style`, `rdom-tui`
 
 - **`<img>` shows pixels** (IMAGES phase 1, `specs/IMAGES.md`): `runtime::builtins::image::set_image(dom, img, ImageData::new(w, h, rgba)?)` turns an `<img>` into a replaced element — a box of its natural size (8 image pixels a column, 16 a row), or following its natural ratio from one given side, that floats, flexes, clips, scrolls and stacks as any box — drawn in every terminal with 256 colors or more, as half blocks at least. Without pixels it shows its `alt` text. `image` reads them back, `clear_image` takes them off.
-- **`<img>` shows real pixels in kitty, Ghostty and iTerm2 3.7.7 and later** (IMAGES phase 2), through the kitty graphics protocol's Unicode placeholders: it clips, scrolls and stacks by the cell as before. Other terminals, tmux, and an image under `opacity` or a `filter` get half blocks. `App::with_image_support(ImageSupport)` overrides the detection; a custom `Backend` that wraps another forwards `set_image_support`, `image_support` and `cell_pixels`.
+- **`<img>` shows real pixels in kitty, Ghostty and iTerm2 3.7.7 and later** (IMAGES phase 2), through the kitty graphics protocol's Unicode placeholders: it clips, scrolls and stacks by the cell as before. `opacity` and `filter` are drawn on the pixels; while an animation moves them, and in other terminals and tmux, it is half blocks. `App::with_image_support(ImageSupport)` overrides the detection; a custom `Backend` that wraps another forwards `set_image_support`, `image_support` and `cell_pixels`.
 - **`object-fit` and `object-position`** (CSS Images 3 §5.5–§5.6), animated as the spec says (`object-fit` discretely, `object-position` by computed value). A `clip-path`'s `<position>` takes the same grammar now: the four-value form (`circle(2 at right 2 bottom 3)`) parses, and `at 2 left`, which CSS does not allow, is dropped.
 - **The `width` / `height` attributes of `<img>`** are presentational hints (HTML §15.4.3).
 
@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed — `rdom-tui`
 
+- **A cancelled transition lets go of its value.** One whose `transition` rule stopped matching while it ran (`transition` declared only on the state being left) kept the property at the value it had reached; the property now takes the cascade's value in that frame (CSS Transitions 1 §3).
 - **A stretched row flex item with an `aspect-ratio` follows it** (CSS Flexbox §9.2 step 3.B, §9.8): in a single-line container of declared height, its `auto` width comes from that height.
 - **An `aspect-ratio` box with padding or a border is no longer too tall**: a content-sized `content-box` one in block flow counted its vertical padding and border twice.
 - **An absolutely positioned inline element has a rect** (CSS 2.1 §9.7): `bounding_rect()`, `client_rects()` and the inspector's `box_model` gave a `<span>` or `<b>` with `position: absolute` a zero rect or none, and `rdom-capture`'s outline left it out.

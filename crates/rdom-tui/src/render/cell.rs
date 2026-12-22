@@ -167,6 +167,13 @@ impl Cell {
         self.image = Some(Box::new(image));
     }
 
+    /// [`Self::set_image`] once an effect changed the half block's colors
+    /// as it did `image`.
+    pub(crate) fn repaint_image(&mut self, image: CellImage) {
+        let (fg, bg) = (self.fg, self.bg);
+        self.set_image(CellImage { fg, bg, ..image });
+    }
+
     pub fn set_symbol(&mut self, symbol: impl Into<CompactString>) -> &mut Self {
         self.image = None;
         self.symbol = Some(symbol.into());

@@ -11,6 +11,7 @@
 //! from it — holds none, and a mark is one branch.
 
 use super::Buffer;
+use crate::layout::FilterList;
 use crate::render::{Cell, Rect};
 use crate::style::Color;
 
@@ -26,6 +27,22 @@ pub(crate) const SHADOW: u8 = 0b1000;
 pub(crate) const ALL: u8 = BG | GLYPH | BORDER;
 
 impl Buffer {
+    /// Leave the half blocks of the images this layer painted over
+    /// `backdrop`, the buffer it was copied from.
+    pub(crate) fn drop_own_images(&mut self, backdrop: &Buffer) {
+        let region = self.area.intersection(backdrop.area);
+        for y in region.y..region.bottom() {
+            for x in region.x..region.right() {
+                let (Some(i), Some(j)) = (self.index_of(x, y), backdrop.index_of(x, y)) else {
+                    continue;
+                };
+                if self.content[i].image() != backdrop.content[j].image() {
+                    self.content[i].drop_image();
+                }
+            }
+        }
+    }
+
     /// Start tracking coverage: nothing painted yet.
     pub(crate) fn track_coverage(&mut self) {
         let len = self.content.len();
@@ -67,14 +84,18 @@ impl Buffer {
     /// Map the colors of the cells of `area` that `select` (given the
     /// cell's position and coverage) accepts, part by part: the background through `bg`, the glyph's foreground and
     /// underline color and the border contributions' colors through `fg`
-    /// — each given the color and returning the new one.
+    /// — each given the color and returning the new one. An image is drawn
+    /// through `images`, a filter and whether it maps the background beneath
+    /// whoever painted it; without one its cells are half blocks.
     pub(crate) fn map_colors(
         &mut self,
         area: Rect,
         select: impl Fn(u16, u16, u8) -> (bool, bool, bool),
         bg: impl Fn(usize, Color) -> Color,
         fg: impl Fn(usize, Color) -> Color,
+        images: Option<(&FilterList<Color>, bool)>,
     ) {
+        let scheme = self.color_scheme();
         let region = self.area.intersection(area);
         for y in region.y..region.bottom() {
             for x in region.x..region.right() {
@@ -84,6 +105,9 @@ impl Buffer {
                 let (b, g, border) = select(x, y, self.coverage_of(i));
                 self.touch(i);
                 let cell: &mut Cell = &mut self.content[i];
+                let image = images.filter(|_| g).and_then(|(list, everything)| {
+                    cell.image()?.filtered(list, everything, scheme)
+                });
                 if b || g {
                     cell.drop_image();
                 }
@@ -95,6 +119,9 @@ impl Buffer {
                     if cell.underline_color != Color::Reset {
                         cell.underline_color = fg(i, cell.underline_color);
                     }
+                }
+                if let Some(image) = image {
+                    cell.repaint_image(image);
                 }
                 if border {
                     for d in &mut self.border_dirs[i] {

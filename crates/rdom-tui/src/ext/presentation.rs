@@ -26,6 +26,8 @@ pub struct PresentationStyle {
     base: Option<Rc<ComputedStyle>>,
     /// The longhands running transitions composite onto the slot.
     animated: Vec<Longhand>,
+    /// `opacity` or a filter among them changes from frame to frame.
+    moves_effects: bool,
     /// The running transitions of registered custom properties (name
     /// without dashes → animated value). The cascade applies them on top
     /// of the cascaded values (`ComputedStyle::animated_vars`) so `var()`
@@ -214,6 +216,12 @@ impl PresentationStyle {
         &self.animated
     }
 
+    /// Whether an animation is moving `opacity`, `filter` or
+    /// `backdrop-filter` now — not one that waits or holds its last value.
+    pub(crate) fn moves_effects(&self) -> bool {
+        self.moves_effects
+    }
+
     /// The slot's base computed style — the cascade's, under the running
     /// transitions' and CSS animations' values — while any longhand
     /// animates.
@@ -318,12 +326,14 @@ impl TuiExt {
     /// Composite the running transitions onto `slot`: `style`, the
     /// cascade's style with the values of `animated` written on, becomes
     /// the computed style; with nothing animated the cascade's style
-    /// comes back. Transition-engine plumbing (`runtime::animation`).
+    /// comes back. `moves_effects`: see [`PresentationStyle::moves_effects`].
+    /// Transition-engine plumbing (`runtime::animation`).
     pub(crate) fn composite(
         &mut self,
         slot: StyleSlot,
         animated: Vec<Longhand>,
         style: Option<ComputedStyle>,
+        moves_effects: bool,
     ) {
         let Some(base) = self.base_computed_for(slot).cloned() else {
             return;
@@ -335,6 +345,7 @@ impl TuiExt {
                 };
                 p.base = Some(base);
                 p.animated = animated;
+                p.moves_effects = moves_effects;
                 self.put_computed(slot, Some(Rc::new(style)));
             }
             None => {
@@ -344,6 +355,7 @@ impl TuiExt {
                 if let Some(p) = self.presentation_slot(slot).and_then(|p| p.as_deref_mut()) {
                     p.base = None;
                     p.animated.clear();
+                    p.moves_effects = false;
                 }
                 self.put_computed(slot, Some(base));
                 self.release_empty_presentation(slot);

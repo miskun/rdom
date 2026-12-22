@@ -55,11 +55,11 @@ pub struct AnimationRegistry {
     registered: Rc<crate::style::cascade::PropertyRegistry>,
     restyle: Vec<NodeId>,
     /// The CSS animations (`css`), their queued events, the targets whose
-    /// animations were dropped since the last frame (composited back to
-    /// their cascaded style), and the sheet set they were matched under.
+    /// transitions or animations were cancelled since the last frame
+    /// (composited back to their cascaded style), and the sheet set they were matched under.
     css: Vec<css::CssAnimation>,
     css_events: Vec<css::PendingAnimationEvent>,
-    css_cancelled: Vec<(NodeId, StyleSlot)>,
+    cancelled: Vec<(NodeId, StyleSlot)>,
     css_stamp: usize,
     /// The transitions a reversal started (`reversing`).
     reversing: Vec<reversing::Reversing>,
@@ -222,6 +222,7 @@ impl AnimationRegistry {
         };
         let old = self.active.swap_remove(pos);
         self.cancel_event(&old, now);
+        self.cancelled.push((node, slot));
         true
     }
 
@@ -244,6 +245,7 @@ impl AnimationRegistry {
             if self.active[i].node == node {
                 let a = self.active.swap_remove(i);
                 self.cancel_event(&a, now);
+                self.cancelled.push((a.node, a.slot));
             } else {
                 i += 1;
             }
@@ -268,7 +270,7 @@ impl AnimationRegistry {
             self.cancel_disconnected(dom, now);
         }
         self.advance_custom(dom, now);
-        if self.active.is_empty() && self.css.is_empty() && self.css_cancelled.is_empty() {
+        if self.active.is_empty() && self.css.is_empty() && self.cancelled.is_empty() {
             return Advanced::default();
         }
         let mut targets: Vec<(NodeId, StyleSlot)> = Vec::new();
@@ -335,6 +337,9 @@ impl AnimationRegistry {
         let old = ext.computed_for(slot).cloned();
         let boxes = (slot == StyleSlot::Host).then_some((ext.layout, ext.content_layout));
         let mut animated: Vec<Longhand> = running.iter().map(|a| a.property).collect();
+        let mut moves_effects = running
+            .iter()
+            .any(|a| is_effect(a.property) && !a.in_delay(now));
         let style = if running.is_empty() && css.is_empty() {
             None
         } else {
@@ -346,7 +351,9 @@ impl AnimationRegistry {
                 a.apply(now, &mut style);
             }
             for a in &css {
+                let moving = a.next_change(now).is_some_and(|at| at <= now);
                 for l in a.apply(&mut style) {
+                    moves_effects |= moving && is_effect(l);
                     if !animated.contains(&l) {
                         animated.push(l);
                     }
@@ -364,7 +371,7 @@ impl AnimationRegistry {
             .copied()
             .filter(|l| l.affects_layout())
             .collect();
-        ext.composite(slot, animated, style);
+        ext.composite(slot, animated, style, moves_effects);
         let layout = match (old.as_deref(), ext.computed_for(slot)) {
             (Some(old), Some(new)) => moved.iter().any(|l| moves::moves(*l, old, new, boxes)),
             _ => !moved.is_empty(),
@@ -398,6 +405,11 @@ impl AnimationRegistry {
         self.pending_events
             .push((Instant::now(), cause::Cause::App, e));
     }
+}
+
+/// Whether `l` is drawn on an image's pixels.
+fn is_effect(l: Longhand) -> bool {
+    matches!(l.name(), "opacity" | "filter" | "backdrop-filter")
 }
 
 /// Queue `event`, which happened at `at`, of an animation `by` caused.

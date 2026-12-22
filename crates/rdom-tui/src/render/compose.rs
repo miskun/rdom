@@ -32,6 +32,15 @@ pub(crate) fn canvas_fg(c: Color, scheme: ColorScheme) -> Color {
     }
 }
 
+/// The opaque sRGB channels of a definite color.
+pub(crate) fn rgb_of(c: Color) -> (u8, u8, u8) {
+    match c {
+        Color::Rgb(r, g, b) | Color::Rgba(r, g, b, _) => (r, g, b),
+        Color::Indexed(n) => rdom_style::color::palette::xterm_rgb(n),
+        Color::Reset => (0, 0, 0),
+    }
+}
+
 /// Alpha-blend `src` over `dst` using `alpha` ∈ [0, 1].
 /// Straight-alpha compositing: `out = α·src + (1-α)·dst`.
 ///

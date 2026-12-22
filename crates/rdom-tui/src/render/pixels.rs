@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use crate::layout::{ImageStyle, LayoutRect, ObjectFit, Size};
+use crate::render::buffer::coverage;
 use crate::render::compose::{alpha_blend, canvas_bg};
 use crate::render::graphics::{CellImage, Surface};
 use crate::render::{Buffer, Rect, Style};
@@ -138,6 +139,9 @@ fn put(
     }
     let Some(cell) = buf.cell(x, y) else { return };
     let beneath = cell.bg;
+    let beneath_painted = buf
+        .index_of(x, y)
+        .is_some_and(|i| buf.coverage_of(i) & coverage::BG != 0);
     let canvas = canvas_bg(beneath, buf.color_scheme());
     let over = |[r, g, b, a]: Rgba| alpha_blend(Color::Rgb(r, g, b), f32::from(a) / 255.0, canvas);
     let (glyph, style) = if upper[3] == 0 {
@@ -155,6 +159,8 @@ fn put(
             column,
             row,
             beneath,
+            beneath_painted,
+            opaque: upper[3] == u8::MAX && lower[3] == u8::MAX,
             glyph,
             fg,
             bg,

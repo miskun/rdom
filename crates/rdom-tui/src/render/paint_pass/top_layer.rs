@@ -58,6 +58,7 @@ fn fill_backdrop(buf: &mut Buffer, clip: Rect, style: &ComputedStyle) {
             |_, _, _| (true, true, true),
             |_, c| super::effects::filtered(behind, 0, canvas_bg(c, scheme)),
             |_, c| super::effects::filtered(behind, 0, canvas_fg(c, scheme)),
+            Some((behind, true)),
         );
     }
     let own = &style.effects.filter;
