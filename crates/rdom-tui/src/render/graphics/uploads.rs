@@ -121,7 +121,12 @@ mod tests {
             ids.insert(id);
         });
         let mut out = Vec::new();
-        crate::render::backend_crossterm::restore_terminal(&mut out, || Ok(())).unwrap();
+        let left = crate::render::backend_crossterm::restore_terminal(&mut out, || Ok(()));
+        // On Windows mouse capture is a console call, which fails in a test
+        // without a console; the steps after it run all the same.
+        if cfg!(not(windows)) {
+            left.unwrap();
+        }
         held(|ids| {
             ids.remove(&id);
         });
