@@ -123,7 +123,43 @@ sheets, filmstrips and `whatif` images draw half blocks (`CAPTURE-IMG-SHEETS-1`)
 
 Every loaded picture keeps all its pixels in memory (`IMG-MEMORY-1`).
 
-Speed. An image is sampled again when the part that shows changes (each scroll step), and new pixels of the same size
-lay the page out again. Every changed surface is a full upload (a 400 × 200 canvas is about 430 KB a frame uncompressed), which suits
-charts and diagrams, not video. Compression, lower resolution while animating and partial updates come after phase 3,
-from measurements.
+Speed: see the plan below.
+
+## Plan: 0.7.1
+
+**Status:** proposed (2026-12-22). A patch release: no public type changes, additions only.
+
+Measured with the published 0.7.0, optimized, a 120 × 40 cell box on 14 × 34 pixel cells (iTerm2), median of 5, on a
+busy machine (load 16), so the milliseconds are upper bounds; the sizes are exact.
+
+| Picture | Decode | Frame, half blocks | Frame, pixels | Sent |
+|---|---|---|---|---|
+| 5000 × 3333 JPEG | 94 ms | 34 ms | 96 ms | 10.7 MB |
+| 2000 × 3000 JPEG | 48 ms | 12 ms | 49 ms | 10.7 MB |
+| 1600 × 1000 WebP | 26 ms | 4 ms | 33 ms | 10.7 MB |
+| 800 × 600 PNG | 2 ms | 1 ms | 9 ms | 2.8 MB |
+
+rdom's own work on the largest is about 0.2 s, of which decoding is in the background; the 1.4–2.5 s seen in the
+viewer is mostly the bytes getting to the terminal. The app does nothing else while a frame draws and is written.
+
+In order:
+
+1. **Send less** (speed). Only the part of the box the picture covers: `contain` sends its empty strips, most of a
+   portrait's 10.7 MB. No alpha channel for an opaque picture (`f=24`, a quarter less). zlib (`o=z`): level 1 made
+   4–5 MB of 10.7 in 30–40 ms. First check what kitty, Ghostty and iTerm2 each accept.
+2. **Do not hold up the app** (speed). Fit, compress and encode on the loader's threads, half blocks showing until the
+   pixels are ready; write an upload in parts between frames, so keys are answered meanwhile. Virtual clocks wait, as
+   for loading. This changes the frame order: a design note first, with its races.
+3. **Keep less** (`IMG-MEMORY-1`). After loading, keep the natural size and a copy of at most what a terminal is sent
+   (2 M pixels, 8 MB; the 5000 × 3333 photo is 67 MB now), and load again when a box needs more. Pictures from
+   `set_image` stay the app's.
+4. **Scrolling and small changes** (speed). Sample a picture's half blocks once for its box, not again at each scroll
+   step; new pixels of the same size repaint without laying out.
+5. **Rough edges.** A selection tints a picture; `TINT-SAME-COLOR-1`; `FLEX-RATIO-1`; an inline `<img>` with a percentage
+   height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
+   (DIVERGENCES).
+
+Later, not in a patch: animated GIFs, `srcset`, tmux passthrough, sixel.
+
+**Done when:** the largest photo is on screen in iTerm2 in under 0.5 s; no frame holds up input for more than 50 ms; a
+loaded picture keeps at most 8 MB; each with a benchmark or test that fails if it regresses.
