@@ -513,7 +513,8 @@ impl Clone for TuiExt {
             default_value: self.default_value.clone(),
             default_checked: self.default_checked,
             default_selected: self.default_selected,
-            image: self.image.clone(),
+            // Its own sampling: the two may show at different sizes.
+            image: self.image.as_ref().map(|slot| slot.fresh()),
             ..Self::default()
         }
     }

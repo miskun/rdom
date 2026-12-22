@@ -214,6 +214,102 @@ fn a_percentage_limit_makes_an_image_compressible() {
     }
 }
 
+/// CSS Grid 2 §6.6: a percentage `width` or `max-width` lets a track be
+/// narrower than the image itself, the gallery case.
+#[test]
+fn an_image_shrinks_to_its_grid_track() {
+    for limit in ["width: 100%", "max-width: 100%"] {
+        let css = |g: &str| format!("#p {{ display: grid; width: 30; {g} }} img {{ {limit} }}");
+        let two = css("grid-template-columns: 1fr 1fr");
+        assert_eq!(boxed(&two, (400, 200)), (0, 0, 15, 4), "{limit}");
+        assert_eq!(boxed(&css(""), (400, 200)), (0, 0, 30, 8), "{limit}");
+    }
+}
+
+/// CSS Grid 2 §5.2: a grid item's percentages are of its grid area.
+#[test]
+fn a_grid_items_height_limit_is_of_its_area() {
+    for g in [
+        "grid-template-rows: 5",
+        "height: 10; grid-template-rows: 5 5",
+    ] {
+        let css =
+            format!("#p {{ display: grid; justify-items: start; {g} }} img {{ max-height: 100% }}");
+        assert_eq!(boxed(&css, (400, 200)), (0, 0, 20, 5), "{g}");
+    }
+}
+
+/// Flexbox §9.4 step 7, §9.8: the flexed main size is definite, and gives
+/// the width through the ratio; so does a stretched height (§9.2 step 3.B).
+#[test]
+fn a_flexed_or_stretched_image_keeps_the_ratio() {
+    let column = "#p { display: flex; flex-direction: column; align-items: flex-start; ";
+    for (css, size) in [
+        (
+            format!("{column} height: 5 }} img {{ min-height: 0 }}"),
+            (20, 5),
+        ),
+        (
+            format!("{column} height: 5 }} img {{ overflow: hidden }}"),
+            (20, 5),
+        ),
+        (
+            format!("{column} height: 20 }} img {{ flex: 1 }}"),
+            (80, 20),
+        ),
+        ("#p { display: flex; height: 5 }".into(), (20, 5)),
+        (
+            "#p { display: flex; height: 7 } img { margin: 1 0 }".into(),
+            (20, 5),
+        ),
+        ("#p { display: flex } img { height: 5 }".into(), (20, 5)),
+    ] {
+        let (_, _, w, h) = boxed(&css, (400, 200));
+        assert_eq!((w, h), size, "{css}");
+    }
+}
+
+/// CSS 2.1 §10.1: the containing block of a linked image is the block
+/// around the link.
+#[test]
+fn a_linked_images_limits_are_of_the_block() {
+    let mut dom = page(
+        r##"<div id="p"><a href="#"><img id="i"></a></div>"##,
+        pixels(400, 200, |_, _| R),
+    );
+    let css = "#p { width: 50; height: 5 } img { max-width: 100%; max-height: 100% }";
+    styled(&mut dom, css, 100, 40);
+    let (_, _, w, h) = rect(&dom, "i");
+    assert_eq!((w, h), (20, 5));
+}
+
+/// CSS 2.1 §10.7: the containing block's own percentage limit applies,
+/// however the image is displayed.
+#[test]
+fn a_limited_parent_limits_a_percentage() {
+    for display in ["block", "inline-block"] {
+        let css = format!(
+            "body {{ height: 40 }} #p {{ height: 40; max-height: 25% }} \
+             img {{ display: {display}; max-height: 100% }}"
+        );
+        assert_eq!(boxed(&css, (400, 200)), (0, 0, 40, 10), "{display}");
+    }
+}
+
+/// A limited height is the height: not rounded again through the width.
+#[test]
+fn a_limited_height_is_kept() {
+    for display in ["block", "inline-block"] {
+        let css = format!("img {{ display: {display}; max-height: 9 }}");
+        assert_eq!(boxed(&css, (40, 160)), (0, 0, 4, 9), "{display}");
+        assert_eq!(boxed(&css, (12, 160)), (0, 0, 1, 9), "{display}");
+        for zero in ["width: 0", "height: 0"] {
+            let css = format!("img {{ display: {display}; {zero} }}");
+            assert_eq!(boxed(&css, (400, 200)), (0, 0, 0, 0), "{display} {zero}");
+        }
+    }
+}
+
 /// Each side rounds from its own pixels, and none is lost.
 #[test]
 fn small_and_thin_images_keep_their_size() {

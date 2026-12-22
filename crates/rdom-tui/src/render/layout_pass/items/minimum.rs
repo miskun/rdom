@@ -74,6 +74,16 @@ pub(in crate::render::layout_pass) fn content_based_minimum(
     if matches!(specified_cap, Some(0)) {
         return sizer.chrome();
     }
+    // CSS Grid 2 §6.6: a compressible replaced element's percentages are
+    // of the area being sized, against which they are 0.
+    if direction == Direction::Row
+        && at.basis.is_none()
+        && item.node().is_some_and(|id| {
+            crate::render::layout_pass::replaced::is_compressible(dom, id, &computed)
+        })
+    {
+        return sizer.chrome();
+    }
     let content = item.content_extreme(dom, direction, at.cross_budget, at.cb_width, false);
     sizer.floor(match specified_cap {
         Some(cap) => content.min(cap),

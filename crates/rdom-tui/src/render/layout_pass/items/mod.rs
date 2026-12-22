@@ -72,6 +72,18 @@ impl Item {
             .is_some_and(|id| crate::render::layout_pass::replaced::is_replaced(dom, id))
     }
 
+    /// A replaced element's ratio (`replaced::used_ratio`); `None` for any
+    /// other item.
+    pub(in crate::render::layout_pass) fn replaced_ratio(
+        &self,
+        dom: &Dom<TuiExt>,
+        computed: &ComputedStyle,
+    ) -> Option<crate::layout::AspectRatio> {
+        use crate::render::layout_pass::replaced::{is_replaced, used_ratio};
+        let id = self.node().filter(|&id| is_replaced(dom, id))?;
+        used_ratio(dom, id, computed)
+    }
+
     /// The element, for an element item.
     pub(in crate::render::layout_pass) fn node(&self) -> Option<NodeId> {
         match self {

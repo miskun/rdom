@@ -84,6 +84,19 @@ impl ChildMain {
             budgets.main,
             budgets.cross,
         );
+        // §4.5's transferred size suggestion: no more than a definite
+        // cross size gives a replaced item through its ratio.
+        let v = match &self.item {
+            item if item.is_replaced(dom) => {
+                let cb_width = match direction {
+                    Direction::Row => budgets.main,
+                    Direction::Column => budgets.cross,
+                };
+                aspect_base(dom, item, &item.computed(dom), direction, budgets, cb_width)
+                    .map_or(v, |transferred| v.min(transferred))
+            }
+            _ => v,
+        };
         let v = self.max.map_or(v, |max| v.min(max));
         self.auto_min.set(Some(v));
         v
@@ -395,7 +408,8 @@ pub(super) fn collect_main_axis_items(
 
 /// §9.2 step 3.B: the flex base size of an item with a preferred aspect
 /// ratio, a used flex basis of `content` and a definite cross size — a
-/// length, or a percentage of a definite container cross size — is that
+/// length, a percentage of a definite container cross size, or a
+/// stretched row item's height in a container of declared height — is that
 /// cross size through the ratio (CSS Sizing 4 §5.1, the ratio sizing the
 /// box `box-sizing` names). `None` when it does not apply.
 fn aspect_base(
@@ -414,8 +428,12 @@ fn aspect_base(
         Direction::Row => (Direction::Column, &c.height),
         Direction::Column => (Direction::Row, &c.width),
     };
-    // An intrinsic keyword or `auto` is no definite cross size.
-    if matches!(cross_size, Size::Auto | Size::Intrinsic(_) | Size::Flex(_)) {
+    // An intrinsic keyword, or `auto` not stretched, is no definite cross
+    // size.
+    let stretched =
+        crate::render::layout_pass::replaced::stretched_row_height(dom, *id, c, cb_width);
+    if stretched.is_none() && matches!(cross_size, Size::Auto | Size::Intrinsic(_) | Size::Flex(_))
+    {
         return None;
     }
     let basis = match direction {
@@ -423,7 +441,10 @@ fn aspect_base(
         Direction::Column => Some(budgets.cross),
     };
     let kw = Keywords::new(dom, *id, c, cross_dir, budgets.main, cb_width);
-    let cross = kw.size(cross_size, basis, budgets.cross)?;
+    let cross = match stretched {
+        Some(cells) => cells,
+        None => kw.size(cross_size, basis, budgets.cross)?,
+    };
     // The *used* cross size: within its own limits.
     let (min, max) = match cross_dir {
         Direction::Row => (&c.min_width, &c.max_width),

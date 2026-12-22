@@ -40,9 +40,10 @@ pub(super) fn used_ratio(
     }
 }
 
-/// `main` along `from` through `ratio` (`aspect_cross_from_main`), at least
-/// a cell of content for a replaced element: an image is never lost to
-/// rounding.
+/// `main` along `from` through `ratio` (`aspect_cross_from_main`). A
+/// replaced element's natural size gives its natural one, each rounded
+/// from its own pixels, and any size but nothing at least a cell: an image
+/// is never lost to rounding.
 pub(super) fn transfer(
     dom: &Dom<TuiExt>,
     id: NodeId,
@@ -52,14 +53,25 @@ pub(super) fn transfer(
     cb_width: u16,
 ) -> Option<u16> {
     let size = aspect_cross_from_main(main, ratio, from, computed, cb_width)?;
-    if !is_replaced(dom, id) {
+    let Some(image) = shown(dom, id) else {
         return Some(size);
-    }
-    let sizer = match from {
-        Direction::Row => Sizer::vertical(computed, cb_width),
-        Direction::Column => Sizer::horizontal(computed, cb_width),
     };
-    Some(size.max(sizer.chrome().saturating_add(1)))
+    let (width, height) = (
+        Sizer::horizontal(computed, cb_width),
+        Sizer::vertical(computed, cb_width),
+    );
+    let (natural_w, natural_h) = natural_size(image);
+    let (from, to, natural_from, natural_to) = match from {
+        Direction::Row => (width, height, natural_w, natural_h),
+        Direction::Column => (height, width, natural_h, natural_w),
+    };
+    Some(if main <= from.chrome() {
+        size
+    } else if !authored_ratio(computed) && main == natural_from.saturating_add(from.chrome()) {
+        natural_to.saturating_add(to.chrome())
+    } else {
+        size.max(to.chrome().saturating_add(1))
+    })
 }
 
 /// An image's natural size in whole cells, half to even as the ratio
@@ -83,23 +95,22 @@ pub(super) fn auto_size(
     cross: u16,
     cb_width: u16,
 ) -> Option<u16> {
-    if direction == Direction::Row {
-        let basis = if is_out_of_flow(computed) {
-            Some(cross)
-        } else {
-            declared_height(dom, crate::render::box_tree::box_parent(dom, id))
-        };
-        return auto_width(dom, id, computed, basis, cb_width);
+    if !is_replaced(dom, id) {
+        return None;
     }
-    let image = shown(dom, id)?;
+    let row = direction == Direction::Row;
+    let basis = match is_out_of_flow(computed) {
+        true => row.then_some(cross),
+        false => containing_height(dom, id),
+    };
+    let own = auto_sizes(dom, id, computed, basis, cb_width)?;
+    if row {
+        return Some(own.0);
+    }
     let width = column_item_width(dom, id, computed, cross).unwrap_or(cross);
-    let (natural_w, natural_h) = natural_size(image);
-    // At its natural width it is naturally tall, not the rounded width's
-    // height — unless the author gave a ratio.
-    if !authored_ratio(computed)
-        && width == natural_w.saturating_add(Sizer::horizontal(computed, cb_width).chrome())
-    {
-        return Some(natural_h.saturating_add(Sizer::vertical(computed, cb_width).chrome()));
+    // The height its `auto` width came from, not that width's again.
+    if matches!(computed.width, Size::Auto) && width == own.0 {
+        return Some(own.1);
     }
     let ratio = used_ratio(dom, id, computed)?;
     transfer(dom, id, computed, ratio, (width, Direction::Row), cb_width)
@@ -118,6 +129,17 @@ pub(super) fn auto_width(
     basis: Option<u16>,
     cb_width: u16,
 ) -> Option<u16> {
+    auto_sizes(dom, id, computed, basis, cb_width).map(|(width, _)| width)
+}
+
+/// [`auto_width`] and the border-box height it follows from.
+fn auto_sizes(
+    dom: &Dom<TuiExt>,
+    id: NodeId,
+    computed: &ComputedStyle,
+    basis: Option<u16>,
+    cb_width: u16,
+) -> Option<(u16, u16)> {
     let ratio = used_ratio(dom, id, computed)?;
     let (natural_w, natural_h) = natural_size(shown(dom, id)?);
     let natural_w = natural_w.saturating_add(Sizer::horizontal(computed, cb_width).chrome());
@@ -148,11 +170,12 @@ pub(super) fn auto_width(
         _ => None,
     };
     let used = clamp_size(height, sizer.outer_opt(min), sizer.outer_opt(max));
-    if declared.is_none() && used == height {
-        Some(natural_w)
+    let width = if declared.is_none() && used == height {
+        natural_w
     } else {
-        through((used, Direction::Column))
-    }
+        through((used, Direction::Column))?
+    };
+    Some((width, used))
 }
 
 /// Whether the author's `aspect-ratio` stands in for the natural one.
@@ -166,30 +189,124 @@ fn is_out_of_flow(computed: &ComputedStyle) -> bool {
     matches!(computed.position, Position::Absolute | Position::Fixed)
 }
 
+/// Whether the replaced element `id` is compressible (CSS Sizing 3
+/// §5.2.2): a percentage `width` or `max-width` lets it be as narrow as
+/// its container, so it asks that container for nothing.
+pub(super) fn is_compressible(dom: &Dom<TuiExt>, id: NodeId, computed: &ComputedStyle) -> bool {
+    let width = match &computed.width {
+        Size::Percent(_) => true,
+        Size::Calc(e) => e.contains_percent(),
+        _ => false,
+    };
+    let max_width = match &computed.max_width {
+        MaxSize::Percent(_) => true,
+        MaxSize::Calc(e) => e.contains_percent(),
+        _ => false,
+    };
+    (width || max_width) && is_replaced(dom, id)
+}
+
+/// The height of the in-flow box `id`'s containing block, as
+/// [`declared_height`] knows it. `None` for a grid item: its grid area's
+/// is the grid's to say (`grid::arrange`).
+fn containing_height(dom: &Dom<TuiExt>, id: NodeId) -> Option<u16> {
+    let block = containing_block(dom, id);
+    let in_grid = block
+        .and_then(|p| box_style(dom, p))
+        .is_some_and(|c| c.flow == Flow::Grid);
+    if in_grid {
+        return None;
+    }
+    declared_height(dom, block)
+}
+
+/// The box whose content box is the in-flow `id`'s containing block (CSS
+/// 2.1 §10.1): its nearest ancestor that is not an inline box.
+fn containing_block(dom: &Dom<TuiExt>, id: NodeId) -> Option<NodeId> {
+    let mut parent = crate::render::box_tree::box_parent(dom, id);
+    while let Some(p) = parent
+        && box_style(dom, p).is_some_and(crate::render::inline::is_inline_box)
+    {
+        parent = crate::render::box_tree::box_parent(dom, p);
+    }
+    parent
+}
+
+/// `id`'s own style. `None` for the root fragment, the initial containing
+/// block, for which `computed()` answers with the root element's.
+fn box_style(dom: &Dom<TuiExt>, id: NodeId) -> Option<&ComputedStyle> {
+    dom.node(id).ext()?.computed.as_deref()
+}
+
 /// The content height of `container` as its styles alone give it, before
 /// any layout: a declared length, or a percentage of such a height, up to
-/// the viewport's. `None` where only layout knows (an `auto` height).
-fn declared_height(dom: &Dom<TuiExt>, container: Option<NodeId>) -> Option<u16> {
-    let Some((id, computed)) = container.and_then(|p| Some((p, dom.node(p).computed()?))) else {
+/// the viewport's. `None` where only layout knows (an `auto` height, a
+/// percentage of an absolutely positioned box). Percentage padding, whose
+/// basis is a width layout has not given yet, counts 0 (DIVERGENCES).
+pub(super) fn declared_height(dom: &Dom<TuiExt>, container: Option<NodeId>) -> Option<u16> {
+    let Some((id, computed)) = container.and_then(|p| Some((p, box_style(dom, p)?))) else {
         // The initial containing block (CSS 2.1 §10.1).
         return Some(crate::style::cascade::document_viewport(dom).rows);
     };
-    let basis = match &computed.height {
-        Size::Fixed(_) => None,
-        Size::Percent(_) | Size::Calc(_) if !is_out_of_flow(computed) => Some(declared_height(
-            dom,
-            crate::render::box_tree::box_parent(dom, id),
-        )?),
-        _ => return None,
+    if !matches!(
+        computed.height,
+        Size::Fixed(_) | Size::Percent(_) | Size::Calc(_)
+    ) {
+        return None;
+    }
+    let basis = match is_out_of_flow(computed) {
+        true => None,
+        false => containing_height(dom, id),
     };
     let sizer = Sizer::vertical(computed, 0);
-    let height = computed.height.cells(basis)?;
     let height = clamp_size(
-        height,
+        computed.height.cells(basis)?,
         computed.min_height.cells(basis),
         computed.max_height.cells(basis),
     );
     Some(sizer.inner(height))
+}
+
+/// Whether the flex item styled `computed` is stretched on its cross axis
+/// in `container` (Flexbox §8.3): `stretch`, which `normal` is here, and no
+/// `auto` margin on that axis.
+fn is_stretched(container: &ComputedStyle, computed: &ComputedStyle) -> bool {
+    let align = match computed.align_self.keyword {
+        Align::Auto => container.align_items.keyword,
+        own => own,
+    };
+    let margin = &computed.margin;
+    let (start, end) = match container.direction {
+        Direction::Row => (&margin.top, &margin.bottom),
+        Direction::Column => (&margin.left, &margin.right),
+    };
+    matches!(align, Align::Normal | Align::Stretch) && !start.is_auto() && !end.is_auto()
+}
+
+/// The border-box height of the item `id` stretched in a single-line row
+/// flex container of declared height: definite before layout (Flexbox
+/// §9.8), so its ratio follows it. `None` for any other box.
+pub(super) fn stretched_row_height(
+    dom: &Dom<TuiExt>,
+    id: NodeId,
+    computed: &ComputedStyle,
+    cb_width: u16,
+) -> Option<u16> {
+    let parent = crate::render::box_tree::box_parent(dom, id)?;
+    let container = dom.node(parent).computed()?;
+    if container.flow != Flow::Flex
+        || container.direction != Direction::Row
+        || container.flex_wrap != crate::layout::FlexWrap::NoWrap
+        || !matches!(computed.height, Size::Auto)
+        || !is_stretched(container, computed)
+    {
+        return None;
+    }
+    let margin = &computed.margin;
+    let fill = i32::from(declared_height(dom, Some(parent))?)
+        - i32::from(margin.top.resolve(cb_width))
+        - i32::from(margin.bottom.resolve(cb_width));
+    Some(fill.clamp(0, i32::from(u16::MAX)) as u16)
 }
 
 /// The border-box width the item `id` of a column flex container will
@@ -220,14 +337,7 @@ fn column_item_width(
     let width = kw
         .size(&computed.width, Some(available), fill)
         .or_else(|| {
-            let align = match computed.align_self.keyword {
-                Align::Auto => container.align_items.keyword,
-                own => own,
-            };
-            let stretches = matches!(align, Align::Normal | Align::Stretch)
-                && !margin.left.is_auto()
-                && !margin.right.is_auto();
-            if stretches {
+            if is_stretched(container, computed) {
                 return Some(fill);
             }
             auto_size(dom, id, computed, Direction::Row, 0, available)

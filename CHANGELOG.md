@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The audits' color checks leave out an image's pixels** (`contrast`, `palette`, `depth-loss`, `tokens`): they judge the colors CSS chose.
 
-### Changed — `rdom-style`
+### Breaking — `rdom-style`
 
 - **`ComputedStyle` and `TuiStyle` have an `image` field** (the two properties above): code that builds either by naming every field adds it, or ends in `..ComputedStyle::initial()` / `..TuiStyle::new()`.
 
@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed — `rdom-tui`
 
+- **A stretched row flex item with an `aspect-ratio` follows it** (CSS Flexbox §9.2 step 3.B, §9.8): in a single-line container of declared height, its `auto` width comes from that height.
 - **An `aspect-ratio` box with padding or a border is no longer too tall**: a content-sized `content-box` one in block flow counted its vertical padding and border twice.
 - **An absolutely positioned inline element has a rect** (CSS 2.1 §9.7): `bounding_rect()`, `client_rects()` and the inspector's `box_model` gave a `<span>` or `<b>` with `position: absolute` a zero rect or none, and `rdom-capture`'s outline left it out.
 - **`flush_layout` lays out after `DirtyTracker::mark_dirty`** when a `flush_style` came between: it answered `Current` for the old geometry.

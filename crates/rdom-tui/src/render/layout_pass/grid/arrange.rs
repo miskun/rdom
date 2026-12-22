@@ -293,6 +293,13 @@ impl<'a> ItemFit<'a> {
             };
         let width = match kw.size(&c.width, Some(cb), available_w) {
             Some(w) => w,
+            // Its own size, percentages of the area's height (§5.2).
+            None if self.replaced_alone(dom) => {
+                let own = item.node().and_then(|id| {
+                    crate::render::layout_pass::replaced::auto_width(dom, id, c, area_h, cb)
+                });
+                own.unwrap_or(available_w)
+            }
             None => match self.transferred_width(dom, area_h) {
                 Some(w) => w,
                 None if stretch => available_w,
@@ -310,6 +317,18 @@ impl<'a> ItemFit<'a> {
             kw.min(&c.min_width, Some(cb), available_w),
             kw.max(&c.max_width, Some(cb), available_w),
         ))
+    }
+
+    /// Whether the item is an `auto`-width replaced element stretched on
+    /// neither axis: sized by its own natural size and limits.
+    fn replaced_alone(&self, dom: &Dom<TuiExt>) -> bool {
+        matches!(self.c.width, Size::Auto)
+            && self.justify.keyword != Align::Stretch
+            && (self.align.keyword != Align::Stretch
+                || !matches!(self.c.height, Size::Auto)
+                || self.auto.top
+                || self.auto.bottom)
+            && self.item.is_replaced(dom)
     }
 
     /// The width an `auto`-width item's preferred aspect ratio gives it

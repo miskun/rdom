@@ -160,3 +160,21 @@ fn the_pseudo_side_record_is_boxed_only_when_used() {
     dom.cascade(&none);
     assert!(dom.node(li).ext().unwrap().pseudo_styles().is_none());
 }
+
+/// A cloned `<img>` shares the pixels, not the sampling of them: the two
+/// may show at different sizes, each keeping its own.
+#[test]
+fn a_cloned_image_has_its_own_sampling() {
+    use crate::runtime::builtins::image::{ImageData, set_image};
+    let mut dom = crate::TuiDom::new();
+    let img = dom.create_element("img");
+    set_image(&mut dom, img, ImageData::new(1, 1, vec![0; 4]).unwrap());
+    let original = dom.node(img).ext().unwrap();
+    let copy = original.clone();
+    let (a, b) = (
+        original.image.as_ref().unwrap(),
+        copy.image.as_ref().unwrap(),
+    );
+    assert_eq!(a.data.rgba().as_ptr(), b.data.rgba().as_ptr());
+    assert!(!std::rc::Rc::ptr_eq(a, b));
+}

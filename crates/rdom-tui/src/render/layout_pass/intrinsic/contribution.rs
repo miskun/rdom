@@ -10,7 +10,7 @@ use rdom_core::{Dom, NodeId};
 
 use super::{Keywords, Measure, content_size};
 use crate::ext::TuiExt;
-use crate::layout::{Direction, IntrinsicSize, MaxSize, Size};
+use crate::layout::{Direction, IntrinsicSize, Size};
 use crate::style::ComputedStyle;
 
 /// `id`'s contribution along `direction`, measured as `measure` asks.
@@ -43,17 +43,12 @@ pub(super) fn box_contribution(
         Direction::Row => (&computed.width, &computed.min_width, &computed.max_width),
         Direction::Column => (&computed.height, &computed.min_height, &computed.max_height),
     };
-    // A compressible replaced element (CSS Sizing 3 §5.2.2): with a
-    // percentage `width` or `max-width` it asks for nothing at least, so
-    // `max-width: 100%` lets its container shrink.
-    let unresolved = kw.size(declared, basis, available).is_none()
-        && matches!(declared, Size::Percent(_) | Size::Calc(_));
-    let unlimited = kw.max(max, basis, available).is_none()
-        && matches!(max, MaxSize::Percent(_) | MaxSize::Calc(_));
+    // A compressible replaced element (CSS Sizing 3 §5.2.2) asks for
+    // nothing at least, so `max-width: 100%` lets its container shrink.
     if direction == Direction::Row
         && measure == Measure::MinContent
-        && (unresolved || unlimited)
-        && crate::render::layout_pass::replaced::is_replaced(dom, id)
+        && basis.is_none()
+        && crate::render::layout_pass::replaced::is_compressible(dom, id, computed)
     {
         return kw.min(min, basis, available).unwrap_or(0);
     }

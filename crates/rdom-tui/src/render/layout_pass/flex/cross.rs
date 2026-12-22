@@ -340,6 +340,20 @@ fn resolve_cross_size(
                 // A flex item is blockified (CSS Display 3 §2.7), so it
                 // stretches as a block does.
                 line
+            } else if let (Direction::Column, Item::Element(id), Some(ratio)) =
+                (direction, item, item.replaced_ratio(dom, computed))
+            {
+                // Laid out at its used main size (§9.4 step 7), which a
+                // replaced element's width follows.
+                crate::render::layout_pass::replaced::transfer(
+                    dom,
+                    *id,
+                    computed,
+                    ratio,
+                    (main_size, direction),
+                    container_width,
+                )
+                .unwrap_or(0)
             } else {
                 // Not stretched (an `auto` cross margin, or the
                 // hypothetical cross size): its content size, measured

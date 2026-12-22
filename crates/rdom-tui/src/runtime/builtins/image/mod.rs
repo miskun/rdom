@@ -137,6 +137,20 @@ pub(crate) struct ImageSlot {
     pub(crate) rendered: RefCell<Option<Rendered>>,
 }
 
+impl ImageSlot {
+    fn new(data: ImageData) -> Rc<Self> {
+        Rc::new(Self {
+            data,
+            rendered: RefCell::new(None),
+        })
+    }
+
+    /// The same pixels (shared), not rendered yet.
+    pub(crate) fn fresh(&self) -> Rc<Self> {
+        Self::new(self.data.clone())
+    }
+}
+
 impl PartialEq for ImageSlot {
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data
@@ -150,11 +164,7 @@ pub fn set_image(dom: &mut TuiDom, img: NodeId, data: ImageData) {
     if !is_img(dom, img) {
         return;
     }
-    let slot = ImageSlot {
-        data,
-        rendered: RefCell::new(None),
-    };
-    store(dom, img, Some(Rc::new(slot)));
+    store(dom, img, Some(ImageSlot::new(data)));
 }
 
 /// Take the pixels off the `<img>` `img`: it shows its `alt` text again.
