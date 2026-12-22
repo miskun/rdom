@@ -9,7 +9,8 @@
 //!   ([`CellImage`]).
 //! - A cell is a placeholder only while it still looks as the image left
 //!   it (`Cell::image`): whatever writes, tints or blends it afterwards
-//!   gets the half block, so an effect is never lost.
+//!   gets the half block, and a color effect takes the image off it
+//!   (`Cell::drop_image`), so an effect is never lost.
 //! - `Terminal` sends a surface before the first frame that shows it and
 //!   frees it after the first that does not (`uploads`); leaving TUI mode
 //!   frees what is left, on a panic too ([`restore_bytes`]).
@@ -95,7 +96,7 @@ fn next_id() -> u32 {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let id = std::process::id().wrapping_mul(0x9E37_79B1) >> 8;
-    (id.wrapping_add(n) & 0x00FF_FFFF).max(1)
+    1 + id.wrapping_add(n) % 0x00FF_FFFF
 }
 
 /// The part of a surface a cell shows, and how the half block standing for

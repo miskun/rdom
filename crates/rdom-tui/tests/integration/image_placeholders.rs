@@ -330,6 +330,38 @@ fn other_terminals_get_half_blocks() {
 }
 
 #[test]
+fn a_terminal_started_from_another_is_itself() {
+    let detect = |vars: &[(&str, &str)]| {
+        let var = |n: &str| vars.iter().find(|v| v.0 == n).map(|v| v.1.to_string());
+        ImageSupport::detect(var) == ImageSupport::KittyPlaceholders
+    };
+    assert!(!detect(&[("TERM", "alacritty"), ("KITTY_WINDOW_ID", "1")]));
+    assert!(!detect(&[
+        ("TERM", "xterm-256color"),
+        ("KITTY_WINDOW_ID", "1")
+    ]));
+    assert!(!detect(&[("TERM", "foot"), ("TERM_PROGRAM", "ghostty")]));
+    for inner in [
+        "ALACRITTY_WINDOW_ID",
+        "VTE_VERSION",
+        "XTERM_VERSION",
+        "NVIM",
+        "INSIDE_EMACS",
+    ] {
+        let vars = [
+            ("TERM", "xterm-256color"),
+            ("TERM_PROGRAM", "ghostty"),
+            (inner, "1"),
+        ];
+        assert!(!detect(&vars), "{inner}");
+    }
+    assert!(detect(&[
+        ("TERM", "xterm-kitty"),
+        ("ALACRITTY_WINDOW_ID", "1")
+    ]));
+}
+
+#[test]
 fn the_terminals_that_draw_placeholders() {
     let detect = |vars: &[(&str, &str)]| {
         let found =
@@ -353,4 +385,173 @@ fn the_terminals_that_draw_placeholders() {
         ("KITTY_WINDOW_ID", "1")
     ]));
     assert!(!detect(&[("TERM", "xterm-kitty"), ("TMUX", "/tmp/x")]));
+}
+
+/// Another cell size (a window moved to a finer screen): the screen is
+/// cleared — text gone in the same frame does not stay — and the images
+/// are sent at the new resolution.
+#[test]
+fn a_new_cell_size_sends_the_images_again() {
+    let mut app = app(r#"<img id="i"><b id="t">x</b>"#, "");
+    let old = sent(&frame(&mut app))[0];
+    app.terminal_mut().backend_mut().set_cell_pixels(4, 8);
+    let t = by_id(app.dom(), "t");
+    let parent = app.dom().node(t).parent_node().unwrap().id();
+    app.dom_mut().remove_child(parent, t).unwrap();
+    let ops = frame(&mut app);
+    let bytes = app.terminal().backend().bytes().to_vec();
+    let text = String::from_utf8(bytes).unwrap();
+    let cleared = text.find("\x1b[2J").expect("cleared");
+    assert!(
+        cleared < text.find("\x1b_G").unwrap(),
+        "before the images go"
+    );
+    assert_eq!(freed(&ops), [old]);
+    let size = ops.iter().find_map(|op| match op {
+        Op::Send(_, size, ..) => Some(*size),
+        _ => None,
+    });
+    assert_eq!(size, Some((16, 16)), "4 x 8 pixels a cell");
+    assert_eq!(placed(&ops).len(), 8);
+}
+
+/// `Terminal::clear` drops the images with the screen: the next frame
+/// sends them.
+#[test]
+fn a_cleared_terminal_is_sent_the_images_again() {
+    let mut app = app(r#"<img id="i">"#, "");
+    let id = sent(&frame(&mut app))[0];
+    app.terminal_mut().clear().unwrap();
+    app.handle_event(crossterm::event::Event::Resize(10, 4));
+    let ops = frame(&mut app);
+    assert_eq!(sent(&ops), [id]);
+    assert_eq!(placed(&ops).len(), 8);
+}
+
+/// Set on the backend behind the `App`, the support still redraws whole.
+#[test]
+fn support_changed_on_the_backend_redraws() {
+    use rdom_tui::render::Backend;
+    let mut app = app(r#"<img id="i"><b id="b">x</b>"#, "");
+    frame(&mut app);
+    let backend = app.terminal_mut().backend_mut();
+    backend.set_image_support(ImageSupport::HalfBlocks);
+    let b = by_id(app.dom(), "b");
+    app.dom_mut()
+        .set_attribute(b, "style", "color: red")
+        .unwrap();
+    let ops = frame(&mut app);
+    let halves = ops
+        .iter()
+        .filter(|op| matches!(op, Op::Text(_, '▀')))
+        .count();
+    assert_eq!((freed(&ops).len(), halves), (1, 8));
+}
+
+/// Half blocks that look the same are not written again for new pixels.
+#[test]
+fn unchanged_half_blocks_are_not_written_again() {
+    let mut app = app(r#"<img id="i">"#, "").with_image_support(ImageSupport::HalfBlocks);
+    frame(&mut app);
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, quarters(32, 32));
+    assert_eq!(frame(&mut app), []);
+}
+
+/// A filter shows even where it leaves a cell's two averages as they were:
+/// red and cyan stripes average to gray, which `grayscale` keeps.
+#[test]
+fn a_filter_that_keeps_the_averages_still_shows() {
+    let stripes: Vec<u8> = (0..32 * 32)
+        .flat_map(|p| match p % 2 {
+            0 => [255, 0, 0, 255],
+            _ => [0, 255, 255, 255],
+        })
+        .collect();
+    let mut app = app(r#"<img id="i">"#, "#i { filter: grayscale(1) }");
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, ImageData::new(32, 32, stripes).unwrap());
+    let ops = frame(&mut app);
+    assert!(placed(&ops).is_empty() && sent(&ops).is_empty());
+}
+
+/// A backend whose writes fail after `left` bytes.
+struct Failing {
+    inner: TestBackend,
+    left: usize,
+}
+
+impl std::io::Write for Failing {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.left == 0 {
+            return Err(std::io::Error::other("full"));
+        }
+        let n = buf.len().min(self.left);
+        self.left -= n;
+        self.inner.write(&buf[..n])
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl rdom_tui::render::Backend for Failing {
+    fn size(&self) -> std::io::Result<rdom_tui::Rect> {
+        self.inner.size()
+    }
+    fn clear(&mut self) -> std::io::Result<()> {
+        self.inner.clear()
+    }
+    fn hide_cursor(&mut self) -> std::io::Result<()> {
+        self.inner.hide_cursor()
+    }
+    fn show_cursor(&mut self) -> std::io::Result<()> {
+        self.inner.show_cursor()
+    }
+    fn set_cursor_position(&mut self, x: u16, y: u16) -> std::io::Result<()> {
+        self.inner.set_cursor_position(x, y)
+    }
+    fn draw<'a, I>(&mut self, content: I) -> std::io::Result<()>
+    where
+        I: Iterator<Item = (u16, u16, &'a rdom_tui::render::Cell)>,
+    {
+        self.inner.draw(content)
+    }
+    fn reset_style_cache(&mut self) {
+        self.inner.reset_style_cache();
+    }
+    fn set_image_support(&mut self, support: ImageSupport) {
+        self.inner.set_image_support(support);
+    }
+    fn image_support(&self) -> ImageSupport {
+        self.inner.image_support()
+    }
+}
+
+/// A picture sent halfway is not shown: the frame fails, and the next one
+/// sends it whole.
+#[test]
+fn an_image_sent_halfway_is_sent_again() {
+    let dom = doc(r#"<b>x</b><img id="i">"#);
+    let backend = Failing {
+        inner: TestBackend::new(10, 4),
+        left: usize::MAX,
+    };
+    let mut app = App::with_backend(dom, sheet(""), Terminal::new(backend).unwrap())
+        .unwrap()
+        .with_image_support(ImageSupport::KittyPlaceholders);
+    app.draw_if_dirty().unwrap();
+    let i = by_id(app.dom(), "i");
+    set_image(app.dom_mut(), i, quarters(32, 32));
+    app.terminal_mut().backend_mut().left = 100;
+    assert!(app.draw_if_dirty().is_err());
+    let backend = app.terminal_mut().backend_mut();
+    backend.left = usize::MAX;
+    backend.inner.clear_bytes();
+    rdom_tui::render::Backend::reset_style_cache(backend);
+    app.draw_if_dirty().unwrap();
+    let bytes = app.terminal().backend().inner.bytes();
+    let ops = read(std::str::from_utf8(bytes).unwrap());
+    assert_eq!(sent(&ops).len(), 1);
+    assert_eq!(placed(&ops).len(), 8);
 }

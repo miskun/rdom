@@ -15,6 +15,8 @@ pub(crate) struct Uploads {
     sent: BTreeSet<u32>,
     /// The cell size, in pixels, they were made for.
     cell: (u16, u16),
+    /// Whether the last frame was drawn for placeholders.
+    pixels: bool,
 }
 
 /// Every image this process has in a terminal. Process-wide, as the
@@ -41,10 +43,22 @@ pub(crate) fn restore_bytes() -> Vec<u8> {
 }
 
 impl Uploads {
-    /// Whether the images sent no longer fit the terminal's cells (its
-    /// font size changed).
+    /// Whether the terminal holds none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.sent.is_empty()
+    }
+
+    /// Whether `backend` draws placeholders now.
+    pub(crate) fn draws_pixels(&self, backend: &impl Backend) -> bool {
+        backend.image_support().draws_pixels(backend.color_depth())
+    }
+
+    /// Whether the last frame's images are not as `backend` draws them now:
+    /// the terminal's cells have another size (its font, or the screen the
+    /// window is on, changed), or its image support does.
     pub(crate) fn outdated(&self, backend: &impl Backend) -> bool {
-        !self.sent.is_empty() && backend.cell_pixels() != self.cell
+        self.pixels != self.draws_pixels(backend)
+            || (!self.is_empty() && backend.cell_pixels() != self.cell)
     }
 
     /// Send the images `frame` shows that the terminal does not hold.
@@ -55,7 +69,8 @@ impl Uploads {
         backend: &mut impl Backend,
     ) -> io::Result<BTreeSet<u32>> {
         let mut shown = BTreeSet::new();
-        if !backend.image_support().draws_pixels(backend.color_depth()) {
+        self.pixels = self.draws_pixels(backend);
+        if !self.pixels {
             return Ok(shown);
         }
         for image in frame.content.iter().filter_map(|c| c.image()) {

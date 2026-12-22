@@ -28,34 +28,39 @@ impl ImageSupport {
     /// [`from_env`](Self::from_env) reading the variables through `var`.
     /// A list, not a query: a terminal may answer the protocol's query and
     /// not draw placeholders. [`KittyPlaceholders`](Self::KittyPlaceholders)
-    /// goes to kitty (a `TERM` or `TERM_PROGRAM` naming it, or
-    /// `KITTY_WINDOW_ID`; 0.28 and later draw them, and it does not say its
-    /// version), Ghostty (`TERM` or `TERM_PROGRAM`) and iTerm2 3.7.7 and
-    /// later (`TERM_PROGRAM=iTerm.app`). A multiplexer — GNU screen,
-    /// Zellij, tmux — would have to pass the images on, and WezTerm draws
-    /// no placeholders: [`HalfBlocks`](Self::HalfBlocks), as is any other
-    /// terminal.
+    /// goes to kitty (0.28 and later draw them, and it does not say its
+    /// version) and Ghostty, by `TERM`, and by `TERM_PROGRAM` to those and
+    /// to iTerm2 3.7.7 and later (`iTerm.app`). [`HalfBlocks`](Self::HalfBlocks)
+    /// goes to any other: a multiplexer — GNU screen, Zellij, tmux — and
+    /// an editor's terminal would have to pass the images on, WezTerm draws
+    /// no placeholders, and a terminal started from one of the three has
+    /// its variables but not its images (which is why `KITTY_WINDOW_ID`
+    /// says nothing).
     pub fn detect(var: impl Fn(&str) -> Option<String>) -> Self {
         let term = var("TERM").unwrap_or_default();
         let program = var("TERM_PROGRAM").unwrap_or_default();
-        let multiplexed = ["STY", "ZELLIJ", "TMUX"].iter().any(|v| var(v).is_some())
+        let any = |names: &[&str]| names.iter().any(|v| var(v).is_some());
+        let within = any(&["STY", "ZELLIJ", "TMUX", "NVIM", "INSIDE_EMACS"])
             || program == "tmux"
             || term.starts_with("screen")
             || term.starts_with("tmux");
-        if multiplexed {
-            return Self::HalfBlocks;
-        }
-        // The program that runs says more than a `KITTY_WINDOW_ID` left by
-        // the terminal it was started from.
-        let draws = match program.to_ascii_lowercase().as_str() {
-            "kitty" | "ghostty" => true,
-            "iterm.app" => var("TERM_PROGRAM_VERSION").is_some_and(|v| version(&v) >= [3, 7, 7]),
-            "" => {
-                term.contains("kitty")
-                    || term.contains("ghostty")
-                    || var("KITTY_WINDOW_ID").is_some()
+        let draws = if within {
+            false
+        } else if term.contains("kitty") || term.contains("ghostty") {
+            true
+        } else if !(term.is_empty() || term.starts_with("xterm"))
+            || any(&["ALACRITTY_WINDOW_ID", "VTE_VERSION", "XTERM_VERSION"])
+        {
+            // Another terminal, whatever `TERM_PROGRAM` it was started with.
+            false
+        } else {
+            match program.to_ascii_lowercase().as_str() {
+                "kitty" | "ghostty" => true,
+                "iterm.app" => {
+                    var("TERM_PROGRAM_VERSION").is_some_and(|v| version(&v) >= [3, 7, 7])
+                }
+                _ => false,
             }
-            _ => false,
         };
         if draws {
             Self::KittyPlaceholders

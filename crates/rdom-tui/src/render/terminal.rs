@@ -168,38 +168,44 @@ impl<B: Backend> Terminal<B> {
         // not worth losing hover for. Re-enable when iTerm2 fixes
         // the interaction OR rdom-tui adds a runtime opt-in.
         let mut cells_emitted = 0usize;
-        self.force_full_redraw |= self.uploads.outdated(&self.backend);
-        if self.force_full_redraw {
-            // Whatever cleared the screen may have dropped the images.
+        let pixels = self.uploads.draws_pixels(&self.backend);
+        // Whole until it is written: after an error nothing is known of
+        // the screen, nor of a picture sent halfway.
+        let was_full_redraw = std::mem::replace(&mut self.force_full_redraw, true)
+            || self.uploads.outdated(&self.backend);
+        if was_full_redraw && !self.uploads.is_empty() {
+            // Whatever cleared the screen may have dropped the images: they
+            // are sent again, once no cell names them.
+            self.backend.clear()?;
             self.uploads
                 .free_except(&Default::default(), &mut self.backend)?;
         }
         let shown = self.uploads.send(&self.back, &mut self.backend)?;
-        let was_full_redraw = self.force_full_redraw;
 
-        if self.force_full_redraw {
+        if was_full_redraw {
             // Emit every non-blank cell + every cell whose style
             // differs from default. Cheap substitute: diff vs an
             // empty buffer of the same size.
             let blank = Buffer::empty(self.back.area);
-            for (x, y, cell) in self.back.diff_iter(&blank) {
+            for (x, y, cell) in self.back.diff_shown(&blank, pixels) {
                 cells_emitted += 1;
                 // Emit one-at-a-time via the backend's draw. We
                 // construct a trivial iter for each cell.
                 self.backend.draw(std::iter::once((x, y, cell)))?;
             }
-            self.force_full_redraw = false;
         } else {
             // Normal incremental diff.
-            let count = self.back.diff_iter(&self.front).count();
+            let count = self.back.diff_shown(&self.front, pixels).count();
             cells_emitted = count;
-            self.backend.draw(self.back.diff_iter(&self.front))?;
+            self.backend
+                .draw(self.back.diff_shown(&self.front, pixels))?;
         }
 
         // Once no cell shows them.
         self.uploads.free_except(&shown, &mut self.backend)?;
         // ESU intentionally omitted — see BSU comment above.
         self.backend.flush()?;
+        self.force_full_redraw = false;
 
         // Swap: back becomes the new front.
         std::mem::swap(&mut self.front, &mut self.back);

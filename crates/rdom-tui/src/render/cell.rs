@@ -146,6 +146,22 @@ impl Cell {
         })
     }
 
+    /// Whether the two draw the same where images are half blocks.
+    pub(crate) fn looks_like(&self, other: &Cell) -> bool {
+        self.symbol == other.symbol
+            && (self.fg, self.bg) == (other.fg, other.bg)
+            && self.modifier == other.modifier
+            && self.underline_color == other.underline_color
+            && self.diff == other.diff
+            && self.link == other.link
+    }
+
+    /// Leave the half block for what it shows: the image behind it was
+    /// changed in a way its two colors may not tell.
+    pub(crate) fn drop_image(&mut self) {
+        self.image = None;
+    }
+
     /// Note that the half block in the cell stands for `image`.
     pub(crate) fn set_image(&mut self, image: CellImage) {
         self.image = Some(Box::new(image));

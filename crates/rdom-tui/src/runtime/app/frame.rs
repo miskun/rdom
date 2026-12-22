@@ -102,7 +102,7 @@ impl<B: Backend> App<B> {
         let cascaded_viewport = &mut self.cascaded_viewport;
         let animations = &mut self.animations;
         let mut pass = Pass::default();
-        self.terminal.draw(|buf| {
+        let drawn = self.terminal.draw(|buf| {
             pass = style_and_layout(
                 dom,
                 (&sheets, registry),
@@ -114,7 +114,12 @@ impl<B: Backend> App<B> {
             );
             dom.paint_dom(buf, buf.area);
             Ok(())
-        })?;
+        });
+        if let Err(e) = drawn {
+            // What this frame took from the tracker is still to be shown.
+            self.redraw = Redraw::Cascade;
+            return Err(e);
+        }
         self.note_pass(pass, true);
         self.redraw = Redraw::Clean;
         if let Some(r) = self.recorder.as_mut() {

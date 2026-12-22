@@ -84,6 +84,9 @@ impl Buffer {
                 let (b, g, border) = select(x, y, self.coverage_of(i));
                 self.touch(i);
                 let cell: &mut Cell = &mut self.content[i];
+                if b || g {
+                    cell.drop_image();
+                }
                 if b {
                     cell.bg = bg(i, cell.bg);
                 }

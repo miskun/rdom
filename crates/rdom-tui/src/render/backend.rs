@@ -48,7 +48,9 @@ use crate::render::ImageSupport;
 /// [`cell_pixels`](Self::cell_pixels) to the inner backend.
 /// They are provided methods: left out, the wrapper takes their defaults,
 /// so `App::with_sgr_capabilities` is silently dropped and the inner
-/// backend draws the common subset.
+/// backend draws the common subset. Do not turn placeholders on in an inner
+/// backend whose wrapper does not forward them: it would print them with no
+/// image sent.
 pub trait Backend: io::Write {
     /// Current size of the terminal (or fake size, for tests).
     fn size(&self) -> io::Result<Rect>;
@@ -253,6 +255,7 @@ pub struct TestBackend {
     buffer: Vec<u8>,
     state: BackendState,
     cursor_visible: bool,
+    cell_pixels: (u16, u16),
     out: Output,
 }
 
@@ -263,6 +266,7 @@ impl TestBackend {
             buffer: Vec::new(),
             state: BackendState::default(),
             cursor_visible: true,
+            cell_pixels: (8, 16),
             out: Output {
                 caps: SgrCapabilities::BASIC,
                 depth: ColorDepth::TrueColor,
@@ -284,6 +288,11 @@ impl TestBackend {
     pub fn with_color_depth(mut self, depth: ColorDepth) -> Self {
         self.out.depth = depth;
         self
+    }
+
+    /// Report cells of `width` × `height` pixels (initially 8 × 16).
+    pub fn set_cell_pixels(&mut self, width: u16, height: u16) {
+        self.cell_pixels = (width, height);
     }
 
     /// Borrow the accumulated ANSI bytes.
@@ -396,6 +405,10 @@ impl Backend for TestBackend {
 
     fn image_support(&self) -> ImageSupport {
         self.out.images
+    }
+
+    fn cell_pixels(&self) -> (u16, u16) {
+        self.cell_pixels
     }
 }
 

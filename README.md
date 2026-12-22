@@ -102,6 +102,7 @@ Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 cargo run -p rdom-tui --example counter_button          # button + state
 cargo run -p rdom-tui --example tab_form                # focus navigation + form controls
 cargo run -p rdom-tui --example parse_and_render        # rdom-parser + rdom-css + rdom-tui
+cargo run -p rdom-tui --example images                  # <img>: real pixels, or half blocks
 # Showcase demos, standalone:
 cargo run -p rdom-showcase                              # the whole tour
 cargo run -p rdom-showcase --example scrollable_list    # overflow + wheel scrolling

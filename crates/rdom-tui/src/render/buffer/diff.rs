@@ -19,6 +19,16 @@ impl Buffer {
         &'a self,
         previous: &'a Buffer,
     ) -> impl Iterator<Item = (u16, u16, &'a Cell)> + 'a {
+        self.diff_shown(previous, true)
+    }
+
+    /// [`Self::diff_iter`] for a terminal that draws images as `pixels` or
+    /// as half blocks, where cells of two images that look the same are.
+    pub(crate) fn diff_shown<'a>(
+        &'a self,
+        previous: &'a Buffer,
+        pixels: bool,
+    ) -> impl Iterator<Item = (u16, u16, &'a Cell)> + 'a {
         assert_eq!(
             self.area, previous.area,
             "Buffer::diff_iter: area mismatch (self {:?} vs previous {:?})",
@@ -41,7 +51,7 @@ impl Buffer {
                         Some((x, y, new))
                     }
                     CellDiff::Normal => {
-                        if new == old {
+                        if new == old || (!pixels && new.looks_like(old)) {
                             None
                         } else {
                             let (x, y) = Self::xy_at(area, i);

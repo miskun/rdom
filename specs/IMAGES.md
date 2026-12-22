@@ -59,7 +59,7 @@ draw outside the grid and would need a second compositor for all of that.
     and whether the output is pixels or half-blocks. It runs when the canvas is marked changed or resized, not on
     every paint. Both callbacks may be set: cells paint over pixels (axis labels over a curve). Shapes and paths
     are the app's (`tiny-skia` or the like); rdom has no `getContext('2d')`.
-11. **A changed surface uploads under a new image id**, then its cells switch and the old one is freed, so a
+11. **A changed surface uploads under a new image id** (a whole redraw, on a cleared screen, sends the same one again), then its cells switch and the old one is freed, so a
     half-sent picture never shows.
 
 ## Limits and safety

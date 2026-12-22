@@ -360,6 +360,7 @@ the `TuiEvent::keydown` / `keyup` / `keypress` / `click` / mouse /
 cargo run -p rdom-tui --example counter_button    # click listener + text-node mutation
 cargo run -p rdom-tui --example tab_form          # native form controls, focus navigation, submit
 cargo run -p rdom-tui --example parse_and_render  # rdom-parser + rdom-css + rdom-tui composing
+cargo run -p rdom-tui --example images            # <img>: real pixels, or half blocks
 ```
 
 Each file is the whole program and uses `App::run`. No manual event
