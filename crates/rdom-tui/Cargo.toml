@@ -3,7 +3,7 @@ name = "rdom-tui"
 # Pinned here rather than inherited so rdom-tui can diverge from the shared
 # workspace version (it did during the 0.3 series). At 0.6.0 every published
 # crate shipped together; rdom-core and rdom-parser stay behind where unchanged.
-version = "0.7.0"
+version = "0.7.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -34,7 +34,7 @@ test-util = []
 features = ["test-util"]
 
 [dependencies]
-rdom-core = { path = "../rdom-core", version = "0.6.1" }
+rdom-core = { path = "../rdom-core", version = "0.6.2" }
 rdom-css = { path = "../rdom-css", version = "0.7.0" }
 rdom-style = { path = "../rdom-style", version = "0.7.0" }
 
@@ -101,7 +101,7 @@ proptest = "1"
 criterion = { version = "0.5", default-features = false, features = ["rayon"] }
 # Used by the `parse_and_render` example (the three crates composing).
 # Not a runtime dep of rdom-tui itself.
-rdom-parser = { path = "../rdom-parser", version = "0.6.0" }
+rdom-parser = { path = "../rdom-parser", version = "0.6.1" }
 # The crate's own integration tests need `VirtualScreen` (`test-util`):
 # a self dev-dependency turns the feature on for every test build of
 # this package, so `cargo test -p rdom-tui` and `cargo test --workspace`

@@ -126,6 +126,7 @@ The work that fed into 0.1.0 was organized in five internal milestones (M1 CSS p
 | **0.6.5** | `rdom-tui` only — **flex shrink passes on the overflow of an item clamped at 0**: the CSS Flexbox §9.7 loop keeps signed targets, so an item whose share of the overflow exceeds its base freezes at `min-width: 0` and the other shrinkable items take the rest (it overflowed the line, pushing a `flex-shrink: 0` item out of view). | Shipped 2026-11-05 |
 | **rdom-capture 0.1** | **Agent-friendly renderer and inspector** ([`CAPTURE.md`](CAPTURE.md)): headless capture sessions, paint traces, the inspector, edits without a rebuild, images, audits and motion — a new published crate over `rdom-tui`. | **Shipped 2026-11-07** (rdom-capture 0.1.0, with rdom-core / rdom-style / rdom-css 0.6.1 and rdom-tui 0.6.6) |
 | **0.7.0** | **Images** ([`IMAGES.md`](IMAGES.md)): `<img>` and `<canvas>` in real pixels through kitty Unicode placeholders, half blocks elsewhere; `<img src>` loading; `opacity` and `filter` on the pixels; screenshots of them. rdom-style / rdom-css / rdom-tui 0.7.0, rdom-capture 0.2.0. | Shipped 2026-12-22 |
+| **0.7.1** | Images: tiles, files, background preparation, less memory ([`IMAGES.md`](IMAGES.md) §"Plan: 0.7.1"). rdom-core 0.6.2, rdom-parser 0.6.1, rdom-capture 0.2.1. | Shipped 2026-12-23 |
 | **0.8.0** | Client-side routing primitive. | Planned |
 | **0.9.0** | Async tasks during event handlers. | Planned |
 

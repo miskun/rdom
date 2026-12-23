@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
+Images, sooner and in less memory. `rdom-tui` **0.7.1**, `rdom-core` 0.6.1 → **0.6.2**, `rdom-parser` 0.6.0 → **0.6.1** (a test alone changed), `rdom-capture` **0.2.1**. `rdom-style` and `rdom-css` stay at 0.7.0. Nothing breaks.
+
 ### Fixed — `rdom-tui`
 
 - **A picture is sharp at any size** (IMAGES 0.7.1). One over 297 cells a side was half blocks, and one over two million pixels, about 120 × 40 cells on a retina screen, was sent coarser than the screen. A large box is now sent as several images, each when a part of it shows, so a picture larger than the window can be scrolled in full detail. A `<canvas>` is drawn in the screen's pixels up to 32 million of them.
