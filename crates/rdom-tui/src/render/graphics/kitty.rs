@@ -43,10 +43,15 @@ impl Pixels {
 /// Send `pixels` as the image `id`, to be shown in placeholders `cells`
 /// (columns, rows) large.
 pub(super) fn send(id: u32, pixels: &Pixels, cells: (u16, u16)) -> Vec<u8> {
-    let data = base64(&pixels.bytes);
+    let deflated = deflate(&pixels.bytes);
+    let (bytes, how) = match deflated.len() < pixels.bytes.len() {
+        true => (&deflated, ",o=z"),
+        false => (&pixels.bytes, ""),
+    };
+    let data = base64(bytes);
     let mut out = Vec::with_capacity(data.len() + data.len() / CHUNK * 16 + 128);
     let mut chunks = data.chunks(CHUNK).peekable();
-    let mut keys = format!("a=t,{},i={id},", pixels.keys());
+    let mut keys = format!("a=t,{}{how},i={id},", pixels.keys());
     while let Some(chunk) = chunks.next() {
         let more = u8::from(chunks.peek().is_some());
         out.extend_from_slice(format!("\x1b_G{keys}q=2,m={more};").as_bytes());
@@ -102,6 +107,13 @@ pub(super) fn placeholder(row: u16, column: u16) -> String {
     ['\u{10EEEE}', mark(row), mark(column)].iter().collect()
 }
 
+/// `bytes` as zlib (RFC 1950), which every terminal that draws placeholders
+/// reads. The fastest level: the next ones take three times as long for a
+/// twentieth less of a photo.
+fn deflate(bytes: &[u8]) -> Vec<u8> {
+    miniz_oxide::deflate::compress_to_vec_zlib(bytes, 1)
+}
+
 /// RFC 4648 §4.
 fn base64(bytes: &[u8]) -> Vec<u8> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -150,10 +162,17 @@ mod tests {
         assert_eq!(clear.keys(), "f=32,s=2,v=1");
     }
 
+    /// Bytes that do not repeat: they do not compress.
+    fn noise(n: usize) -> Vec<u8> {
+        let next = |x: &u32| Some(x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
+        let all = std::iter::successors(Some(7), next);
+        all.map(|x| (x >> 24) as u8).take(n).collect()
+    }
+
     /// Chunks of 4096 bytes, the keys in the first alone.
     #[test]
     fn a_large_image_is_sent_in_chunks() {
-        let out = send(7, &Pixels::new((40, 40), vec![1; 6400]), (5, 3));
+        let out = send(7, &Pixels::new((40, 40), noise(6400)), (5, 3));
         let text = String::from_utf8(out).unwrap();
         let parts: Vec<&str> = text.split_terminator("\x1b\\").collect();
         assert_eq!(parts.len(), 4, "8536 bytes in three chunks, one placement");
@@ -161,5 +180,17 @@ mod tests {
         assert!(parts[1].starts_with("\x1b_Gq=2,m=1;"));
         assert!(parts[2].starts_with("\x1b_Gq=2,m=0;"));
         assert_eq!(parts[3], "\x1b_Ga=p,U=1,i=7,c=5,r=3,q=2");
+    }
+
+    /// Compressed where that is shorter, which it was not above.
+    #[test]
+    fn an_image_is_compressed() {
+        let pixels = Pixels::new((40, 40), [1, 2, 3, 4].repeat(1600));
+        let text = String::from_utf8(send(7, &pixels, (5, 3))).unwrap();
+        let data = text.strip_prefix("\x1b_Ga=t,f=32,s=40,v=40,o=z,i=7,q=2,m=0;");
+        let data = data.unwrap().split_once('\x1b').unwrap().0;
+        assert_eq!(data.as_bytes(), base64(&deflate(&pixels.bytes)));
+        let back = miniz_oxide::inflate::decompress_to_vec_zlib(&deflate(&pixels.bytes));
+        assert_eq!(back.unwrap(), pixels.bytes);
     }
 }

@@ -1,10 +1,12 @@
 //! Pixels as half-block cells: a cell shows two colors, one above the
 //! other, each the average of the image under that half (`▀`).
 //!
-//! Only the cells that show are sampled, and the last sampling is kept
-//! with the image, so an unchanged one costs a copy per frame.
+//! They are sampled in blocks when a cell of one first shows, and kept with
+//! the image, so an unchanged one costs a copy per frame, scrolled or not.
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use rdom_core::NodeId;
@@ -20,23 +22,73 @@ use crate::style::{Color, ComputedStyle};
 type Rgba = [u8; 4];
 
 /// What a sampling is of: where the image is drawn and which cells of its
-/// box show, both in cells from the box's corner.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// box, both in cells from the box's corner.
+#[derive(Debug, Clone, Copy)]
 struct View {
     object: [f64; 4],
     /// Column, row, columns, rows.
     cells: [u16; 4],
 }
 
-/// An image's last sampling: the upper and lower half of each cell of its
-/// view, row by row.
+/// The columns and rows sampled at a time.
+const BLOCK: (u16, u16) = (32, 16);
+
+/// An image's cells as sampled for one box: kept while the box and the fit
+/// are the same.
 #[derive(Debug)]
 pub(crate) struct Rendered {
-    view: View,
-    cells: Vec<[Rgba; 2]>,
-    /// The whole box's pixels, for a terminal that shows them; kept while
-    /// the box and the fit are the same.
+    /// By the block's column and row: the upper and lower half of each of
+    /// its cells, row by row.
+    blocks: HashMap<(u16, u16), Vec<[Rgba; 2]>>,
+    /// The whole box's pixels, for a terminal that shows them.
     surface: Arc<Surface>,
+}
+
+impl Rendered {
+    /// Have the blocks of `cells` (column, row, columns, rows).
+    fn sample(&mut self, data: &ImageData, cells: [u16; 4]) {
+        let (across, down) = blocks(cells);
+        let shows = across.clone().count() * down.clone().count();
+        if self.blocks.len() > 4 * shows + 16 {
+            let shown = |b: &(u16, u16)| across.contains(&b.0) && down.contains(&b.1);
+            self.blocks.retain(|at, _| shown(at));
+        }
+        for at in down.flat_map(|row| across.clone().map(move |column| (column, row))) {
+            let (object, size) = (self.surface.object, self.surface.size);
+            self.blocks.entry(at).or_insert_with(|| {
+                let (column, row) = (at.0 * BLOCK.0, at.1 * BLOCK.1);
+                let columns = BLOCK.0.min(size.0 - column);
+                let rows = BLOCK.1.min(size.1 - row);
+                let cells = [column, row, columns, rows];
+                sample(data, View { object, cells })
+            });
+        }
+    }
+
+    /// The halves of the cell `(column, row)` of the box, once sampled.
+    fn halves(&self, column: u16, row: u16) -> [Rgba; 2] {
+        let at = (column / BLOCK.0, row / BLOCK.1);
+        let columns = BLOCK.0.min(self.surface.size.0 - at.0 * BLOCK.0);
+        let i = usize::from(row % BLOCK.1) * usize::from(columns) + usize::from(column % BLOCK.0);
+        self.blocks[&at][i]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cells_kept(&self) -> usize {
+        self.blocks.values().map(Vec::len).sum()
+    }
+}
+
+/// The columns and the rows of the blocks that hold `cells`, some.
+fn blocks([column, row, columns, rows]: [u16; 4]) -> (RangeInclusive<u16>, RangeInclusive<u16>) {
+    let range = |from: u16, n: u16, side: u16| from / side..=(from + (n - 1)) / side;
+    (range(column, columns, BLOCK.0), range(row, rows, BLOCK.1))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many cells this thread has sampled.
+    pub(crate) static SAMPLED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Where `data` is drawn in the content box `inner`, in cells from its corner, on cells
@@ -93,30 +145,25 @@ pub(crate) fn paint(
         (right - left) as u16,
         (bottom - top) as u16,
     ];
-    let view = View { object, cells };
+    let size = (inner.width, inner.height);
     let mut rendered = slot.rendered.borrow_mut();
-    if rendered.as_ref().is_none_or(|r| r.view != view) {
-        let size = (inner.width, inner.height);
-        let surface = rendered
-            .take()
-            .map(|r| r.surface)
-            .filter(|s| s.object == object && s.size == size)
-            .unwrap_or_else(|| Surface::new(line_of(id), slot.data.clone(), object, size));
+    let fits = |r: &Rendered| r.surface.object == object && r.surface.size == size;
+    if !rendered.as_ref().is_some_and(fits) {
         *rendered = Some(Rendered {
-            view,
-            cells: sample(&slot.data, view),
-            surface,
+            blocks: HashMap::new(),
+            surface: Surface::new(line_of(id), slot.data.clone(), object, size),
         });
     }
-    let Some(rendered) = rendered.as_ref() else {
+    let Some(rendered) = rendered.as_mut() else {
         return;
     };
-    let columns = usize::from(cells[2]);
-    for (i, halves) in rendered.cells.iter().enumerate() {
-        let (column, row) = ((i % columns) as u16, (i / columns) as u16);
-        let (x, y) = (left as u16 + column, top as u16 + row);
-        let part = (cells[0] + column, cells[1] + row);
-        put(buf, x, y, *halves, &rendered.surface, part);
+    rendered.sample(&slot.data, cells);
+    let [column, row, columns, rows] = cells;
+    for (y, row) in (top as u16..).zip(row..row + rows) {
+        for (x, column) in (left as u16..).zip(column..column + columns) {
+            let halves = rendered.halves(column, row);
+            put(buf, x, y, halves, &rendered.surface, (column, row));
+        }
     }
 }
 
@@ -215,6 +262,8 @@ impl Span {
 fn sample(data: &ImageData, view: View) -> Vec<[Rgba; 2]> {
     let [x, y, w, h] = view.object;
     let [column, row, columns, rows] = view.cells;
+    #[cfg(test)]
+    SAMPLED.with(|n| n.set(n.get() + usize::from(columns) * usize::from(rows)));
     if w <= 0.0 || h <= 0.0 {
         return vec![[[0; 4]; 2]; usize::from(columns) * usize::from(rows)];
     }

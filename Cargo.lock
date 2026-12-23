@@ -998,6 +998,7 @@ dependencies = [
  "criterion",
  "crossterm",
  "image",
+ "miniz_oxide",
  "open",
  "proptest",
  "rdom-core",

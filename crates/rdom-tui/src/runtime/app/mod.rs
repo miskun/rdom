@@ -128,6 +128,8 @@ mod geometry_transition_tests;
 #[cfg(test)]
 mod idle_tests;
 #[cfg(test)]
+mod image_cost_tests;
+#[cfg(test)]
 mod inspector_tests;
 #[cfg(test)]
 mod interaction_chain_tests;

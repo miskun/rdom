@@ -176,7 +176,7 @@ In order:
    on a box's pixels. A tile has one cell more on each side than is printed, so the terminal, enlarging it, blends with
    the true neighbours and leaves no seam. Shrinking stays ours: iTerm2's sampler is plain linear, without mipmaps, and
    would skip pixels.
-2. **Send fewer bytes, the same pixels.** *Done: files, no alpha for an opaque tile. Open: zlib, empty cells.* zlib (level 1 made 4-5 MB of 10.7 in 30-40 ms). No alpha channel for an opaque
+2. **Send fewer bytes, the same pixels.** *Done.* zlib, level 1: about 5 ms a megabyte, measured in Rust; photos get 20-30% smaller, drawings 75%. No alpha channel for an opaque
    tile (`f=24`). Cells with no picture in them are not sent; the strip inside a partly covered cell is, clear, as the
    ratio needs it. On the same machine, hand over a file, not shared memory (it would need `unsafe`, which rdom-tui
    forbids), once the terminal has answered that it could read one; over SSH and on any doubt, inline.
@@ -186,7 +186,7 @@ In order:
 4. **Memory without loss** (`IMG-MEMORY-1`). Opaque pictures as RGB, a quarter less. A picture whose boxes are all
    smaller than it keeps its file's bytes and the pixels they need, and is decoded again, in the background, when one
    grows. One shown at full size keeps all its pixels. Pictures from `set_image` stay the app's.
-5. **Scrolling and small changes.** Sample a picture's half blocks once for its box, not again at each scroll step; new
+5. **Scrolling and small changes.** *Done.* Sample a picture's half blocks once for its box, not again at each scroll step; new
    pixels of the same size repaint without laying out.
 6. **Rough edges, all of them.** A selection tints a picture; `TINT-SAME-COLOR-1`; `FLEX-RATIO-1`; an inline `<img>` with
    a percentage height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written

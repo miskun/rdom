@@ -222,7 +222,10 @@ pub fn redraw(dom: &mut crate::TuiDom, canvas: NodeId) {
     } else if ext.canvas_paint.is_none() {
         return;
     }
-    mark_changed(dom, canvas);
+    // Its box does not hang on what is drawn in it.
+    if let Some(tracker) = crate::runtime::style_flush::published_tracker(dom) {
+        tracker.mark_drawing();
+    }
 }
 
 /// The drawing `id` shows: `None` too where the terminal has too few colors
