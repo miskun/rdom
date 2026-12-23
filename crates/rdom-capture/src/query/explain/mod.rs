@@ -34,7 +34,7 @@ pub(crate) struct Explanation {
     /// The paint operations on the cell, in order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paint: Vec<OpInfo>,
-    /// An `<img>`'s picture.
+    /// The picture of an `<img>`, or of a `<canvas>` drawn in pixels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
     /// How the element's styles came to be, property by property.

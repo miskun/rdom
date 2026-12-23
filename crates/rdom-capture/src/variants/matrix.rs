@@ -16,6 +16,7 @@ use crate::app::CaptureApp;
 use crate::capture::Grid;
 use crate::env::Environment;
 use crate::input::Input;
+use crate::raster::{Pictures, Raster};
 use crate::session::{CaptureRequest, Session, SessionError, Step};
 
 /// The most variants one `matrix` makes.
@@ -41,6 +42,9 @@ pub struct Variant {
     pub notes: Vec<String>,
     #[serde(skip)]
     pub grid: Option<Grid>,
+    /// Its frame's pictures, when it was made for an image.
+    #[serde(skip)]
+    pub(crate) pictures: Option<Pictures>,
 }
 
 /// `patch` laid over `base`: an object's fields over the base's,
@@ -109,6 +113,17 @@ impl<A: CaptureApp> Session<A> {
         axes: &[Vec<Value>],
         settle_ms: u64,
     ) -> Result<Vec<Variant>, SessionError> {
+        self.matrix_drawn(axes, settle_ms, None)
+    }
+
+    /// [`Session::matrix`], each variant with its pictures for an image
+    /// drawn as `how`.
+    pub(crate) fn matrix_drawn(
+        &self,
+        axes: &[Vec<Value>],
+        settle_ms: u64,
+        how: Option<Raster<'_>>,
+    ) -> Result<Vec<Variant>, SessionError> {
         let invalid = |m: String| SessionError::InvalidInput(m);
         let mut combos: Vec<Vec<&Value>> = vec![Vec::new()];
         for axis in axes {
@@ -149,21 +164,26 @@ impl<A: CaptureApp> Session<A> {
                     .map_err(|e| invalid(format!("{label}: not an environment: {e}")))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let cells = |(_, env): &(String, Environment)| {
+            u64::from(env.viewport.width) * u64::from(env.viewport.height)
+        };
+        let how = how.filter(|how| how.holds(envs.iter().map(cells).sum()));
         let log = self.log();
         Ok(envs
             .into_iter()
             .map(|(label, env)| {
                 let notes = notes(log, &opened, &env);
-                let made = (|| -> Result<(Grid, String), SessionError> {
+                let made = (|| -> Result<_, SessionError> {
                     let mut fork = self.fork_in(env.clone())?;
                     fork.advance(settle_ms)?;
                     let c =
                         fork.capture(&CaptureRequest::with_layers([crate::capture::Layer::Grid]))?;
-                    Ok((c.grid.expect("asked for"), c.meta.grid_hash))
+                    let pictures = fork.pictures(how)?;
+                    Ok((c.grid.expect("asked for"), c.meta.grid_hash, pictures))
                 })();
-                let (grid, grid_hash, error) = match made {
-                    Ok((grid, hash)) => (Some(grid), Some(hash), None),
-                    Err(e) => (None, None, Some(e.to_string())),
+                let (grid, grid_hash, pictures, error) = match made {
+                    Ok((grid, hash, pictures)) => (Some(grid), Some(hash), pictures, None),
+                    Err(e) => (None, None, None, Some(e.to_string())),
                 };
                 Variant {
                     label,
@@ -172,6 +192,7 @@ impl<A: CaptureApp> Session<A> {
                     error,
                     notes,
                     grid,
+                    pictures,
                 }
             })
             .collect())

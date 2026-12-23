@@ -20,6 +20,7 @@ use crate::audit::Finding;
 use crate::capture::identity::identities;
 use crate::capture::{ColorValue, Grid, Layer, node_key, nodes};
 use crate::input::Input;
+use crate::raster::{Pictures, Raster, sheet};
 use crate::session::{CaptureRequest, Session, SessionError};
 
 /// The longest film: a minute of virtual time.
@@ -235,6 +236,10 @@ pub struct Film {
     /// Every frame's grid, for a filmstrip.
     #[serde(skip)]
     pub grids: Vec<Grid>,
+    /// The pictures of [`sheet::filmstrip`]'s frames, in its order, when it was made
+    /// for an image.
+    #[serde(skip)]
+    pub(crate) pictures: Vec<Pictures>,
     /// The bytes each frame sent; the first: the whole frame, repainted on
     /// a cleared terminal (what a recording starts from).
     #[serde(skip)]
@@ -260,6 +265,16 @@ impl<A: CaptureApp> Session<A> {
     /// Film this session's app in a fork: `request.inputs` at the start,
     /// then a frame every step over `request.ms`.
     pub fn film(&self, request: &FilmRequest) -> Result<Film, SessionError> {
+        self.film_drawn(request, None)
+    }
+
+    /// [`Session::film`], with the filmstrip's pictures for an image drawn
+    /// as `how`.
+    pub(crate) fn film_drawn(
+        &self,
+        request: &FilmRequest,
+        how: Option<Raster<'_>>,
+    ) -> Result<Film, SessionError> {
         let invalid = SessionError::InvalidInput;
         if request.ms > MAX_FILM_MS {
             return Err(invalid(format!(
@@ -286,7 +301,7 @@ impl<A: CaptureApp> Session<A> {
             )));
         }
         let mut fork = self.fork()?;
-        let mut film = shoot(&mut fork, request, step)?;
+        let mut film = shoot(&mut fork, request, step, how)?;
         film.findings = audits::findings(&film, request);
         if request.link == Link::Local {
             film.not_checked.push(crate::audit::NotChecked {
@@ -314,6 +329,7 @@ impl<A: CaptureApp> Session<A> {
                     ..request.clone()
                 },
                 step,
+                None,
             )?;
             film.findings.extend(audits::reduced_motion(&still));
         }
@@ -326,7 +342,13 @@ fn shoot<A: CaptureApp>(
     s: &mut Session<A>,
     request: &FilmRequest,
     step: u64,
+    how: Option<Raster<'_>>,
 ) -> Result<Film, SessionError> {
+    let shown = sheet::filmstrip((request.ms / step + 1) as usize);
+    let viewport = s.environment()?.viewport;
+    let cells = u64::from(viewport.width) * u64::from(viewport.height) * shown.len() as u64;
+    let how = how.filter(|how| how.holds(cells));
+    let mut pictures = Vec::new();
     let mut frames = Vec::new();
     let mut grids = Vec::new();
     let mut sent = Vec::new();
@@ -418,6 +440,9 @@ fn shoot<A: CaptureApp>(
                 line.changes.push(at);
             }
         }
+        if shown.contains(&grids.len()) {
+            pictures.extend(s.pictures(how)?);
+        }
         grids.push(grid);
         if t + step > request.ms {
             break;
@@ -425,7 +450,6 @@ fn shoot<A: CaptureApp>(
         t += step;
         change = s.advance(step)?;
     }
-    let viewport = s.environment()?.viewport;
     let mut film = Film {
         step_ms: step,
         frames,
@@ -439,6 +463,7 @@ fn shoot<A: CaptureApp>(
         findings: Vec::new(),
         not_checked: Vec::new(),
         grids,
+        pictures,
         sent,
     };
     let all: Vec<_> = film.grids.iter().map(cells_of).collect();

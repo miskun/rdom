@@ -46,6 +46,7 @@ use crate::app::{CaptureApp, FixtureInfo};
 use crate::capture::{Capture, Layer, Meta, SCHEMA, node_key, nodes, owners};
 use crate::env::{Environment, Viewport};
 use crate::input::Input;
+use crate::raster::{Pictures, Raster};
 use error::panic_message;
 use frame::{Frame, diff};
 
@@ -350,6 +351,15 @@ impl<A: CaptureApp> Session<A> {
         })?;
         self.record(Step::Advance { ms });
         Ok(self.change_since(&before))
+    }
+
+    /// The current frame's pictures for an image drawn as `how`, if one is.
+    pub(crate) fn pictures(
+        &self,
+        how: Option<Raster<'_>>,
+    ) -> Result<Option<Pictures>, SessionError> {
+        let terminal = self.app()?.terminal();
+        Ok(how.map(|how| Pictures::of(terminal, how)))
     }
 
     /// A capture of the current frame with the layers `request` asks for.

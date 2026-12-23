@@ -17,9 +17,11 @@
 //! resampled and faded in floating point.
 
 pub(crate) mod font;
+mod pictures;
 pub(crate) mod png;
 pub mod sheet;
 
+pub(crate) use pictures::Pictures;
 use rdom_tui::render::{Backend, Terminal};
 
 use crate::capture::{Attr, Grid};
@@ -158,6 +160,13 @@ impl<'a> Raster<'a> {
         self.scale
     }
 
+    /// Whether an image of `cells` cells is within [`MAX_PIXELS`]. The
+    /// pictures of one past it are not worth collecting: it is refused.
+    pub(crate) fn holds(&self, cells: u64) -> bool {
+        let [cw, ch] = self.cell_px();
+        cells.saturating_mul(u64::from(cw * ch)) <= MAX_PIXELS
+    }
+
     /// A cell's size in the image, in pixels.
     pub fn cell_px(&self) -> [u32; 2] {
         [CELL[0] * self.scale, CELL[1] * self.scale]
@@ -235,19 +244,7 @@ pub fn render_frame<B: Backend>(
     how: Raster<'_>,
 ) -> Result<Image, RasterError> {
     let mut img = render(grid, how)?;
-    let [cw, ch] = how.cell_px();
-    terminal.for_each_image_cell((cw as u16, ch as u16), |cell| {
-        let beneath = how.profile.rgb(cell.beneath.into(), false, false);
-        let (left, top) = (u32::from(cell.x) * cw, u32::from(cell.y) * ch);
-        for (i, px) in (0u32..).zip(cell.rgba.chunks_exact(4)) {
-            let alpha = u32::from(px[3]);
-            let over = |c: usize| {
-                let sum = u32::from(px[c]) * alpha + u32::from(beneath[c]) * (255 - alpha);
-                ((sum + 127) / 255) as u8
-            };
-            img.set(left + i % cw, top + i / cw, [over(0), over(1), over(2)]);
-        }
-    });
+    Pictures::of(terminal, how).draw(&mut img, (0, 0), how);
     Ok(img)
 }
 

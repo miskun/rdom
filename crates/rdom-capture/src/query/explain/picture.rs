@@ -1,12 +1,13 @@
-//! What `explain` says of an `<img>`: its picture, and why its `alt` text,
-//! half blocks or nothing shows instead (IMAGES, `specs/IMAGES.md`).
+//! What `explain` says of an `<img>`, or of a `<canvas>` drawn in pixels:
+//! its picture, and why its `alt` text, half blocks or nothing shows instead
+//! (IMAGES, `specs/IMAGES.md`).
 
 use std::cell::OnceCell;
 
 use rdom_tui::capture::{OpKind, PaintPart, PaintTrace};
 use rdom_tui::core_api::NodeId;
 use rdom_tui::render::TestBackend;
-use rdom_tui::runtime::builtins::image;
+use rdom_tui::runtime::builtins::{canvas, image};
 use rdom_tui::{App, ColorDepth, ImageStatus, ImageSupport};
 use serde::Serialize;
 
@@ -14,21 +15,22 @@ use serde::Serialize;
 const MAX_SRC: usize = 120;
 
 /// The frame's paint, traced once for all the elements explained, and only
-/// if one of them is an `<img>`.
+/// if one of them has a picture.
 pub(crate) type FramePaint = OnceCell<PaintTrace>;
 
-/// An `<img>`'s picture.
+/// The picture of an `<img>`, or of a `<canvas>`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct Picture {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
     /// `ready`, `loading`, `failed`, or `empty` (nothing to load, no pixels
-    /// set).
+    /// set). A `<canvas>`'s is `ready`.
     pub status: &'static str,
     /// Why it `failed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// Its size in pixels, `[width, height]`.
+    /// An `<img>`'s size in pixels, `[width, height]`; a `<canvas>` has as
+    /// many as its box on the terminal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pixels: Option<[u32; 2]>,
     /// `pixels`, `half-blocks`, `alt`, or `nothing`.
@@ -40,7 +42,19 @@ pub(crate) struct Picture {
 
 pub(super) fn picture(app: &App<TestBackend>, id: NodeId, paint: &FramePaint) -> Option<Picture> {
     let dom = app.dom();
-    if !dom.node(id).tag_name()?.eq_ignore_ascii_case("img") {
+    let tag = dom.node(id).tag_name()?;
+    if canvas::has_pixels(dom, id) {
+        let (shows, why) = shown(app, id, paint, true, false);
+        return Some(Picture {
+            src: None,
+            status: "ready",
+            error: None,
+            pixels: None,
+            shows,
+            why,
+        });
+    }
+    if !tag.eq_ignore_ascii_case("img") {
         return None;
     }
     let src = dom.get_attribute(id, "src").map(|src| {
@@ -57,43 +71,18 @@ pub(super) fn picture(app: &App<TestBackend>, id: NodeId, paint: &FramePaint) ->
         ImageStatus::Failed(why) => ("failed", Some(why.to_string())),
         _ => ("empty", None),
     };
-    let few_colors = matches!(app.color_depth(), ColorDepth::Ansi16 | ColorDepth::NoColor);
     let has_alt = dom.get_attribute(id, "alt").is_some_and(|a| !a.is_empty());
-    let trace = paint.get_or_init(|| app.trace_paint(app.terminal().size()));
-    let cells = cells_showing(trace, id);
-    let (shows, why) = if rdom_tui::capture::box_model(dom, id).is_none() {
-        ("nothing", Some("it has no box (display: none?)"))
-    } else if pixels.is_none() && !has_alt {
-        ("nothing", Some("it has no picture and no alt text"))
-    } else if few_colors && !has_alt {
-        (
-            "nothing",
-            Some("16 colors or fewer cannot show a picture, and it has no alt text"),
-        )
-    } else if cells.is_empty() {
-        (
-            "nothing",
-            Some(
-                "none of it is painted: it is off screen, clipped, covered, hidden, fully transparent or of no size",
-            ),
-        )
-    } else if few_colors && pixels.is_some() {
-        ("alt", Some("16 colors or fewer cannot show a picture"))
-    } else if pixels.is_none() {
-        let why = match status {
-            "failed" => "its src did not load (error)",
-            "loading" => "its src is loading",
-            _ if src.is_some() => "the app cleared its picture",
-            _ => "it has no src and no pixels were set",
-        };
-        ("alt", Some(why))
-    } else if cells
-        .iter()
-        .any(|&(x, y)| app.terminal().shows_pixels_at(x, y))
-    {
-        ("pixels", None)
-    } else {
-        ("half-blocks", Some(why_half_blocks(app)))
+    let (shows, why) = match shown(app, id, paint, pixels.is_some(), has_alt) {
+        ("alt", None) => {
+            let why = match status {
+                "failed" => "its src did not load (error)",
+                "loading" => "its src is loading",
+                _ if src.is_some() => "the app cleared its picture",
+                _ => "it has no src and no pixels were set",
+            };
+            ("alt", Some(why))
+        }
+        said => said,
     };
     Some(Picture {
         src,
@@ -103,6 +92,49 @@ pub(super) fn picture(app: &App<TestBackend>, id: NodeId, paint: &FramePaint) ->
         shows,
         why,
     })
+}
+
+/// What the element `id` shows, and why not pixels: of a picture, if it has
+/// one, and its `alt` text, if it has some. `alt` for want of a picture is
+/// the caller's to explain.
+fn shown(
+    app: &App<TestBackend>,
+    id: NodeId,
+    paint: &FramePaint,
+    has_picture: bool,
+    has_alt: bool,
+) -> (&'static str, Option<&'static str>) {
+    let few_colors = matches!(app.color_depth(), ColorDepth::Ansi16 | ColorDepth::NoColor);
+    let trace = paint.get_or_init(|| app.trace_paint(app.terminal().size()));
+    let cells = cells_showing(trace, id);
+    if rdom_tui::capture::box_model(app.dom(), id).is_none() {
+        ("nothing", Some("it has no box (display: none?)"))
+    } else if !has_picture && !has_alt {
+        ("nothing", Some("it has no picture and no alt text"))
+    } else if few_colors && !has_alt {
+        (
+            "nothing",
+            Some("16 colors or fewer cannot show a picture, and nothing stands in for it"),
+        )
+    } else if cells.is_empty() {
+        (
+            "nothing",
+            Some(
+                "none of it is painted: it is off screen, clipped, covered, hidden, fully transparent or of no size",
+            ),
+        )
+    } else if few_colors && has_picture {
+        ("alt", Some("16 colors or fewer cannot show a picture"))
+    } else if !has_picture {
+        ("alt", None)
+    } else if cells
+        .iter()
+        .any(|&(x, y)| app.terminal().shows_pixels_at(x, y))
+    {
+        ("pixels", None)
+    } else {
+        ("half-blocks", Some(why_half_blocks(app)))
+    }
 }
 
 fn why_half_blocks(app: &App<TestBackend>) -> &'static str {

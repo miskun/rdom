@@ -18,6 +18,7 @@ use crate::app::CaptureApp;
 use crate::audit::{Audit, AuditRequest, Check, Finding};
 use crate::capture::Grid;
 use crate::edit::Patch;
+use crate::raster::{Pictures, Raster};
 use crate::session::{Session, SessionError, Step};
 
 /// The most candidates one `whatif` tries.
@@ -61,6 +62,9 @@ pub struct Outcome {
     /// Its settled grid, for an image of it.
     #[serde(skip)]
     pub grid: Option<Grid>,
+    /// Its settled frame's pictures, when it was made for an image.
+    #[serde(skip)]
+    pub(crate) pictures: Option<Pictures>,
 }
 
 /// The audit findings a candidate fixes and introduces, over the checks
@@ -140,6 +144,18 @@ impl<A: CaptureApp> Session<A> {
         settle_ms: u64,
         audit: Option<&AuditRequest>,
     ) -> Result<Vec<Outcome>, SessionError> {
+        self.whatif_drawn(candidates, settle_ms, audit, None)
+    }
+
+    /// [`Session::whatif`], each candidate with its pictures for an image
+    /// drawn as `how`.
+    pub(crate) fn whatif_drawn(
+        &self,
+        candidates: &[Candidate],
+        settle_ms: u64,
+        audit: Option<&AuditRequest>,
+        how: Option<Raster<'_>>,
+    ) -> Result<Vec<Outcome>, SessionError> {
         if candidates.len() > MAX_CANDIDATES {
             return Err(SessionError::InvalidInput(format!(
                 "{} candidates: at most {MAX_CANDIDATES}",
@@ -163,21 +179,23 @@ impl<A: CaptureApp> Session<A> {
                     }
                     fork.advance(settle_ms)?;
                     let snap = fork.snapshot()?;
+                    let pictures = fork.pictures(how)?;
                     let patch = fork.patch(false)?;
                     let findings = match (audit, &base_audit) {
                         (Some(req), Some(base)) => Some(delta(base, &fork.audit(req)?)),
                         _ => None,
                     };
-                    Ok((diff(&base, &snap), patch, findings, snap.grid))
+                    Ok((diff(&base, &snap), patch, findings, snap.grid, pictures))
                 })();
                 match tried {
-                    Ok((d, patch, findings, grid)) => Outcome {
+                    Ok((d, patch, findings, grid, pictures)) => Outcome {
                         name: c.name.clone(),
                         diff: Some(d),
                         patch: Some(patch),
                         error: None,
                         findings,
                         grid: Some(grid),
+                        pictures,
                     },
                     Err(e) => Outcome {
                         name: c.name.clone(),
@@ -186,6 +204,7 @@ impl<A: CaptureApp> Session<A> {
                         error: Some(e.to_string()),
                         findings: None,
                         grid: None,
+                        pictures: None,
                     },
                 }
             })
