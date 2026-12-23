@@ -14,8 +14,8 @@ impl<B: Backend> App<B> {
     /// Use `scheme` as the document's preferred color scheme — what
     /// `light-dark()` picks by for an element with `color-scheme:
     /// normal` — instead of asking the terminal for its background at
-    /// startup: `run` then skips the query and its wait (up to 200 ms,
-    /// see [`App::run`]), and [`Self::detected_background`] stays
+    /// startup: `run` then skips that query, and its wait (up to 200 ms,
+    /// see [`App::run`]) where it asks nothing else, and [`Self::detected_background`] stays
     /// `None`.
     pub fn with_color_scheme(mut self, scheme: ColorScheme) -> Self {
         self.set_color_scheme(scheme);
@@ -61,19 +61,43 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// At startup, unless the app set a scheme: ask the terminal for
-    /// its background (OSC 11) and prefer the scheme it calls for. The
-    /// replies are read through `input`, which keeps the keys typed
-    /// meanwhile.
-    pub(super) fn detect_color_scheme(&mut self, input: &mut crate::runtime::input::InputReader) {
-        if self.color_scheme_explicit {
-            return;
+    /// At startup ask the terminal for its background (OSC 11), to prefer
+    /// the scheme it calls for, unless the app set one; and, where it draws
+    /// pictures in pixels, whether it can read them from a file (IMAGES).
+    /// The replies are read through `input`, which keeps the keys typed
+    /// meanwhile. Without replies to read (not Unix, or stdout is not a
+    /// terminal) nothing is asked.
+    #[cfg_attr(not(unix), allow(unused_variables, clippy::unused_self))]
+    pub(super) fn ask_terminal(&mut self, input: &mut crate::runtime::input::InputReader) {
+        #[cfg(unix)]
+        {
+            use crate::runtime::color_scheme::{QUERY_TIMEOUT, ask, reply};
+            use std::io::IsTerminal;
+
+            if !std::io::stdout().is_terminal() {
+                return;
+            }
+            let mut queries = Vec::new();
+            let backend = self.terminal.backend();
+            if backend.image_support().draws_pixels(backend.color_depth()) {
+                let mut dirs = vec![std::env::temp_dir(), "/tmp".into()];
+                dirs.dedup();
+                queries.extend(self.terminal.uploads_mut().offer(&dirs));
+            }
+            if !self.color_scheme_explicit {
+                queries.extend_from_slice(reply::BACKGROUND);
+            }
+            if queries.is_empty() {
+                return;
+            }
+            let replies = ask(input, &queries, QUERY_TIMEOUT);
+            for &(id, ok) in replies.graphics() {
+                self.terminal.uploads_mut().answered(id, ok);
+            }
+            if !self.color_scheme_explicit {
+                self.apply_detected_background(replies.background());
+            }
         }
-        let background = crate::runtime::color_scheme::query_terminal_background(
-            input,
-            crate::runtime::color_scheme::QUERY_TIMEOUT,
-        );
-        self.apply_detected_background(background);
     }
 
     /// The terminal reported its background outside the startup wait (a

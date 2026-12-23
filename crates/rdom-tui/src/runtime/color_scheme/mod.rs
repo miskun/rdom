@@ -11,20 +11,22 @@
 //! typed meanwhile are kept for the event loop, and a reply later than
 //! the wait is still consumed (the App takes its background). An app
 //! sets the scheme itself with `App::with_color_scheme` (which skips
-//! the query) or changes it with `App::set_color_scheme`.
+//! that query) or changes it with `App::set_color_scheme`.
 //!
 //! Theme changes: `App::run` enables DEC mode 2031 on Unix, and the
 //! input reader parses its reports (`CSI ? 997 ; 1|2 n`) into the new
 //! scheme.
 //!
-//! - `reply` — the query's exchange and its wait (pure).
+//! The same exchange asks whether the terminal reads pictures from files
+//! (`render::graphics::files`).
+//!
+//! - `reply` — the queries' exchange and its wait (pure).
 
-mod reply;
+pub(crate) mod reply;
 
 use std::time::Duration;
 
 use crate::runtime::input::InputReader;
-use crate::style::Color;
 
 /// How long the startup query waits for a reply to begin.
 pub(crate) const QUERY_TIMEOUT: Duration = Duration::from_millis(200);
@@ -33,35 +35,27 @@ pub(crate) const QUERY_TIMEOUT: Duration = Duration::from_millis(200);
 /// rest of it (a slow link delivers it in pieces).
 pub(crate) const REPLY_GRACE: Duration = Duration::from_millis(800);
 
-/// Ask the terminal for its background (OSC 11), reading the replies
-/// through `input` until DA1 answers or the wait ends
-/// ([`reply::wait_left`]: `timeout`, plus [`REPLY_GRACE`] once a reply
-/// has begun), and return the background it reported. Inputs that are
-/// not replies (keys typed during the wait) are put back into `input`
-/// for the event loop. `None` when stdout is not a terminal, the
-/// platform does not read replies (non-Unix), or no background came.
+/// Send `queries`, then DA1, and read the replies through `input` until
+/// DA1 answers or the wait ends ([`reply::wait_left`]: `timeout`, plus
+/// [`REPLY_GRACE`] once a reply has begun). Inputs that are not replies
+/// (keys typed during the wait) are put back into `input` for the event
+/// loop.
 ///
-/// Must run with the terminal in raw mode.
-pub(crate) fn query_terminal_background(
-    input: &mut InputReader,
-    timeout: Duration,
-) -> Option<Color> {
-    query_background(input, timeout)
-}
-
+/// Must run with the terminal in raw mode, stdout being a terminal.
 #[cfg(unix)]
-fn query_background(input: &mut InputReader, timeout: Duration) -> Option<Color> {
-    use std::io::{IsTerminal, Write};
+pub(crate) fn ask(input: &mut InputReader, queries: &[u8], timeout: Duration) -> reply::Replies {
+    use std::io::Write;
     use std::time::Instant;
 
-    let mut stdout = std::io::stdout();
-    if !stdout.is_terminal() {
-        return None;
-    }
-    stdout.write_all(reply::QUERY).ok()?;
-    stdout.flush().ok()?;
-    let start = Instant::now();
     let mut replies = reply::Replies::default();
+    let mut stdout = std::io::stdout();
+    let asked = stdout
+        .write_all(&[queries, reply::LAST].concat())
+        .and_then(|()| stdout.flush());
+    if asked.is_err() {
+        return replies;
+    }
+    let start = Instant::now();
     let mut held = Vec::new();
     loop {
         let left = reply::wait_left(
@@ -83,10 +77,5 @@ fn query_background(input: &mut InputReader, timeout: Duration) -> Option<Color>
         }
     }
     input.unread(held);
-    replies.background()
-}
-
-#[cfg(not(unix))]
-fn query_background(_input: &mut InputReader, _timeout: Duration) -> Option<Color> {
-    None
+    replies
 }

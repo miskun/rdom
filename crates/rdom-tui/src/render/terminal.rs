@@ -35,6 +35,7 @@ use std::io;
 
 use super::backend::Backend;
 use super::graphics::Uploads;
+use super::graphics::files::OVERDUE;
 use super::{Buffer, Rect};
 
 /// Front+back buffer terminal with diff-driven updates.
@@ -95,6 +96,11 @@ impl<B: Backend> Terminal<B> {
     /// Current viewport.
     pub fn size(&self) -> Rect {
         self.back.area
+    }
+
+    /// The images sent, to settle how they are (`App::run`).
+    pub(crate) fn uploads_mut(&mut self) -> &mut Uploads {
+        &mut self.uploads
     }
 
     /// Queue a full repaint for the next `draw()`.
@@ -172,7 +178,8 @@ impl<B: Backend> Terminal<B> {
         // Whole until it is written: after an error nothing is known of
         // the screen, nor of a picture sent halfway.
         let was_full_redraw = std::mem::replace(&mut self.force_full_redraw, true)
-            || self.uploads.outdated(&self.backend);
+            || self.uploads.outdated(&self.backend)
+            || self.uploads.give_up_files(OVERDUE);
         if was_full_redraw && !self.uploads.is_empty() {
             // Whatever cleared the screen may have dropped the images: they
             // are sent again, once no cell names them.

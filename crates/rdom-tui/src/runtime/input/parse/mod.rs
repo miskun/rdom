@@ -252,7 +252,8 @@ fn parse(buf: &[u8]) -> Step {
         b'O' => keys::ss3(buf),
         b'[' => csi::parse(buf),
         b']' => osc::parse(buf),
-        b'P' | b'_' => string::parse(buf, |_| Step::consumed()),
+        b'P' => string::parse(buf, |_| Step::consumed()),
+        b'_' => string::parse(buf, string::graphics),
         ESC => escape_then(buf),
         // `ESC` + a key: Alt + the key.
         _ => match keys::plain(&buf[1..]) {

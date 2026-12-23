@@ -1,7 +1,8 @@
 //! Command strings (ECMA-48 §5.6, §8.3.89 ST): OSC (`ESC ]`), DCS
 //! (`ESC P`) and APC (`ESC _`) — their framing, what one byte of a
 //! string does, and the discard of a string past the length cap. OSC 11
-//! is read (`osc`); every other string is consumed.
+//! is read (`osc`), and a kitty graphics reply; every other string is
+//! consumed.
 //!
 //! crossterm reads each introducer as Alt + its key and the string as
 //! typed text. rdom takes the introducer as a string's start only when
@@ -63,6 +64,22 @@ pub(super) fn parse(buf: &[u8], finish: fn(&[u8]) -> Step) -> Step {
         StringByte::Body if n > MAX_LEN => Step::Discard,
         StringByte::Body => Step::Pending,
         StringByte::Other => Step::Done(None, 1),
+    }
+}
+
+/// A kitty graphics reply's body, `Gi=<id>,…;<message>`: `OK` or an error.
+/// One without an id answers nothing rdom asked.
+pub(super) fn graphics(body: &[u8]) -> Step {
+    let reply = std::str::from_utf8(body)
+        .ok()
+        .and_then(|s| s.strip_prefix('G')?.split_once(';'));
+    let id = |keys: &str| {
+        keys.split(',')
+            .find_map(|k| k.strip_prefix("i=")?.parse().ok())
+    };
+    match reply.and_then(|(keys, message)| Some((id(keys)?, message == "OK"))) {
+        Some((id, ok)) => Step::input(Input::Graphics { id, ok }),
+        None => Step::consumed(),
     }
 }
 

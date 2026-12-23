@@ -47,14 +47,20 @@ impl App<CrosstermBackend<Stdout>> {
     /// background picks the preferred scheme
     /// ([`App::detected_background`]); no answer leaves it dark.
     ///
+    /// **Pictures.** In the same exchange a terminal that draws pictures in
+    /// pixels is offered a file of one, in the temporary directory. If it
+    /// can read it, being on this machine, larger ones are handed over the
+    /// same way: files only this user can read, which the terminal deletes.
+    ///
     /// **Theme changes.** On Unix `run` enables DEC mode 2031, so a
     /// terminal that supports it reports a switch between its light and
     /// dark themes; the preferred scheme follows and the tree restyles
     /// (unless the app set the scheme).
     pub fn run(mut self) -> io::Result<()> {
         let mut input = InputReader::open()?;
-        // The terminal's color scheme, asked before the first frame.
-        self.detect_color_scheme(&mut input);
+        // The terminal's color scheme and how it takes pictures, asked
+        // before the first frame.
+        self.ask_terminal(&mut input);
         #[cfg(unix)]
         crate::render::backend_crossterm::enter_theme_reports(&mut io::stdout())?;
         // Initial paint — user should see something even before any

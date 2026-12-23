@@ -48,6 +48,8 @@ impl<B: Backend> App<B> {
                 self.note_terminal_scheme(scheme)
             }
             Input::DeviceAttributes => {}
+            // Not in a recording: it changes how pixels are sent, not a cell.
+            Input::Graphics { id, ok } => self.terminal.uploads_mut().answered(id, ok),
             // `run` acts on a signal before it gets here (`signals`); a
             // continue that comes this way still redraws.
             Input::Signal(crate::runtime::input::Signal::Continue) => self.redraw_whole(),

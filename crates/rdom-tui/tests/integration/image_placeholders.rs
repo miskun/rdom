@@ -72,6 +72,18 @@ fn unbase64(s: &str) -> Vec<u8> {
     out
 }
 
+/// A payload as RGBA: an opaque image is sent without alpha.
+fn rgba(data: &str, rgb: bool) -> Vec<u8> {
+    let bytes = unbase64(data);
+    match rgb {
+        true => bytes
+            .chunks(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        false => bytes,
+    }
+}
+
 /// kitty's marks in order, read off the table the crate prints from.
 fn marks() -> &'static [char] {
     static MARKS: std::sync::OnceLock<Vec<char>> = std::sync::OnceLock::new();
@@ -89,7 +101,7 @@ fn marks() -> &'static [char] {
 fn read(text: &str) -> Vec<Op> {
     let mut ops = Vec::new();
     let (mut at, mut fg) = ((0u16, 0u16), 0u32);
-    let mut data = String::new();
+    let (mut data, mut rgb) = (String::new(), false);
     let mut sending = (0, (0, 0));
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -104,11 +116,14 @@ fn read(text: &str) -> Vec<Op> {
             assert_eq!(keys["q"], "2", "no replies: {body:.60}");
             let n = |k: &str| keys[k].parse::<u32>().unwrap();
             match keys.get("a") {
-                Some(&"t") => sending = (n("i"), (n("s"), n("v"))),
+                Some(&"t") => {
+                    sending = (n("i"), (n("s"), n("v")));
+                    rgb = keys["f"] == "24";
+                }
                 Some(&"p") => {
                     assert_eq!((keys["U"], n("i")), ("1", sending.0));
                     let cells = (n("c") as u16, n("r") as u16);
-                    ops.push(Op::Send(sending.0, sending.1, cells, unbase64(&data)));
+                    ops.push(Op::Send(sending.0, sending.1, cells, rgba(&data, rgb)));
                     data.clear();
                 }
                 Some(&"d") => {

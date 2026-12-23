@@ -1,23 +1,52 @@
 //! The kitty graphics protocol's escape sequences. Every one is quiet
-//! (`q=2`): a reply would arrive as input.
+//! (`q=2`), as a reply may come after the app has gone, into the shell; only
+//! [`offer`] asks for one.
+
+use std::path::Path;
 
 use super::marks::MARKS;
 
 /// The most base64 bytes in one escape sequence.
 const CHUNK: usize = 4096;
 
-/// Send `rgba`, `width` × `height` pixels, as the image `id`, to be shown
-/// in placeholders `columns` × `rows` cells large.
-pub(super) fn send(
-    id: u32,
-    (width, height): (u32, u32),
-    rgba: &[u8],
-    (columns, rows): (u16, u16),
-) -> Vec<u8> {
-    let data = base64(rgba);
+/// The pixels of an image to send.
+pub(super) struct Pixels {
+    pub(super) size: (u32, u32),
+    /// Red, green, blue and, unless every pixel is opaque, alpha.
+    pub(super) bytes: Vec<u8>,
+    alpha: bool,
+}
+
+impl Pixels {
+    pub(super) fn new(size: (u32, u32), rgba: Vec<u8>) -> Self {
+        let alpha = rgba.chunks_exact(4).any(|p| p[3] != u8::MAX);
+        let bytes = match alpha {
+            true => rgba,
+            false => {
+                let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
+                for p in rgba.chunks_exact(4) {
+                    rgb.extend_from_slice(&p[..3]);
+                }
+                rgb
+            }
+        };
+        Pixels { size, bytes, alpha }
+    }
+
+    /// The keys that say what they are.
+    fn keys(&self) -> String {
+        let format = if self.alpha { 32 } else { 24 };
+        format!("f={format},s={},v={}", self.size.0, self.size.1)
+    }
+}
+
+/// Send `pixels` as the image `id`, to be shown in placeholders `cells`
+/// (columns, rows) large.
+pub(super) fn send(id: u32, pixels: &Pixels, cells: (u16, u16)) -> Vec<u8> {
+    let data = base64(&pixels.bytes);
     let mut out = Vec::with_capacity(data.len() + data.len() / CHUNK * 16 + 128);
     let mut chunks = data.chunks(CHUNK).peekable();
-    let mut keys = format!("a=t,f=32,s={width},v={height},i={id},");
+    let mut keys = format!("a=t,{},i={id},", pixels.keys());
     while let Some(chunk) = chunks.next() {
         let more = u8::from(chunks.peek().is_some());
         out.extend_from_slice(format!("\x1b_G{keys}q=2,m={more};").as_bytes());
@@ -25,9 +54,31 @@ pub(super) fn send(
         out.extend_from_slice(b"\x1b\\");
         keys.clear();
     }
-    let place = format!("\x1b_Ga=p,U=1,i={id},c={columns},r={rows},q=2\x1b\\");
-    out.extend_from_slice(place.as_bytes());
+    out.extend_from_slice(place(id, cells).as_bytes());
     out
+}
+
+/// [`send`], the pixels being in the file at `path`, which the terminal
+/// deletes.
+pub(super) fn send_file(id: u32, pixels: &Pixels, path: &Path, cells: (u16, u16)) -> Vec<u8> {
+    let mut out = format!("\x1b_Ga=t,t=t,{},i={id},q=2;", pixels.keys()).into_bytes();
+    out.extend_from_slice(&base64(path.as_os_str().as_encoded_bytes()));
+    out.extend_from_slice(b"\x1b\\");
+    out.extend_from_slice(place(id, cells).as_bytes());
+    out
+}
+
+/// Ask, as `id`, whether the terminal can read the file at `path`, which
+/// holds one opaque pixel. The one command with a reply.
+pub(super) fn offer(id: u32, path: &Path) -> Vec<u8> {
+    let mut out = format!("\x1b_Ga=q,t=t,f=24,s=1,v=1,i={id};").into_bytes();
+    out.extend_from_slice(&base64(path.as_os_str().as_encoded_bytes()));
+    out.extend_from_slice(b"\x1b\\");
+    out
+}
+
+fn place(id: u32, (columns, rows): (u16, u16)) -> String {
+    format!("\x1b_Ga=p,U=1,i={id},c={columns},r={rows},q=2\x1b\\")
 }
 
 /// Free the image `id`, its placements with it.
@@ -80,10 +131,21 @@ mod tests {
         assert_eq!(base64(&[0xFB, 0xFF, 0xFE]), b"+//+");
     }
 
+    /// Alpha is sent only where it says something.
+    #[test]
+    fn an_opaque_image_is_sent_without_alpha() {
+        let opaque = Pixels::new((2, 1), vec![1, 2, 3, 255, 4, 5, 6, 255]);
+        assert_eq!(opaque.bytes, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(opaque.keys(), "f=24,s=2,v=1");
+        let clear = Pixels::new((2, 1), vec![1, 2, 3, 255, 4, 5, 6, 254]);
+        assert_eq!(clear.bytes.len(), 8);
+        assert_eq!(clear.keys(), "f=32,s=2,v=1");
+    }
+
     /// Chunks of 4096 bytes, the keys in the first alone.
     #[test]
     fn a_large_image_is_sent_in_chunks() {
-        let out = send(7, (40, 40), &[1; 6400], (5, 3));
+        let out = send(7, &Pixels::new((40, 40), vec![1; 6400]), (5, 3));
         let text = String::from_utf8(out).unwrap();
         let parts: Vec<&str> = text.split_terminator("\x1b\\").collect();
         assert_eq!(parts.len(), 4, "8536 bytes in three chunks, one placement");

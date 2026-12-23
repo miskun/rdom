@@ -279,6 +279,9 @@ pub(crate) fn restore_terminal<W: Write>(
     step(writer.write_all(THEME_REPORTS_OFF));
     step(writer.write_all(b"\x1b[0m"));
     step(writer.flush());
+    // Those the terminal has not read: it asks for no reply, so it says
+    // nothing of one it misses.
+    super::graphics::files::FILES.remove_all();
     step(raw_off());
     first
 }

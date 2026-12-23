@@ -25,6 +25,15 @@ fn replies_are_taken_and_keys_handed_back() {
     assert_eq!(r.background(), Some(Color::Rgb(0, 0x2b, 0x36)));
 }
 
+/// A graphics query's answer is the exchange's too, and starts it.
+#[test]
+fn graphics_replies_are_taken() {
+    let mut r = Replies::default();
+    assert_eq!(r.take(Input::Graphics { id: 7, ok: true }), None);
+    assert!(r.started(false) && !r.complete());
+    assert_eq!(r.graphics(), [(7, true)]);
+}
+
 /// A terminal that does not answer OSC 11 still answers DA1.
 #[test]
 fn da1_alone_completes_without_a_background() {
