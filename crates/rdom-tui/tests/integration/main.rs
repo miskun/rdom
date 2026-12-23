@@ -60,6 +60,7 @@ mod glyph_overpaint;
 mod image;
 mod image_placeholders;
 mod image_src;
+mod image_tiles;
 mod implicit_detach_events;
 mod input_render_integration;
 mod m5_abortsignal;

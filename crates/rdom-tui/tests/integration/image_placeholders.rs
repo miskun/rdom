@@ -23,7 +23,7 @@ fn quarters(w: u32, h: u32) -> ImageData {
 
 /// `markup`, `#i` a 4 × 2 cell image, in a 10 × 4 terminal that draws
 /// placeholders.
-fn app(markup: &str, css: &str) -> App<TestBackend> {
+pub(crate) fn app(markup: &str, css: &str) -> App<TestBackend> {
     let mut dom: TuiDom = doc(markup);
     let i = by_id(&dom, "i");
     set_image(&mut dom, i, quarters(32, 32));
@@ -72,11 +72,19 @@ fn unbase64(s: &str) -> Vec<u8> {
     out
 }
 
-/// The first marks of kitty's table: enough for the images whose
-/// placeholders are checked; any later one reads as `MARKS.len()`.
-const MARKS: [char; 6] = [
-    '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}',
-];
+/// kitty's marks in order, read off the table the crate prints from.
+fn marks() -> &'static [char] {
+    static MARKS: std::sync::OnceLock<Vec<char>> = std::sync::OnceLock::new();
+    MARKS.get_or_init(|| {
+        let table = include_str!("../../src/render/graphics/marks.rs");
+        let code = |s: &str| u32::from_str_radix(s.split_once('}')?.0, 16).ok();
+        table
+            .split("'\\u{")
+            .skip(1)
+            .filter_map(|s| char::from_u32(code(s)?))
+            .collect()
+    })
+}
 
 fn read(text: &str) -> Vec<Op> {
     let mut ops = Vec::new();
@@ -130,13 +138,13 @@ fn read(text: &str) -> Vec<Op> {
         } else {
             rest = &rest[c.len_utf8()..];
             if c == '\u{10EEEE}' {
-                let mut marks = rest.chars();
+                let mut after = rest.chars();
                 let mut n = || {
-                    let m = marks.next().unwrap();
-                    MARKS.iter().position(|&x| x == m).unwrap_or(MARKS.len())
+                    let m = after.next().unwrap();
+                    marks().iter().position(|&x| x == m).expect("a mark")
                 };
                 let part = (n(), n());
-                rest = marks.as_str();
+                rest = after.as_str();
                 ops.push(Op::Place(at, fg, part));
             } else {
                 ops.push(Op::Text(at, c));

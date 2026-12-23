@@ -19,8 +19,8 @@ type DrawFn = dyn Fn(&Dom<TuiExt>, &mut PixelContext);
 /// pixels, clear to begin with.
 ///
 /// The pixels are the terminal's own, so a line one pixel wide is as fine
-/// as the screen shows — up to two million of them; a larger canvas is
-/// drawn coarser, in the same shape. Where the terminal draws no pixels
+/// as the screen shows — up to 32 million of them, more than a screen
+/// has; a larger canvas is drawn coarser, in the same shape. Where the terminal draws no pixels
 /// ([`real_pixels`](Self::real_pixels)) each cell shows the average of its
 /// upper and of its lower half.
 #[derive(Debug)]
@@ -41,7 +41,7 @@ impl PixelContext {
             rows,
             width,
             height,
-            real: output.pixels && graphics::numbers((columns, rows)),
+            real: output.pixels,
             rgba: vec![0; width as usize * height as usize * 4],
         }
     }
@@ -75,8 +75,7 @@ impl PixelContext {
     }
 
     /// Whether the terminal shows the pixels, not half blocks made of
-    /// them: two colors a cell, where a thin line all but vanishes. Never
-    /// for a canvas over 297 cells a side.
+    /// them: two colors a cell, where a thin line all but vanishes.
     pub fn real_pixels(&self) -> bool {
         self.real
     }

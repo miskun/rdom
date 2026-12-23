@@ -62,7 +62,7 @@ draw outside the grid and would need a second compositor for all of that.
 9. **One pixel surface, two sources.** Fit, effects, upload, free and fallback belong to a surface that does not know
    whether a file or drawing code filled it.
 10. **`<canvas>` gets a pixel callback beside its cell one.** It receives an RGBA buffer at the canvas's real pixel size
-    (past two million pixels, coarser in the same shape) and whether the output is pixels or half-blocks. It runs when the canvas is marked changed or resized, not on
+    (past 32 million pixels, coarser in the same shape) and whether the output is pixels or half-blocks. It runs when the canvas is marked changed or resized, not on
     every paint. Both callbacks may be set: cells paint over pixels (axis labels over a curve). Shapes and paths
     are the app's (`tiny-skia` or the like); rdom has no `getContext('2d')`. The app says it changed
     (`canvas::redraw`), as rdom cannot see what the callback reads. With too few colors for pictures and no cell
@@ -87,7 +87,8 @@ draw outside the grid and would need a second compositor for all of that.
 - What a file, server or loader put in a reason loses its control characters when shown.
 - Upload happens once per surface content, rendered size and effect, in 4096-byte chunks, with replies silenced (`q=2`).
 - Uploaded images are freed when their last element goes, and on exit **and panic** with the rest of the terminal state.
-- An image side is at most 297 cells per upload (the protocol's row/column marks); larger ones fall back to half-blocks.
+- An upload is at most 297 cells and 10,000 pixels a side (the protocol's marks, the terminals' limit): a box is a grid
+  of tiles, 96 × 40 cells each, sent as they show. Beside what shows, at most 128 MiB of tiles stay held.
 - `NO_COLOR` and the 16-color depth show `alt`: two quantized colors a cell are noise there.
 
 Test catalogue: clip at each edge; scroll by one row; text and a dialog over an image; two images sharing a row;
@@ -170,7 +171,8 @@ and have no cell limit, but draw outside the grid: a second compositor for clipp
 
 In order:
 
-1. **Tiles: full sharpness at any size.** A box is one or more images of whole cells, about 2 M pixels each, at most 297
+1. **Tiles: full sharpness at any size.** *Done, but for sending the ones just outside ahead of time, which waits for
+   step 3.* A box is one or more images of whole cells, about 2 M pixels each, at most 297
    cells and 10,000 pixels a side. Those that show are sent first, then those just outside; far ones are freed. No cap
    on a box's pixels. A tile has one cell more on each side than is printed, so the terminal, enlarging it, blends with
    the true neighbours and leaves no seam. Shrinking stays ours: iTerm2's sampler is plain linear, without mipmaps, and
@@ -191,8 +193,17 @@ In order:
    a percentage height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
    (DIVERGENCES).
 
-**To settle by eye and clock first** (a test program, in iTerm2): no seam between overlapping tiles on an enlarged
-photo, and what zlib and a file save. If a seam shows, tiles are enlarged here before they are sent.
+**Settled in iTerm2 3.7.10** (2026-12-23, on the enlarged 5000 × 3333 photo): no seam shows between tiles, with the
+overlap or without; it stays, as other terminals may sample otherwise. Until the terminal answered, from Python, once
+each, on a busy machine:
+
+| Pixels | As in 0.7.0, no alpha | zlib | A file |
+|---|---|---|---|
+| 1680 × 1360, a 120 × 40 box | 2.32 s | 0.95 s | 0.14 s |
+| 4900 × 3200, near a full 6K screen | 10.14 s | 12.53 s | 1.01 s |
+
+So the file comes first in step 2. zlib is for where no file can be read; that it lost on the larger crop is mostly
+sent size (33 of 63 MB) and Python's own time, to be measured again in Rust.
 
 Later, not in a patch: animated GIFs, `srcset`, tmux passthrough, sixel.
 
