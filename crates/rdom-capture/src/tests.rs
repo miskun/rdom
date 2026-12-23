@@ -1597,6 +1597,30 @@ fn explain_says_what_a_picture_shows_and_why() {
     assert_picture(&p, "half-blocks", "ready", "24-bit color");
 }
 
+/// A selected picture is tinted, and shows all the same.
+#[test]
+fn explain_finds_a_selected_picture() {
+    use rdom_tui::core_api::{Position, Selection};
+    for (env, shows) in [(drawing_pixels(), "pixels"), (small(), "half-blocks")] {
+        let mut s = pictures(env, "");
+        let app = s.app_mut().unwrap();
+        let root = app.dom().root();
+        let i = app.dom().get_element_by_id("i").unwrap();
+        let around = app.dom().node(i).parent_node().map_or(root, |p| p.id());
+        let n = app.dom().node(around).child_nodes().count();
+        let all = Selection::new(Position::new(around, 0), Position::new(around, n));
+        app.dom_mut().set_selection(Some(all));
+        app.advance(0).unwrap();
+        let request = r##"{"jsonrpc":"2.0","id":1,"method":"explain","params":{"select":"#i"}}"##;
+        let p = call(&mut s, request)["result"]["picture"].clone();
+        assert_eq!(
+            (&p["status"], &p["shows"]),
+            (&"ready".into(), &shows.into()),
+            "{p}"
+        );
+    }
+}
+
 /// A `<canvas>` drawn in pixels has a picture too; one drawn in cells has
 /// none.
 #[test]

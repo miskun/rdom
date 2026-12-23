@@ -154,7 +154,11 @@ fn cells_showing(trace: &PaintTrace, id: NodeId) -> Vec<(u16, u16)> {
         node == Some(id)
             && matches!(
                 part,
-                PaintPart::Content | PaintPart::Text | PaintPart::Generated(_)
+                PaintPart::Content
+                    | PaintPart::Text
+                    | PaintPart::Generated(_)
+                    // A selected picture is tinted under its own name.
+                    | PaintPart::Selection
             )
     };
     let mut cells: Vec<(u16, u16)> = trace
