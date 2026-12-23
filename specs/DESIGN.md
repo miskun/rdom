@@ -127,8 +127,8 @@ The work that fed into 0.1.0 was organized in five internal milestones (M1 CSS p
 | **rdom-capture 0.1** | **Agent-friendly renderer and inspector** ([`CAPTURE.md`](CAPTURE.md)): headless capture sessions, paint traces, the inspector, edits without a rebuild, images, audits and motion — a new published crate over `rdom-tui`. | **Shipped 2026-11-07** (rdom-capture 0.1.0, with rdom-core / rdom-style / rdom-css 0.6.1 and rdom-tui 0.6.6) |
 | **0.7.0** | **Images** ([`IMAGES.md`](IMAGES.md)): `<img>` and `<canvas>` in real pixels through kitty Unicode placeholders, half blocks elsewhere; `<img src>` loading; `opacity` and `filter` on the pixels; screenshots of them. rdom-style / rdom-css / rdom-tui 0.7.0, rdom-capture 0.2.0. | Shipped 2026-12-22 |
 | **0.7.1** | Images: tiles, files, background preparation, less memory ([`IMAGES.md`](IMAGES.md) §"Plan: 0.7.1"). rdom-core 0.6.2, rdom-parser 0.6.1, rdom-capture 0.2.1. | Shipped 2026-12-23 |
-| **0.8.0** | Client-side routing primitive. | Planned |
-| **0.9.0** | Async tasks during event handlers. | Planned |
+| **0.8.0** | **Async tasks** ([`ASYNC.md`](ASYNC.md)): futures on the event loop, the rest of `AbortSignal`, a loop other threads wake at once. Before routing, whose screens load things and cancel them. | Design in review |
+| **0.9.0** | Location, history and links, as the platform has them. Matching patterns to screens stays a library's. | Planned |
 
 Current progress + the full release ledger live in [`../STATE.md`](../STATE.md).
 
