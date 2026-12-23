@@ -123,7 +123,7 @@ A blend mode shows half blocks (decision 2). Speed and memory: see the plan belo
 
 ## Plan: 0.7.1
 
-**Status:** proposed (2026-12-22, revised 2026-12-23). A patch release: no public type changes, additions only.
+**Status:** done (planned 2026-12-22, done 2026-12-23). A patch release: no public type changes, additions only.
 
 Measured with the published 0.7.0, optimized, a 120 × 40 cell box on 14 × 34 pixel cells (iTerm2), median of 5, on a
 busy machine (load 16), so the milliseconds are upper bounds; the sizes are exact.

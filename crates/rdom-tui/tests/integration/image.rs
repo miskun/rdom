@@ -649,3 +649,11 @@ fn other_elements_take_no_pixels() {
     assert!(image(&dom, by_id(&dom, "i")).is_none());
     assert_eq!(row(&paint(&mut dom, "", 3, 1), 0), "x  ");
 }
+
+/// A terminal and a picture can be shared between threads.
+#[test]
+fn a_terminal_and_a_picture_are_send_and_sync() {
+    fn shared<T: Send + Sync>() {}
+    shared::<rdom_tui::Terminal<rdom_tui::CrosstermBackend<std::io::Stdout>>>();
+    shared::<ImageData>();
+}

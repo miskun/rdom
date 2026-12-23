@@ -475,6 +475,21 @@ fn plain(rgba: [u8; 4]) -> ImageData {
     ImageData::new(32, 32, rgba.repeat(32 * 32)).unwrap()
 }
 
+/// The clear pixels of a selected image in a faded group show the group's
+/// background, tinted as the image is.
+#[test]
+fn a_selection_tints_what_clear_pixels_show() {
+    use rdom_tui::core_api::{Position, Selection};
+    let css = "#p { background: rgb(200 100 50); opacity: 0.5 }
+        ::selection { background-color: blue }";
+    let mut app = app(r#"<div id="p"><img id="i"></div>"#, css);
+    let (i, p) = (by_id(app.dom(), "i"), by_id(app.dom(), "p"));
+    set_image(app.dom_mut(), i, plain([255, 0, 0, 51]));
+    let all = Selection::new(Position::new(p, 0), Position::new(p, 1));
+    app.dom_mut().set_selection(Some(all));
+    assert_eq!(pixels_of(&frame(&mut app))(0, 0), [106, 40, 148, 128]);
+}
+
 /// A filter that clamps maps what shows, not its two layers one by one.
 #[test]
 fn a_filter_maps_a_clear_pixel_with_what_it_shows() {

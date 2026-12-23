@@ -93,3 +93,26 @@ fn no_first_line_rule_no_climb() {
     dom.layout_dom(Rect::new(0, 0, 40, 30));
     assert_eq!(HOST_CLIMBS.with(|c| c.get()), 0);
 }
+
+/// An image's height is asked for up through its containers, each once:
+/// nested stretched rows do not double the work at every level.
+#[test]
+fn a_height_known_from_the_place_is_worked_out_once_a_container() {
+    use crate::render::layout_pass::replaced::HEIGHTS_ASKED;
+    let asked = |depth: usize| {
+        let mut dom = TuiDom::new();
+        let mut parent = dom.root();
+        for _ in 0..depth {
+            let row = dom.create_element("div");
+            dom.set_attribute(row, "class", "row").unwrap();
+            dom.append_child(parent, row).unwrap();
+            parent = row;
+        }
+        let sheet = rdom_css::from_css_strict(".row { display: flex }").unwrap();
+        dom.cascade(&sheet);
+        HEIGHTS_ASKED.with(|c| c.set(0));
+        crate::render::layout_pass::replaced::declared_height(&dom, Some(parent));
+        HEIGHTS_ASKED.with(|c| c.get())
+    };
+    assert!(asked(12) <= 13, "{}", asked(12));
+}

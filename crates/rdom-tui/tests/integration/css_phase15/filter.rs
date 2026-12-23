@@ -192,6 +192,21 @@ fn backdrop_filter_filters_the_cells_behind_the_border_box() {
     assert_eq!(bg(&buf, 4, 0), BLACK);
 }
 
+/// Inside a filtered element that painted nothing there, an `opacity` group
+/// between the two included, no backdrop is behind the box to filter.
+#[test]
+fn a_backdrop_filter_in_a_nested_group_sees_that_group_alone() {
+    for between in ["", "opacity: 0.99"] {
+        let mut dom = doc(r#"<body><div id="g"><div id="o"><div id="f"></div></div></div></body>"#);
+        let css = format!(
+            "body {{ background-color: rgb(0, 0, 0); margin: 0 }}
+             #g {{ filter: brightness(1) }} #o {{ {between} }}
+             #f {{ width: 3; height: 1; backdrop-filter: invert(1) }}"
+        );
+        assert_eq!(bg(&paint(&mut dom, &css, 4, 1), 0, 0), BLACK, "{between}");
+    }
+}
+
 /// A default-colored glyph (`Color::Reset`) filters as the canvas text of
 /// the color scheme — white under dark — so `invert()` draws it black.
 #[test]

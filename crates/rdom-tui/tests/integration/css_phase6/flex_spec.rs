@@ -169,4 +169,6 @@ fn a_flexed_items_cross_size_follows_its_ratio() {
     // The height its text gave is no more definite than `auto`.
     let auto = ".f { flex-direction: column; align-items: flex-start }";
     assert_eq!(sized(auto, "hello").0, 5);
+    let free = format!("{auto} .i {{ overflow: hidden }}");
+    assert_eq!(sized(&free, "hello").0, 5, "no floor at its content");
 }

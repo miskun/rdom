@@ -92,8 +92,24 @@ impl<Ext: 'static> Dom<Ext> {
     /// `set_attribute("class", _)`, for `add_class` / `remove_class` /
     /// `toggle_class` / `replace_class`. No tokens: no attribute.
     fn edit_class_attribute(&mut self, id: NodeId, edit: impl FnOnce(&mut Vec<String>)) {
-        let mut tokens: Vec<String> = self.class_list(id).map(str::to_string).collect();
+        // Not `class_list`: the set has changed already, the text not yet.
+        let mut tokens: Vec<String> = Vec::new();
+        for class in self
+            .get_attribute(id, "class")
+            .unwrap_or_default()
+            .split_whitespace()
+        {
+            if !tokens.iter().any(|t| t == class) {
+                tokens.push(class.to_string());
+            }
+        }
         edit(&mut tokens);
+        // A name with a space is several tokens: those of a class that went
+        // go with it, unless another has them.
+        if let Some(NodeData::Element { classes, .. }) = self.get_node(id).map(|n| &n.data) {
+            let has = |t: &str| classes.iter().any(|c| c.split_whitespace().any(|p| p == t));
+            tokens.retain(|t| t.split_whitespace().any(has));
+        }
         // Write directly to attrs without going back through
         // `set_attribute` — that would loop through
         // sync_class_list_from_attribute_value. The attribute
@@ -338,6 +354,8 @@ impl<Ext: 'static> Dom<Ext> {
                         k += 1;
                         k - 1 == at || (c != old && c != new)
                     });
+                } else {
+                    list.push(new.to_string());
                 }
             });
             self.fire_mutation(Mutation::ClassChanged {
@@ -354,9 +372,15 @@ impl<Ext: 'static> Dom<Ext> {
     /// and pseudo-element it matches).
     pub fn class_list(&self, id: NodeId) -> impl Iterator<Item = &str> {
         let text = self.get_attribute(id, "class").unwrap_or_default();
+        let classes = match self.get_node(id).map(|n| &n.data) {
+            Some(NodeData::Element { classes, .. }) => classes.len(),
+            _ => 0,
+        };
+        // As many tokens as classes: none is there twice.
+        let once = text.split_whitespace().count() == classes;
         text.split_whitespace()
             .enumerate()
-            .filter(|&(k, class)| !text.split_whitespace().take(k).any(|c| c == class))
+            .filter(move |&(k, class)| once || !text.split_whitespace().take(k).any(|c| c == class))
             .map(|(_, class)| class)
     }
 }
@@ -455,6 +479,26 @@ mod tests {
         assert!(dom.remove_class(el, "active").unwrap());
         assert!(!dom.has_class(el, "active"));
         assert!(!dom.remove_class(el, "active").unwrap());
+    }
+
+    /// A name with a space is one class of the set and two of the text: the
+    /// text loses what no class of the set has.
+    #[test]
+    fn a_class_with_a_space_goes_from_the_attribute_too() {
+        let mut dom: Dom = Dom::new();
+        let el = dom.create_element("div");
+        dom.add_class(el, "a").unwrap();
+        dom.add_class(el, "btn big").unwrap();
+        assert_eq!(dom.get_attribute(el, "class"), Some("a btn big"));
+        dom.add_class(el, "btn").unwrap();
+        dom.remove_class(el, "btn big").unwrap();
+        assert_eq!(dom.class_list(el).collect::<Vec<_>>(), ["a", "btn"]);
+        assert!(dom.toggle_class(el, "x y").unwrap());
+        assert!(!dom.toggle_class(el, "x y").unwrap());
+        assert_eq!(dom.class_list(el).collect::<Vec<_>>(), ["a", "btn"]);
+        dom.add_class(el, "x y").unwrap();
+        dom.replace_class(el, "x y", "z").unwrap();
+        assert_eq!(dom.class_list(el).collect::<Vec<_>>(), ["a", "btn", "z"]);
     }
 
     #[test]
@@ -558,6 +602,7 @@ mod tests {
         dom.set_attribute(el, "class", "a b").unwrap();
         assert!(dom.remove_attribute(el, "class").unwrap());
         assert_eq!(dom.class_list(el).count(), 0);
+        assert!(!dom.has_class(el, "a"));
         dom.set_attribute(el, "class", "a").unwrap();
         assert!(!dom.toggle_attribute(el, "class").unwrap());
         assert!(!dom.has_class(el, "a"));

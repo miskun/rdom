@@ -608,6 +608,21 @@ fn a_translucent_fill_of_the_same_color_tints_the_glyphs() {
     assert_eq!(buf.cell(1, 0).unwrap().fg, Color::Rgb(200, 100, 50));
 }
 
+/// A layer that sets the background it finds under what it keeps — a
+/// highlighted row — covers neither the glyph nor the border there.
+#[test]
+fn a_background_set_under_a_border_does_not_dim_it() {
+    let (black, white) = (Color::Rgb(0, 0, 0), Color::Rgb(255, 255, 255));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
+    buf.set_string(0, 0, "a ", Style::default().fg(white).bg(black));
+    buf.add_border_dir(1, 0, DIR_E, contribution(white));
+    let mut layer = buf.copy_region(buf.area);
+    layer.tint(Rect::new(0, 0, 2, 1), black);
+    buf.composite_group(&layer, 0.5);
+    assert_eq!(buf.cell(0, 0).unwrap().fg, white);
+    assert_eq!(buf.border_dir_at(1, 0, DIR_E).winner.unwrap().fg, white);
+}
+
 /// CSS Color 4 §4.2: a translucent write composites through a layer.
 /// The layer is the buffer's kept scratch, not a fresh allocation per
 /// write: once a write has sized it, a 1×1 translucent `set_style` /

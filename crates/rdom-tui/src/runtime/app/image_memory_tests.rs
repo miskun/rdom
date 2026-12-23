@@ -195,3 +195,50 @@ fn the_pixels_stay_until_the_tiles_are_made() {
     assert_eq!(DECODED.load(Ordering::SeqCst), before + 1);
     assert!(held(&app, ids[0]) < ALL / 4);
 }
+
+/// While a thread decodes a picture, the app asks about it, and lets its
+/// pixels go, without waiting for that.
+#[test]
+fn a_decode_on_a_thread_does_not_hold_up_the_app() {
+    use std::sync::mpsc::channel;
+    use std::sync::{Condvar, Mutex};
+    use std::time::Duration;
+    /// Whether the decode has begun, and may end.
+    static GATE: (Mutex<(bool, bool)>, Condvar) = (Mutex::new((false, false)), Condvar::new());
+    const SIDE: u32 = 2048;
+    fn decode(_: &[u8]) -> Option<Arc<[u8]>> {
+        let mut state = GATE.0.lock().unwrap();
+        state.0 = true;
+        GATE.1.notify_all();
+        while !state.1 {
+            state = GATE.1.wait(state).unwrap();
+        }
+        Some(vec![9; (SIDE * SIDE * 4) as usize].into())
+    }
+    let _alone = alone();
+    let whole = ImageData::new(SIDE, SIDE, vec![9; (SIDE * SIDE * 4) as usize]).unwrap();
+    let data = whole.loaded_from(vec![0], decode);
+    data.release();
+    let maker = std::thread::spawn({
+        let data = data.clone();
+        move || data.all().len()
+    });
+    let mut state = GATE.0.lock().unwrap();
+    while !state.0 {
+        state = GATE.1.wait(state).unwrap();
+    }
+    drop(state);
+    let (send, answer) = channel();
+    let asked = data.clone();
+    std::thread::spawn(move || {
+        let answers = (asked.is_ready(), asked.holds_pixels());
+        asked.release();
+        send.send(answers).unwrap();
+    });
+    let answers = answer.recv_timeout(Duration::from_secs(5));
+    GATE.0.lock().unwrap().1 = true;
+    GATE.1.notify_all();
+    assert_eq!(maker.join().unwrap(), (SIDE * SIDE * 4) as usize);
+    assert_eq!(answers, Ok((false, false)));
+    assert!(data.is_ready(), "what was asked for is there");
+}
