@@ -10,7 +10,9 @@ per-release notes in [`CHANGELOG.md`](CHANGELOG.md), the architecture in
 
 **IMAGES — `<img>` and `<canvas>` in real pixels** ([`specs/IMAGES.md`](specs/IMAGES.md)): all five phases closed,
 each with an independent review; shipped as 0.7.0. Its plan for 0.7.1 (speed, memory, rough edges) is done.
-Open: `IMG-REDECODE-1`, `ABS-MARGIN-1`. Next: 0.8.0, routing.
+Open: `IMG-REDECODE-1`, `ABS-MARGIN-1`. Next: 0.8.0, async tasks
+([`specs/ASYNC.md`](specs/ASYNC.md), design in review); routing follows in 0.9.0 (swapped 2026-12-23: a screen loads
+things, and leaving it cancels them).
 
 ## Release track
 
@@ -28,8 +30,9 @@ Open: `IMG-REDECODE-1`, `ABS-MARGIN-1`. Next: 0.8.0, routing.
 | rdom-capture 0.1.1 | **2026-11-24** | Images draw the 17 TUI symbols unscii lacks (`✗ › ‹ ∙ ⏎ …`, #1); only rdom-capture bumps |
 | 0.7.0 (style / css / tui; rdom-capture 0.2.0) | **2026-12-22** | IMAGES: `<img>` and pixel `<canvas>`; rdom-core 0.6.1 and rdom-parser 0.6.0 unchanged. Breaking: `ComputedStyle` / `TuiStyle` gained `image` |
 | 0.7.1 (core 0.6.2, parser 0.6.1, rdom-capture 0.2.1) | **2026-12-23** | IMAGES: sharp at any size, handed over in files, made on threads, less memory; the rough edges of 0.7.0 |
-| 0.8.0 | planned | Client-side routing primitive (slid from 0.6.0) |
-| later | — | Async tasks during event handlers; `TABLE-TFC-1` real table formatting context |
+| 0.8.0 | planned | Async tasks (`specs/ASYNC.md`) |
+| 0.9.0 | planned | Location, history and links (slid from 0.6.0) |
+| later | — | `TABLE-TFC-1` real table formatting context |
 
 ## Open risks
 

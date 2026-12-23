@@ -217,8 +217,8 @@ By design, things this release will not include:
 
 - **No component model.** No "args panel," no "controls," no "stories." rdom has elements; the showcase shows elements.
 - **No syntax highlighting in source view.** Plain `<pre>`. Can be added later as a separate concern.
-- **No URL routing.** Deep-linking is a CLI flag (`--demo path/to/demo`). The 0.3.0 routing primitive lands separately.
-- **No async demos** (deferred until 0.4.0 ships async tasks during event handlers).
+- **No URL routing.** Deep-linking is a CLI flag (`--demo path/to/demo`). Location and history come in 0.9.0.
+- **No async demos** (until 0.8.0 ships async tasks, `ASYNC.md`).
 - **No drag-resizable splitter.** Sidebar width is fixed.
 - **No persistent demo state across nav.** Demos rebuild on every visit.
 - **No `calc()` in non-`<length>` positions** (no `calc()` in colors, no `calc()` in `<time>` / `<angle>`). Length-and-percentage only in M6.

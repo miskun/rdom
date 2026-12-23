@@ -84,8 +84,8 @@ Everything below ships in rdom-tui 0.7.1. Upgrading from 0.5: [`UPGRADING-0.6.md
 
 - **0.6.0** — CSS completeness: every CSS feature that means something in a terminal ([`specs/CSS-COMPLETE-2026-10.md`](specs/CSS-COMPLETE-2026-10.md)). What is still missing today is listed in [`specs/DIVERGENCES.md`](specs/DIVERGENCES.md) §3.
 - **0.7.0** — Images: `<img>` and `<canvas>` in real pixels ([`specs/IMAGES.md`](specs/IMAGES.md)).
-- **0.8.0** — Client-side routing primitive.
-- **0.9.0** — Async tasks during event handlers.
+- **0.8.0** — Async tasks: a listener waits for something slow while the app goes on ([`specs/ASYNC.md`](specs/ASYNC.md)).
+- **0.9.0** — Location, history and links, as the web platform has them.
 
 Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 
