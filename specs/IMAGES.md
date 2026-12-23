@@ -193,7 +193,47 @@ In order:
    a percentage height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
    (DIVERGENCES).
 
-**Settled in iTerm2 3.7.10** (2026-12-23, on the enlarged 5000 × 3333 photo): no seam shows between tiles, with the
+### Design: handing over tiles (steps 2 and 3)
+
+**A tile is `wanted`, `made`, `sending`, then `held`.** Paint asks for tiles; a loader thread makes one (fit, effects, then
+a file or compressed base64); the app's thread sends it between frames; its cells show placeholders once it is held, and
+half blocks until then. A frame therefore never waits for a picture on the wall clock. On a virtual clock, while
+recording, and with an app's own event loop, every tile a frame shows is made and sent in that frame, inline, as now.
+
+**By file** (`t=t`), only under `App::run` on Unix, where rdom reads the terminal's replies:
+
+- At start one file of one pixel is offered with a query (`a=q`). Files are used after the terminal answers `OK`, and
+  only then: over SSH, in a container, or with another temporary directory it cannot read ours. Until then, inline.
+- A file is new (`create_new`, mode 0600), in the temporary directory, its name unguessable and with
+  `tty-graphics-protocol` in it, as the protocol asks. The terminal deletes it once read; rdom does so too at the reply.
+- Each asks for a reply. `OK`: the tile is held. An error: files are off for this run, and the tile goes inline.
+- At most 64 MiB of files wait for a reply; more tiles wait as `made`. One that gets no reply in 2 s counts as an error.
+
+**Inline**, a tile is written in parts of at most 64 KiB, between frames and after input. Nothing else of the graphics
+protocol may come between two parts: frees and other tiles queue behind it. Text may.
+
+**Invariants**
+
+1. A placeholder is on the screen only while its image is held, and an image is freed only after its last placeholder.
+2. An escape sequence is never cut: a part ends at a chunk's end, whatever is written next.
+3. No file outlives the app, on exit or panic; none is deleted while the terminal may still want it, but at exit.
+4. The buffer, and so every snapshot, capture and recording, is the same whatever the terminal has got.
+
+**Attacks and races**, each a test:
+
+- a file planted at the name, or a link: `create_new` refuses, and the tile goes inline;
+- a disk that is full, a temporary directory that is missing or not writable;
+- replies: none, late, twice, for an id not ours or already freed, an error after earlier `OK`s;
+- a tile that is scrolled away, or whose picture changed, was removed or resized while `wanted`, `made` or `sending`: it is
+  dropped, or finished and freed, never shown;
+- a cleared screen, a resize, a suspend or a new cell size while tiles are under way: made again for the new size;
+- a panic or an exit between two parts: the transmission is ended before the images are freed and the screen is left;
+- a tile that becomes held without any cell of the buffer changing: its cells are written again;
+- a killed process: at most the files not yet read stay, in the system's temporary directory. Accepted.
+
+### Settled by eye and clock
+
+**In iTerm2 3.7.10** (2026-12-23, on the enlarged 5000 × 3333 photo): no seam shows between tiles, with the
 overlap or without; it stays, as other terminals may sample otherwise. Until the terminal answered, from Python, once
 each, on a busy machine:
 
