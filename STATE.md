@@ -9,9 +9,8 @@ per-release notes in [`CHANGELOG.md`](CHANGELOG.md), the architecture in
 ## Current focus
 
 **IMAGES — `<img>` and `<canvas>` in real pixels** ([`specs/IMAGES.md`](specs/IMAGES.md)): all five phases closed,
-each with an independent review; shipped as 0.7.0. Next: a patch release on its open rows in TECH_DEBT
-(`IMG-MEMORY-1`, `CAPTURE-IMG-SHEETS-1`, `TINT-SAME-COLOR-1`, `FLEX-RATIO-1`) and on speed (IMAGES §Deferred).
-Routing moves to 0.8.0.
+each with an independent review; shipped as 0.7.0. Its plan for 0.7.1 (speed, memory, rough edges) is done.
+Open: `IMG-REDECODE-1`, `ABS-MARGIN-1`. Next: 0.8.0, routing.
 
 ## Release track
 
@@ -28,6 +27,7 @@ Routing moves to 0.8.0.
 | rdom-capture 0.1.0 (+ core/style/css 0.6.1, tui 0.6.6) | **2026-11-07** | CAPTURE: headless capture sessions, inspector, edits, images, variants, audits, motion, record/replay |
 | rdom-capture 0.1.1 | **2026-11-24** | Images draw the 17 TUI symbols unscii lacks (`✗ › ‹ ∙ ⏎ …`, #1); only rdom-capture bumps |
 | 0.7.0 (style / css / tui; rdom-capture 0.2.0) | **2026-12-22** | IMAGES: `<img>` and pixel `<canvas>`; rdom-core 0.6.1 and rdom-parser 0.6.0 unchanged. Breaking: `ComputedStyle` / `TuiStyle` gained `image` |
+| 0.7.1 (core 0.6.2, parser 0.6.1, rdom-capture 0.2.1) | **2026-12-23** | IMAGES: sharp at any size, handed over in files, made on threads, less memory; the rough edges of 0.7.0 |
 | 0.8.0 | planned | Client-side routing primitive (slid from 0.6.0) |
 | later | — | Async tasks during event handlers; `TABLE-TFC-1` real table formatting context |
 
