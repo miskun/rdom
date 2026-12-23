@@ -238,10 +238,12 @@ fn the_result_of_an_earlier_src_is_dropped() {
     let events = log(&mut dom, i);
     let (go, gate) = mpsc::channel::<()>();
     let gate = Mutex::new(gate);
+    let (started, starts) = mpsc::channel::<()>();
     let finished = Arc::new(AtomicUsize::new(0));
     let count = finished.clone();
     let mut app = drawn(live(dom).with_image_loader(move |src: &str| {
         let data = if src == "ex:slow" {
+            started.send(()).unwrap();
             gate.lock().unwrap().recv().unwrap();
             swatch([255, 0, 0])
         } else {
@@ -250,6 +252,8 @@ fn the_result_of_an_earlier_src_is_dropped() {
         count.fetch_add(1, Ordering::SeqCst);
         Ok(data.into())
     }));
+    // One no thread has started is not loaded at all.
+    starts.recv_timeout(Duration::from_secs(5)).unwrap();
     app.dom_mut().set_attribute(i, "src", "ex:quick").unwrap();
     draw_until(&mut app, |app| status(app.dom(), i) == ImageStatus::Ready);
     go.send(()).unwrap();
