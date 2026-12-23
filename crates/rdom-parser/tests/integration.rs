@@ -69,8 +69,7 @@ fn round_trip_comment() {
 
 #[test]
 fn round_trip_classes() {
-    // Class order is alphabetic in outer_markup, so input order must match.
-    round_trip(r#"<div class="a b c"></div>"#);
+    round_trip(r#"<div class="c a b"></div>"#);
 }
 
 #[test]

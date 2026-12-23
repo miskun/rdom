@@ -34,11 +34,7 @@ use crate::error::Result;
 /// `Element.classList` read-side view). Re-construct via the
 /// element accessor to refresh after a class mutation.
 ///
-/// `tokens` preserves the iteration order of the underlying
-/// class set; rdom-core stores classes in a `BTreeSet`, so
-/// iteration is alphabetic. Browsers preserve insertion order;
-/// this is a documented divergence (the same one `class_list()`
-/// has carried since Phase 1).
+/// `tokens` are in the order the attribute has them, each once.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DomTokenList {
     tokens: Vec<String>,

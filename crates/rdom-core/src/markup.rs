@@ -146,18 +146,11 @@ impl<Ext> Dom<Ext> {
                     // class attribute (if any).
                     if !classes.is_empty() {
                         out.push_str(" class=\"");
-                        let mut first = true;
-                        for c in classes {
-                            if !first {
-                                out.push(' ');
-                            }
-                            first = false;
-                            escape_for_attr(c, out);
-                        }
+                        escape_for_attr(attrs.get("class").map_or("", String::as_str), out);
                         out.push('"');
                     }
                     // Other attributes, alphabetically via BTreeMap — skip
-                    // "class" because we rendered it from the classList above.
+                    // "class", first above.
                     for (k, v) in attrs.iter().filter(|(k, _)| k.as_str() != "class") {
                         out.push(' ');
                         out.push_str(k);
@@ -228,8 +221,7 @@ mod tests {
         let el = dom.create_element("div");
         dom.add_class(el, "two").unwrap();
         dom.add_class(el, "one").unwrap();
-        // class attribute ordered by BTreeSet (alphabetic).
-        assert_eq!(dom.outer_markup(el), r#"<div class="one two"></div>"#);
+        assert_eq!(dom.outer_markup(el), r#"<div class="two one"></div>"#);
     }
 
     #[test]
