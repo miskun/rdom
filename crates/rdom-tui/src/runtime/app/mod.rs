@@ -129,6 +129,8 @@ mod geometry_transition_tests;
 mod idle_tests;
 #[cfg(test)]
 mod image_cost_tests;
+#[cfg(all(test, feature = "image-decoding"))]
+mod image_memory_tests;
 #[cfg(test)]
 mod inspector_tests;
 #[cfg(test)]

@@ -132,6 +132,7 @@ impl<B: Backend> App<B> {
         if let Some(r) = self.recorder.as_mut() {
             r.frame(self.scheduler.borrow().now(), self.terminal.buffer());
         }
+        self.release_pictures();
         // The element under a still pointer, or its style, may have
         // changed (CSS UI 4 §4.1).
         self.update_pointer_shape();

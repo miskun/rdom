@@ -175,6 +175,35 @@ fn translucent_background_keeps_the_text_beneath() {
     );
 }
 
+/// So does one of the color already there, and a group whose opaque fill
+/// is: the text beneath is under half a sheet of black. Text the group
+/// paints itself is over it (TINT-SAME-COLOR-1).
+#[test]
+fn a_cover_of_the_same_color_dims_the_text_beneath() {
+    let cover = |css: &str, own: &str| {
+        let mut dom = TuiDom::new();
+        let root = dom.root();
+        element(&mut dom, root, "div", "t", "abc");
+        element(&mut dom, root, "div", "over", own);
+        let css = format!(
+            ".t, .over {{ color: white; background-color: black }} \
+             .over {{ position: absolute; top: 0; left: 0; width: 5; height: 1; {css} }}"
+        );
+        let buf = paint(&mut dom, &css, 5, 2);
+        let cell = buf.cell(0, 0).unwrap();
+        (cell.symbol().to_string(), cell.fg, cell.bg)
+    };
+    let (black, white) = (Color::Rgb(0, 0, 0), Color::Rgb(255, 255, 255));
+    let half = over((0, 0, 0), (255, 255, 255));
+    let sheet = "background-color: rgb(0 0 0 / 50%)";
+    assert_eq!(cover(sheet, ""), ("a".into(), half, black));
+    let (glyph, fg, bg) = cover("opacity: 0.5", "");
+    assert_eq!((glyph.as_str(), bg), ("a", black));
+    assert_ne!(fg, white);
+    // The same letter in the same colors, painted by the group.
+    assert_eq!(cover("opacity: 0.5", "abc"), ("a".into(), white, black));
+}
+
 /// A translucent foreground blends the glyph with the cell's
 /// background.
 #[test]

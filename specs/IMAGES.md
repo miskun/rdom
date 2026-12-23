@@ -29,7 +29,7 @@ draw outside the grid and would need a second compositor for all of that.
    a cell holds one). A background the faded group painted behind clear pixels is baked into them, up to four colors.
    While an animation moves `opacity` or a filter the cells are half blocks, sharp again when it settles: each value
    would be a whole upload a frame. What moves them another way still is one: a scroll timeline, a transition of a
-   custom property they read, an app that sets `opacity` on a timer, the background behind clear pixels. A blend mode, a highlight and an image faded over another keep the half blocks. An effect never touches a placeholder's foreground color, which names the
+   custom property they read, an app that sets `opacity` on a timer, the background behind clear pixels. A blend mode, a translucent cover and an image faded over another keep the half blocks. An effect never touches a placeholder's foreground color, which names the
    image. A glyph written over a cell replaces that piece of the image.
 3. **A size in cells is that size; pixels only fill in what is not given.** `width: 10; height: 10` is 10 × 10 cells.
    With one side given the other follows the natural ratio; with neither, the natural size is taken at 8 image
@@ -119,12 +119,7 @@ without changing the contract above; sixel and OSC 1337 would need the second co
 
 ## Deferred
 
-A selection does not tint an image's pixels, nor does a blend mode change them (decision 2). `rdom-capture`'s
-sheets, filmstrips and `whatif` images draw half blocks (`CAPTURE-IMG-SHEETS-1`).
-
-Every loaded picture keeps all its pixels in memory (`IMG-MEMORY-1`).
-
-Speed: see the plan below.
+A blend mode shows half blocks (decision 2). Speed and memory: see the plan below.
 
 ## Plan: 0.7.1
 
@@ -183,14 +178,17 @@ In order:
 3. **Do not hold up the app.** *Done.* Fit, compress and encode on the loader's threads, half blocks showing until a tile is
    ready; write tiles between frames, so keys are answered meanwhile. Virtual clocks wait, as for loading. This changes
    the frame order, and files are read by another program: a design note first, with its races and attacks.
-4. **Memory without loss** (`IMG-MEMORY-1`). Opaque pictures as RGB, a quarter less. A picture whose boxes are all
-   smaller than it keeps its file's bytes and the pixels they need, and is decoded again, in the background, when one
-   grows. One shown at full size keeps all its pixels. Pictures from `set_image` stay the app's.
+4. **Memory without loss.** *Done.* A large loaded picture keeps its file's bytes and a copy no longer than 1024 pixels,
+   from which half blocks are averaged. Its pixels are decoded on the makers' threads, while tiles need them, and let go
+   once every tile is sent; one whose box shows more than a quarter of them keeps them. Half blocks of a box wider than
+   256 columns, or taller, need more than the copy: that frame decodes. Pictures from `set_image` stay the app's, and
+   `rgba()` keeps what it gives. RGB for opaque pictures was dropped: `rgba()` returns a slice of RGBA.
 5. **Scrolling and small changes.** *Done.* Sample a picture's half blocks once for its box, not again at each scroll step; new
    pixels of the same size repaint without laying out.
-6. **Rough edges, all of them.** A selection tints a picture; `TINT-SAME-COLOR-1`; `FLEX-RATIO-1`; an inline `<img>` with
-   a percentage height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
-   (DIVERGENCES).
+6. **Rough edges, all of them.** *Done.* A selection tints a picture; a translucent cover dims what is beneath it whatever
+   its color; a flexed box follows its `aspect-ratio`; an inline `<img>` takes a percentage of a height its container has
+   from its place; sheets, filmstrips and `whatif` images draw pixels; `explain` knows a pixel `<canvas>`; classes keep
+   the order they were written in.
 
 ### Design: handing over tiles (steps 2 and 3)
 

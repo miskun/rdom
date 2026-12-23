@@ -11,37 +11,33 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | File | Lines |
   |---|---|
   | `render/virtual_screen/tests/terminal.rs` (test code the rule counts by name) | 565 |
-  | `runtime/app/mod.rs` | 545 |
+  | `runtime/app/mod.rs` | 574 |
+  | `runtime/app/frame.rs` | 569 |
+  | `style/cascade/matching.rs` | 540 / 560 |
   | `render/layout_pass/grid/subgrid.rs` | 534 |
-  | `style/cascade/matching.rs` | 529 / 549 |
+  | `style/cascade/walk.rs` | 532 |
   | `render/layout_pass/block/margin_collapse.rs` | 528 |
+  | `rdom-style/src/stylesheet/mod.rs` | 526 |
   | `rdom-style/src/property_dispatch/logical.rs` | 525 |
+  | `ext/mod.rs` | 524 |
   | `rdom-core/src/selectors/mod.rs` | 523 |
   | `runtime/builtins/form/mod.rs` | 522 |
   | `rdom-core/src/dispatch.rs` | 522 / 1290 |
   | `runtime/editing/perform/mod.rs` | 520 |
-  | `runtime/app/frame.rs` | 519 |
-  | `style/cascade/walk.rs` | 518 / 532 |
-  | `ext/mod.rs` | 512 |
-  | `rdom-style/src/property_dispatch/set.rs` | 507 |
-  | `render/graphics/uploads.rs` | 507 / 540 |
+  | `render/graphics/uploads.rs` | 516 / 549 |
+  | `runtime/animation/mod.rs` | 515 |
+  | `style/dirty_tracker/mod.rs` | 509 |
+  | `rdom-style/src/property_dispatch/set.rs` | 508 |
   | `runtime/router/mouse/mod.rs` | 506 |
   | `runtime/animation/custom.rs` | 505 |
   | `render/inline/packer/mod.rs` | 503 |
-  | `runtime/animation/mod.rs` | 503 |
-  | `style/dirty_tracker/mod.rs` | 502 |
-  | `rdom-style/src/stylesheet/mod.rs` | 503 |
   | `rdom-style/src/animation/value.rs` | 501 |
 
   None is past 575. Each holds one concern that has not split cleanly yet (a subgrid's track sizing, margin collapsing, the flow-relative property map, the event dispatch path, the parser's tree builder, …); a change that takes one past 575 splits it.
 
 - **`PARTIAL-RELAYOUT-1` — no layout pass re-lays out only what changed (post-0.6).** `layout_dom` is a whole-tree pass: a style or text change, a running geometry transition or animation (`ANIM-RELAYOUT-1`) and a resize lay the whole document out, multi-column balancing and anchor fallbacks included. A scroll no longer does (C15G-SCROLL-NO-RELAYOUT: the scrolled boxes are moved, `layout_pass::scroll_update`). The pay-down is a pass that re-lays out the dirty subtrees and what their size changes reach — the subtree boundaries `contain: layout` / size containment already mark (CSS Containment 2 §3) and the translation invariance the scroll update relies on. Named by the Phase 15 gate (architect, program health); scheduled after 0.6.
 
-- **`FLEX-RATIO-1` — an ordinary box's `aspect-ratio` is ignored in some flexed cases** (IMAGES phase 1 review). A `<div>` with an `aspect-ratio` that gets its main size from `flex: 1`, in a row or a column, does not take its other size from the ratio (CSS Flexbox 1 §9.4, CSS Sizing 4 §5.1). `<img>` does: its sizing was fixed in `d9e294f2`, the general box's was not.
-
-- **`IMG-MEMORY-1` — a loaded picture keeps all its pixels** (IMAGES phase 4). A 12-megapixel photo is 48 MB for as long as its `<img>` lives, shown in ten cells or in a hundred; a gallery of fifty is 2.4 GB. The pay-down: keep the natural size and a copy no larger than the terminal can show, and decode again when an element grows past it.
-
-- **`TINT-SAME-COLOR-1` — a translucent fill of the color already there tints no glyph** (IMAGES effects review). `Buffer::composite_cell` tells a painted background by its color having changed, outside a layer that tracks coverage: `rgb(0 0 0 / 50%)` (a dialog's `::backdrop`) over a cell whose background is exactly black leaves its text, or its image, at full brightness, where a browser dims it. The pay-down: a translucent fill says which cells it painted.
+- **`ABS-MARGIN-1` — a positioned box between two insets keeps its margins outside the sum** (found in IMAGES 0.7.1). With `top`, `bottom` and `height: auto` (or `left`, `right`, `width: auto`) the size should be the containing block's less the insets *and* the margins (CSS 2.1 §10.6.4, §10.3.7); `positioning::rect::resolve_size_axis` takes only the insets off, so a margin moves the box past its far inset. `replaced::between_insets` follows it.
 
 - **`HIT-OVERFLOW-1` — content overflowing a non-clipping box is hit only inside that box.** CSS hit-tests what paints where it paints (CSSOM View §5 `elementFromPoint`, CSS 2.1 Appendix E): text overflowing an `overflow: visible` block, or a child box overflowing its parent, is a target where it is drawn. rdom's hit test enters a box only when the point is inside its border box (`runtime::hit_test::descend::descend_plain`, `box_contains`), so a click on such overflow lands on what is beneath it (found while building acid part 1; recorded in DIVERGENCES §4 by ACID-TILES-B, 2026-10-10). The pay-down: descend into a box that does not clip its overflow wherever the point is, which needs the inline hit to tell "on the block's own text" from "on nothing" (`inline_hit::hit_lines` answers both with `false`) and loses the border-box prune a hit test leans on — a per-box ink-overflow rect, or the scrollable-overflow rect layout already computes for scroll containers, would restore it. Acid step I24 pins today's behaviour (tile 53's overflowing text over a float hits the float); paying this down turns that checkpoint over.
 
@@ -70,7 +66,6 @@ A review-gate finding accepted as a risk is recorded here until it is paid down;
 - **`CAPTURE-INSPECT-EVENTS-1` — only animation events know their cause** (CAPTURE phase 4 review). An inspector's edit that moves a scroll-snap target re-snaps the scroller, and the re-snap's `scroll` event reaches app code; so would any event a layout or style change raises outside the animation engine. The policy (`specs/CAPTURE.md` §Events caused by the inspector) governs the transition and animation events, whose instances carry their cause. Paid down by giving those queues (scroll, `contentvisibilityautostatechange`) the same per-event cause when an inspector frame queues them.
 - **`CAPTURE-EDIT-1` — the edit loop's known limits** (CAPTURE phase 4 review, non-blocking). A `rule: [sheet, index]` target is read against the sheets as they are: a `<style>` element added since the `explain` shifts the indices (a `node` target is not affected). The unified diff's longest-common-subsequence table is O(n·m) in the changed middle — fine for edits clustered in a stylesheet, costly when edits sit at both ends of a file of thousands of lines (Myers' algorithm would fix it). A CRLF file gets `\n` line ends on what the patcher appends. A forced state on an element later removed stays in the session's list (and the DOM's) until `reset`. `reload` cannot tell Rust-defined variables (`define_var`) in a file-backed sheet from the file's own, and drops them.
 - **`CAPTURE-FONT-1` — the image views draw no CJK or emoji** (CAPTURE phase 5). The bundled font, unscii-16, covers every range TUIs draw with (box drawing, blocks, Braille, sextants, Powerline, Latin), but not CJK, most emoji, part of Cyrillic, most of the arrows, dingbats, mathematical and technical blocks (25/112 arrows, 5/192 dingbats, 42/256 technical) or the Unicode 16 octants (rdom-capture 0.1.1 draws the 17 symbols TUI apps use most that unscii lacks, `assets/rdom-additions.hex`); those show as a box holding the code point and are listed (`Image::missing`, `unrendered_glyphs`) — never blank — so an image of a CJK interface shows where the text is, not what it says. Acid page 1's goldens pin its two CJK glyphs as boxes. Paid down by a fallback font for what unscii lacks (GNU Unifont's 16×16 glyphs are the candidate: check its license for embedding, and weigh the crate size, a few MB of hex, against loading it at run time).
-- **`CAPTURE-IMG-SHEETS-1` — images of several frames show pictures as half blocks** (IMAGES phase 5). `matrix`'s sheet, `film`'s filmstrip and `whatif`'s images are drawn from grids after the forks that made them are gone, and a grid holds no pixels. The PNG view and the report draw them. Paid down by a fork handing over its rendered image with its grid, and the sheet being composed of images.
 - **`CAPTURE-RASTER-SHOWN-1` — the image draws some attributes the terminal is not sent** (CAPTURE phase 5 review). The grid records the glyph and background colors the environment's color depth sends (`fg_shown` / `bg_shown`), but not the underline color's (SGR quantizes it too), and the rasterizer draws the underline styles, the underline color and overline whenever the profile has them — also under `Sgr::Basic`, where rdom does not emit them. At 16 colors, or with basic SGR, the image can show an underline the terminal would not. The audits read the glyph and background colors as sent (`fg_shown` / `bg_shown`), never the underline, so they are not affected (phase 7). Paid down by the grid recording what is sent for the underline (its color at the depth, its style under the SGR set), and the rasterizer reading that.
 - **`CAPTURE-VARIANTS-1` — the variants' known limits** (CAPTURE phase 6 review, non-blocking). Every `whatif` candidate, `matrix` variant and `stress` rewrite rebuilds the app and replays the whole log, so their cost grows with the session (a checkpoint to fork from would cut it). `matrix` axes are environments only — the spec's fixtures, forced states and edit sets as axes are not built. A `whatif` outcome's `patch` holds the session's own edits too (the fork replays them). `fork` checks the frame's grid hash, so a difference that does not show (focus, state no cell reflects) passes. `stress` overflow is measured against the parent's border box, scroll containers included. A `fit` budget cuts whole outcomes before their detail.
 - **`CAPTURE-AUDIT-1` — what the audits do not check yet** (CAPTURE phase 7 and its review). `latency` needs a film's timelines and is listed as not checked. `rhythm` reads padding only (the box model has no margins), against a declared scale only — not the dominant one, not aspect-aware. `depth-loss` finds text that vanishes, not two distinct colors that collapse into one (status colors both becoming ANSI red); `profile` does not model dim or colors a profile cannot show. `focus-visible` asks whether any cell changes around the element, not whether the change has enough contrast. `alignment` compares stacked siblings' columns only (not rows), and `reachability`'s reading-order finding fires across columns of a multi-column layout. `palette` compares shown colors, composites included, not authored ones. `truncation` detects an ellipsis by its glyph (a custom `text-overflow` string, or a literal `…`, fools it) and does not count `::first-letter` cells; content outside every scrollport is not looked for. `targets` sees one radio per group and not a `<label>` that enlarges the hit area. `whatif` matches findings by identity, which a candidate that adds a class changes. `tokens` reports the UA's own colors (focus tint, chrome). Findings are not drawn into the HTML report yet.

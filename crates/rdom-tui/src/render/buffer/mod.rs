@@ -112,6 +112,10 @@ pub struct Buffer {
     /// Per cell, what the paints into this buffer wrote (`coverage`):
     /// tracked by the layers of graphical effects only.
     pub(crate) coverage: Option<Vec<u8>>,
+    /// Whether this is the layer of a filter, a blend mode or an isolated
+    /// group, or was copied from one: what it did not paint is not in the
+    /// group.
+    pub(crate) in_effect: bool,
     /// The paint recorder, while a traced paint runs (`trace`).
     pub(crate) tracer: trace::Tracer,
 }
@@ -164,6 +168,7 @@ impl Buffer {
             scratch: Scratch::default(),
             outlines: Vec::new(),
             coverage: None,
+            in_effect: false,
             tracer: trace::Tracer::default(),
         }
     }
@@ -192,6 +197,7 @@ impl Buffer {
             scratch: Scratch::default(),
             outlines: Vec::new(),
             coverage: None,
+            in_effect: false,
             tracer: trace::Tracer::default(),
         }
     }
@@ -307,10 +313,7 @@ impl Buffer {
         let region = self.area.intersection(area);
         out.area = region;
         out.scheme = self.scheme;
-        // A layer of a buffer that tracks what was painted tracks its
-        // own, which compositing ORs back (C15G-FILTER-COVERAGE).
-        let tracks = self.tracks_coverage();
-        out.coverage = None;
+        out.in_effect = self.in_effect;
         out.content.clear();
         out.border_dirs.clear();
         out.half_block_quads.clear();
@@ -336,9 +339,9 @@ impl Buffer {
             out.border_owners
                 .extend_from_slice(&self.border_owners[a..=b]);
         }
-        if tracks {
-            out.track_coverage();
-        }
+        // Every layer tracks what is painted into it, which compositing
+        // reads, and ORs back into a layer beneath.
+        out.track_coverage();
     }
 
     /// Copy every cell from `other` into `self`, position-aligned.

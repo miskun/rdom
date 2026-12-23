@@ -28,8 +28,10 @@ use std::borrow::Cow;
 use rdom_core::{Dom, NodeId, Position, Range};
 
 use crate::ext::TuiExt;
+use crate::layout::LayoutRect;
 use crate::render::highlight_index::{self, Layer, OverlayIndex, Source};
 use crate::render::inline::InlineFragment;
+use crate::render::paint_pass::layout_rect_to_grid;
 use crate::render::paint_pass::text::decoration_style;
 use crate::render::{Buffer, Rect, Style};
 use crate::style::ComputedStyle;
@@ -137,6 +139,50 @@ fn paint_layer(
         }
         buf.set_style(x, line_y, overlay);
     }
+}
+
+/// Tint the replaced element `id`, its content box and clip given, where the
+/// selection holds all of it (CSS Pseudo-Elements 4 §3): with its
+/// `::selection` background, half translucent when that is opaque, so the
+/// content still shows, as browsers do.
+pub(in crate::render::paint_pass) fn paint_selected_replaced(
+    dom: &Dom<TuiExt>,
+    id: NodeId,
+    (content, clip): (LayoutRect, Rect),
+    buf: &mut Buffer,
+) {
+    let Some(area) = layout_rect_to_grid(content, clip) else {
+        return;
+    };
+    let Some(range) = dom.selection_range().filter(|r| !r.is_collapsed()) else {
+        return;
+    };
+    let end = Position::new(id, dom.node(id).children().count());
+    let ordered = |a, b| dom.compare_boundary_points(a, b).is_some_and(|o| o.is_le());
+    if !ordered(range.start, Position::new(id, 0))
+        || !ordered(end, range.end)
+        || crate::style::user_select::is_unselectable(dom, id)
+    {
+        return;
+    }
+    let own = dom
+        .node(id)
+        .ext()
+        .and_then(|e| e.computed_selection.as_deref());
+    let Some(style) =
+        own.or_else(|| nearest(dom, id, |e| e.computed_selection.as_deref()).map(|(s, _)| s))
+    else {
+        return;
+    };
+    let alpha = match style.bg.alpha() {
+        0 => return,
+        u8::MAX => 0.5,
+        a => f32::from(a) / 255.0,
+    };
+    let color = crate::render::compose::canvas_bg(style.bg.opaque(), buf.color_scheme());
+    buf.painting(Some(id), PaintPart::Selection, |buf| {
+        buf.tint_replaced(area, color, alpha)
+    });
 }
 
 /// The paint a highlight styled `highlight`, on text of an element styled

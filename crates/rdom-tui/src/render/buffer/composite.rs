@@ -34,12 +34,12 @@
 //!   `α = 0` composites nothing; at `α = 1` nothing blends — the cell is
 //!   the layer's as painted (glyph, colours, border state, quadrants),
 //!   so the terminal's default colours stay default (C16G-DEFAULT-COLOUR-PATHS).
-//! - **Coverage.** In a buffer that tracks coverage (`coverage.rs`), a
-//!   cell part counts as painted when the layer changed it or when the
-//!   layer's own coverage says it painted it — a black fill on a black
-//!   backdrop changes nothing and is still the layer's paint, so a filter
-//!   or blend around a nested group maps it (C15G-FILTER-COVERAGE). A
-//!   layer copied from a tracking buffer tracks its own.
+//! - **Coverage.** A cell part counts as painted when the layer changed it
+//!   or when the layer's own coverage says it painted it (`coverage.rs`;
+//!   every layer tracks one): a black fill on a black backdrop changes
+//!   nothing and is still the layer's paint, so it dims the glyph beneath
+//!   (TINT-SAME-COLOR-1), and a filter or blend around a nested group maps
+//!   it (C15G-FILTER-COVERAGE).
 
 use super::coverage::{BG, BORDER, GLYPH, SHADOW};
 use super::{BorderCell, Buffer};
@@ -170,8 +170,7 @@ impl Buffer {
             self.half_block_quads[i],
         );
         let border_wins = adds && (alpha >= 0.5 || blank);
-        // What the layer's own writes painted there (its coverage, when
-        // this buffer tracks one): a paint may leave a cell's colors as
+        // What the layer's own writes painted there: a paint may leave a cell's colors as
         // they were — black on black — and is still the layer's.
         let painted = layer.coverage_of(j);
         let bg_painted = after.bg != before.bg || painted & BG != 0;
@@ -261,7 +260,8 @@ impl Buffer {
                 }
             }
             _ => {
-                if bg_painted && shows_glyph(before) {
+                // One the layer repainted as it was lies over its fill.
+                if bg_painted && shows_glyph(before) && after != before {
                     out.drop_image();
                     out.fg = alpha_blend(layer_bg, alpha, canvas_fg(before.fg, scheme));
                 }
@@ -287,7 +287,7 @@ impl Buffer {
             self.half_block_quads[i] = layer.half_block_quads[j];
             self.border_layers[i] = layer.border_layers[j];
             self.border_owners[i] = layer.border_owners[j];
-        } else if bg_painted {
+        } else if bg_changed || (bg_painted && layer.border_dirs[j] != self.border_dirs[i]) {
             // The backdrop's border stays, tinted by the layer's bg.
             for d in &mut self.border_dirs[i] {
                 if let Some(w) = &mut d.winner {

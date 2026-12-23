@@ -64,6 +64,13 @@ pub(super) struct ChildMain {
 }
 
 impl ChildMain {
+    /// Whether the used main size `size` is definite (Flexbox §9.8), so
+    /// that the cross size follows it through a ratio: a row item's always
+    /// is; a column item's unless it is the height its content gave.
+    pub(super) fn main_is_definite(&self, size: u16, direction: Direction) -> bool {
+        direction == Direction::Row || !self.content_base || size != self.base
+    }
+
     /// The item's §4.5 automatic minimum along `direction` in a
     /// container of content size `budgets`, resolved once
     /// (`distribute::resolve_auto_min`) — "in all cases […] clamped by

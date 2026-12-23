@@ -218,6 +218,7 @@ pub(super) fn resolved_main(ci: &ChildMain, size: u16, frame: &LineFrame) -> Res
     ResolvedMain {
         size,
         was_auto: ci.main_auto,
+        definite: ci.main_is_definite(size, frame.direction),
         trim_cross_start: frame.trim.cross_start,
         trim_cross_end: frame.trim.cross_end,
         mirror: frame.flip.cross,

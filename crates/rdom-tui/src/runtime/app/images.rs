@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::App;
 use crate::render::backend::Backend;
+use crate::runtime::builtins::image::WeakImage;
 use crate::runtime::builtins::image::load::{self, Target};
 use crate::runtime::image_loader::worker::Workers;
 use crate::runtime::image_loader::{ImageLoader, ImageSources};
@@ -24,6 +25,8 @@ pub(super) struct ImageLoads {
     workers: Workers,
     under_way: Vec<(u64, Vec<Target>)>,
     jobs: u64,
+    /// The pictures loaded that can go without their pixels.
+    loaded: Vec<WeakImage>,
 }
 
 /// How many times over a frame that waits loads what the `load` and `error`
@@ -99,6 +102,11 @@ impl<B: Backend> App<B> {
                     continue;
                 };
                 let (_, targets) = images.under_way.swap_remove(at);
+                if let Ok(data) = &done.result
+                    && data.is_loaded()
+                {
+                    images.loaded.push(data.watch());
+                }
                 delivered |= load::deliver(&mut self.dom, &targets, &done.result);
             }
             if !delivered {
@@ -106,6 +114,28 @@ impl<B: Backend> App<B> {
             }
             // Listeners ran: code this frame's checks must see.
             self.prelude.touched = true;
+        }
+    }
+
+    /// Let the pixels go of the loaded pictures that the last frame does not
+    /// show large, once it is all on its way (`IMG-MEMORY-1`).
+    pub(super) fn release_pictures(&mut self) {
+        let mut holding = Vec::new();
+        self.images.loaded.retain(|weak| {
+            let data = weak.get();
+            holding.extend(data.iter().filter(|d| d.holds_pixels()).cloned());
+            data.is_some()
+        });
+        if holding.is_empty() {
+            return;
+        }
+        let Some(large) = self.terminal.large_pictures() else {
+            return;
+        };
+        for data in holding {
+            if !large.iter().any(|d| d.is(&data)) {
+                data.release();
+            }
         }
     }
 

@@ -239,32 +239,53 @@ fn box_style(dom: &Dom<TuiExt>, id: NodeId) -> Option<&ComputedStyle> {
 }
 
 /// The content height of `container` as its styles alone give it, before
-/// any layout: a declared length, or a percentage of such a height, up to
-/// the viewport's. `None` where only layout knows (an `auto` height, a
-/// percentage of an absolutely positioned box). Percentage padding, whose
-/// basis is a width layout has not given yet, counts 0 (DIVERGENCES).
+/// any layout: a declared length, a percentage of such a height, up to
+/// the viewport's, or the height of a stretched item in a row of one — and,
+/// for an absolutely positioned box, what its containing block, laid out by
+/// then, gives. `None` where only layout knows (an `auto` height, one a
+/// column gave by its flex factors). Percentage padding, whose basis is a
+/// width layout has not given yet, counts 0 (DIVERGENCES).
 pub(super) fn declared_height(dom: &Dom<TuiExt>, container: Option<NodeId>) -> Option<u16> {
     let Some((id, computed)) = container.and_then(|p| Some((p, box_style(dom, p)?))) else {
         // The initial containing block (CSS 2.1 §10.1).
         return Some(crate::style::cascade::document_viewport(dom).rows);
     };
-    if !matches!(
-        computed.height,
-        Size::Fixed(_) | Size::Percent(_) | Size::Calc(_)
-    ) {
-        return None;
-    }
     let basis = match is_out_of_flow(computed) {
-        true => None,
+        true => Some(placed_in_height(dom, id)),
         false => containing_height(dom, id),
     };
     let sizer = Sizer::vertical(computed, 0);
+    let outer = match computed.height {
+        Size::Fixed(_) | Size::Percent(_) | Size::Calc(_) => {
+            sizer.outer(computed.height.cells(basis)?)
+        }
+        Size::Auto if is_out_of_flow(computed) => between_insets(computed, basis?)?,
+        Size::Auto => stretched_row_height(dom, id, computed, 0)?,
+        _ => return None,
+    };
     let height = clamp_size(
-        computed.height.cells(basis)?,
-        computed.min_height.cells(basis),
-        computed.max_height.cells(basis),
+        outer,
+        sizer.outer_opt(computed.min_height.cells(basis)),
+        sizer.outer_opt(computed.max_height.cells(basis)),
     );
-    Some(sizer.inner(height))
+    Some(height.saturating_sub(sizer.chrome()))
+}
+
+/// The height of the containing block of the absolutely positioned `id`:
+/// such a box is laid out after the one that contains it.
+fn placed_in_height(dom: &Dom<TuiExt>, id: NodeId) -> u16 {
+    let v = crate::style::cascade::document_viewport(dom);
+    let viewport = crate::layout::LayoutRect::new(0, 0, v.cols, v.rows);
+    super::positioning::containing_block(dom, id, viewport).height
+}
+
+/// The border-box height two insets leave of `basis` (CSS 2.1 §10.6.4; the
+/// margins too would come off, `ABS-MARGIN-1`). `None` where either is
+/// `auto`.
+fn between_insets(computed: &ComputedStyle, basis: u16) -> Option<u16> {
+    let basis = i32::from(basis);
+    let (top, bottom) = (computed.top.cells(basis)?, computed.bottom.cells(basis)?);
+    Some((basis - top - bottom).clamp(0, i32::from(u16::MAX)) as u16)
 }
 
 /// Whether the flex item styled `computed` is stretched on its cross axis

@@ -7,7 +7,7 @@
 //! no seam shows.
 
 use std::collections::BTreeMap;
-use std::sync::MutexGuard;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{Surface, kitty, next_id};
 use crate::style::Color;
@@ -26,6 +26,13 @@ pub(super) type TileAt = (u16, u16);
 /// 65,535 cells a side has a million.
 pub(super) type TileIds = BTreeMap<TileAt, u32>;
 
+/// Pixels drawn, by the part and the size they are of.
+pub(super) type Drawn = Vec<(Part, (u32, u32), Arc<[u8]>)>;
+
+/// The most pixels of a tile kept in [`Drawn`]: a thumbnail scrolled away
+/// comes back without its picture being decoded again.
+const MAX_DRAWN: u32 = 1 << 18;
+
 /// The part of a box an image shows, in cells.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Part {
@@ -33,6 +40,11 @@ pub(crate) struct Part {
     pub(crate) row: u16,
     pub(crate) columns: u16,
     pub(crate) rows: u16,
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Whole after any panic: each change is one insert or remove.
+    what.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The tile that shows the cell `(column, row)` of a box.
@@ -90,8 +102,7 @@ impl Surface {
     }
 
     fn ids(&self) -> MutexGuard<'_, TileIds> {
-        // Whole after any panic: each change is one insert.
-        self.tiles.lock().unwrap_or_else(|e| e.into_inner())
+        lock(&self.tiles)
     }
 
     /// What the image `tile` shows of the box: its cells with some of the
@@ -148,10 +159,36 @@ impl Surface {
         (side(w), side(h))
     }
 
+    /// The pixels of `part`, `size` of them, before the edits.
+    fn unedited(&self, part: Part, size: (u32, u32)) -> Vec<u8> {
+        if let Some(rgba) = self.drawn(part, size) {
+            return rgba.to_vec();
+        }
+        let rgba = crate::render::pixels::raster(&self.data, self.object, part, size);
+        if self.data.is_loaded() && size.0 * size.1 <= MAX_DRAWN {
+            let mut drawn = lock(&self.drawn);
+            drawn.retain(|(p, ..)| *p != part);
+            drawn.push((part, size, rgba.as_slice().into()));
+        }
+        rgba
+    }
+
+    fn drawn(&self, part: Part, size: (u32, u32)) -> Option<Arc<[u8]>> {
+        let drawn = lock(&self.drawn);
+        let found = drawn.iter().find(|(p, s, _)| (*p, *s) == (part, size));
+        found.map(|(.., rgba)| rgba.clone())
+    }
+
+    /// Whether `tile` can be made without decoding its picture.
+    pub(super) fn is_ready(&self, tile: TileAt, cell: (u16, u16)) -> bool {
+        let part = self.part(tile);
+        self.data.is_ready() || self.drawn(part, self.raster_size(part, cell)).is_some()
+    }
+
     /// The pixels of `part`: width, height and RGBA.
     pub(super) fn raster(&self, part: Part, cell: (u16, u16)) -> (u32, u32, Vec<u8>) {
         let (w, h) = self.raster_size(part, cell);
-        let mut rgba = crate::render::pixels::raster(&self.data, self.object, part, (w, h));
+        let mut rgba = self.unedited(part, (w, h));
         for edit in &self.edits {
             edit.apply(&mut rgba);
         }

@@ -29,12 +29,11 @@
 //!   cell's background where the image is translucent. `opacity` and
 //!   `filter` apply as to any content.
 
+mod data;
 pub(crate) mod load;
 
 use std::cell::RefCell;
-use std::fmt;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use rdom_core::{Dom, NodeId};
 
@@ -44,106 +43,11 @@ use crate::TuiDom;
 use crate::ext::TuiExt;
 use crate::render::pixels::Rendered;
 
+#[cfg(test)]
+pub(crate) use data::DECODED;
+pub use data::{ImageData, ImageDataError};
+pub(crate) use data::{Source, WeakImage};
 pub use load::{ImageStatus, status};
-
-/// Decoded pixels: 8-bit sRGB with straight alpha, `[r, g, b, a]` each,
-/// rows from the top (HTML's `ImageData`). Cheap to clone: the pixels are
-/// shared.
-///
-/// Closed (DESIGN): private fields, so the length always matches the size.
-#[derive(Clone, PartialEq, Eq)]
-pub struct ImageData {
-    width: u32,
-    height: u32,
-    rgba: Arc<[u8]>,
-}
-
-/// Why [`ImageData::new`] refused its input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ImageDataError {
-    /// The width or the height is zero.
-    Empty,
-    /// The data is not `width * height * 4` bytes.
-    Length {
-        /// What the size asks for (`None`: more than a `usize` holds).
-        expected: Option<usize>,
-        /// What was given.
-        actual: usize,
-    },
-}
-
-impl fmt::Display for ImageDataError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ImageDataError::Empty => f.write_str("an image needs a width and a height"),
-            ImageDataError::Length {
-                expected: Some(n),
-                actual,
-            } => write!(f, "RGBA data is {actual} bytes, its size needs {n}"),
-            ImageDataError::Length { actual, .. } => {
-                write!(f, "RGBA data is {actual} bytes, its size overflows")
-            }
-        }
-    }
-}
-
-impl std::error::Error for ImageDataError {}
-
-impl ImageData {
-    /// An image of `width` × `height` pixels from its RGBA bytes.
-    pub fn new(
-        width: u32,
-        height: u32,
-        rgba: impl Into<Arc<[u8]>>,
-    ) -> Result<Self, ImageDataError> {
-        let rgba = rgba.into();
-        if width == 0 || height == 0 {
-            return Err(ImageDataError::Empty);
-        }
-        let expected = (width as usize)
-            .checked_mul(height as usize)
-            .and_then(|n| n.checked_mul(4));
-        if expected != Some(rgba.len()) {
-            return Err(ImageDataError::Length {
-                expected,
-                actual: rgba.len(),
-            });
-        }
-        Ok(ImageData {
-            width,
-            height,
-            rgba,
-        })
-    }
-
-    /// The width in pixels.
-    pub fn width(&self) -> u32 {
-        self.width
-    }
-
-    /// The height in pixels.
-    pub fn height(&self) -> u32 {
-        self.height
-    }
-
-    /// The size in cells, not rounded: eight pixels a column, sixteen a
-    /// row.
-    pub(crate) fn natural_cells(&self) -> (f64, f64) {
-        (f64::from(self.width) / 8.0, f64::from(self.height) / 16.0)
-    }
-
-    /// The pixels, `[r, g, b, a]` each, rows from the top.
-    pub fn rgba(&self) -> &[u8] {
-        &self.rgba
-    }
-}
-
-impl fmt::Debug for ImageData {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ImageData({}×{})", self.width, self.height)
-    }
-}
 
 /// An `<img>`'s or a `<canvas>`'s pixels and the last rendering of them.
 #[derive(Debug)]
@@ -241,7 +145,7 @@ fn is_img(dom: &Dom<TuiExt>, id: NodeId) -> bool {
 }
 
 fn store(dom: &mut TuiDom, img: NodeId, slot: Option<Rc<ImageSlot>>) {
-    let size = |slot: &Rc<ImageSlot>| (slot.data.width, slot.data.height);
+    let size = |slot: &Rc<ImageSlot>| (slot.data.width(), slot.data.height());
     let new = slot.as_ref().map(size);
     let mut old = None;
     if let Some(ext) = dom.node_mut(img).ext_mut() {

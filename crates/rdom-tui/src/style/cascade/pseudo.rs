@@ -58,8 +58,13 @@ pub(super) fn compute_pseudo_style(
     }
     let (dom, id) = (cx.dom, cx.id);
     // A replaced element has no `::before` / `::after` (CSS Pseudo 4 §4.1:
-    // its content is outside CSS) — an `<img>`'s `alt` text goes with them.
-    if crate::runtime::builtins::image::shown(dom, id).is_some() {
+    // its content is outside CSS) — an `<img>`'s `alt` text goes with them. It
+    // can be selected, and lie over its `::backdrop` in the top layer.
+    let boxless = matches!(
+        target,
+        PseudoElementTarget::Selection | PseudoElementTarget::Backdrop
+    );
+    if !boxless && crate::runtime::builtins::image::shown(dom, id).is_some() {
         return None;
     }
 

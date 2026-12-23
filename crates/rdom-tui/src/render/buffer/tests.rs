@@ -593,6 +593,21 @@ fn composite_tints_a_backdrop_border_under_a_translucent_background() {
 
 // ── Translucent writes reuse a scratch layer (C3G-TRANSLUCENT-FAST) ──
 
+/// A fill in the color already there covers what lies under it all the
+/// same (TINT-SAME-COLOR-1): half-black over black dims the text.
+#[test]
+fn a_translucent_fill_of_the_same_color_tints_the_glyphs() {
+    let black = Color::Rgb(0, 0, 0);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 3, 1));
+    let text = Style::default().fg(Color::Rgb(200, 100, 50)).bg(black);
+    buf.set_string(0, 0, "ab", text);
+    buf.tint(Rect::new(0, 0, 1, 1), Color::rgba(0, 0, 0, 128));
+    let dimmed = buf.cell(0, 0).unwrap();
+    assert_eq!((dimmed.symbol(), dimmed.bg), ("a", black));
+    assert_eq!(dimmed.fg, Color::Rgb(100, 50, 25));
+    assert_eq!(buf.cell(1, 0).unwrap().fg, Color::Rgb(200, 100, 50));
+}
+
 /// CSS Color 4 §4.2: a translucent write composites through a layer.
 /// The layer is the buffer's kept scratch, not a fresh allocation per
 /// write: once a write has sized it, a 1×1 translucent `set_style` /

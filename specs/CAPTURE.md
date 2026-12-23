@@ -441,10 +441,10 @@ rendering:
   bytes on every OS. Goldens are therefore stable, and the grid hash remains the main oracle.
 - **Pictures.** The grid holds an `<img>` or a `<canvas>` as half blocks, on every terminal. With the environment's
   `images: "pixels"` (default `"half-blocks"`) the terminal draws pixels, and `png` and `report` draw them over the
-  grid, at the image's own cell size and scale (`raster::render_frame`). Images composed from several grids (sheets,
-  filmstrips, `whatif`) keep the half blocks. `explain` gives an `<img>`'s `picture`: its `src`, `status`, size in
+  grid, at the image's own cell size and scale (`raster::render_frame`). So do images made of forks and of several frames (sheets,
+  filmstrips, `whatif`): each hands its pictures over with its grid. `explain` gives an `<img>`'s `picture`: its `src`, `status`, size in
   `pixels`, what it `shows` (`pixels`, `half-blocks`,
-  `alt`, `nothing`), `why`, and the `error` of a failed load. A `<canvas>` has none. The grid is the same under both
+  `alt`, `nothing`), `why`, and the `error` of a failed load. A `<canvas>` drawn in pixels has one too, without `src` or `pixels`. The grid is the same under both
   settings unless a canvas's drawing asks which it is (`PixelContext::real_pixels`). A capture waits for the pictures to load.
 - **Scope.** The rasterizer is a view, not a terminal emulator: it doesn't model a font's box-drawing gaps or line
   height. That's what the optional `emulator` view is for.

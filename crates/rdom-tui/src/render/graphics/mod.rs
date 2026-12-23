@@ -77,13 +77,16 @@ pub(crate) struct Surface {
     /// line follow each other.
     line: u64,
     tiles: Arc<Mutex<tiles::TileIds>>,
-    data: ImageData,
+    pub(crate) data: ImageData,
     /// Where the pixels lie in the box, in cells: x, y, width, height.
     pub(crate) object: [f64; 4],
     /// The box, columns and rows.
     pub(crate) size: (u16, u16),
     /// What effects do to the box's pixels, in order.
     edits: Vec<effects::Edit>,
+    /// Its smaller tiles' pixels before the edits, of a picture that goes
+    /// without its own.
+    drawn: Arc<Mutex<tiles::Drawn>>,
     /// The surfaces made from this one by one edit more.
     derived: Mutex<Vec<Arc<Surface>>>,
 }
@@ -117,6 +120,7 @@ impl Surface {
             object,
             size,
             edits,
+            drawn: Arc::default(),
             derived: Mutex::default(),
         }
     }
@@ -132,6 +136,7 @@ impl Surface {
             object: self.object,
             size: self.size,
             edits: self.edits.clone(),
+            drawn: self.drawn.clone(),
             derived: Mutex::default(),
         })
     }
@@ -139,6 +144,18 @@ impl Surface {
     /// Whether `other`'s pixels lie where this one's do.
     fn same_box(&self, other: &Surface) -> bool {
         self.size == other.size && self.object == other.object
+    }
+
+    /// Whether showing it takes all its picture's pixels again and again:
+    /// it shows at a good part of their size, on a terminal of `cell`
+    /// pixels a cell if that shows them, or half blocks need them.
+    pub(crate) fn needs_all(&self, cell: Option<(u16, u16)>) -> bool {
+        let [_, _, w, h] = self.object;
+        let large = cell.is_some_and(|cell| {
+            let shown = w * f64::from(cell.0) * h * f64::from(cell.1);
+            shown * 4.0 > f64::from(self.data.width()) * f64::from(self.data.height())
+        });
+        large || crate::render::pixels::small_for(&self.data, self.object).is_none()
     }
 
     fn derived(&self) -> MutexGuard<'_, Vec<Arc<Surface>>> {

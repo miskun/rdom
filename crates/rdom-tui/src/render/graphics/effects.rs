@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::{CellImage, Surface};
 use crate::layout::FilterList;
-use crate::render::compose::{canvas_bg, rgb_of};
+use crate::render::compose::{alpha_blend, canvas_bg, rgb_of};
 use crate::style::Color;
 use rdom_style::color::ColorScheme;
 
@@ -19,6 +19,8 @@ pub(super) enum Edit {
     Fade(f32),
     /// The pixels over a color, opaque from then on.
     Over([u8; 3]),
+    /// This color laid over them at this alpha, theirs kept: a selection's.
+    Tint([u8; 3], f32),
 }
 
 /// The most colors one surface is laid over, the last frame's among them:
@@ -42,6 +44,11 @@ impl Edit {
                         *c = (f32::from(*c) * a + f32::from(*u) * (1.0 - a)).round() as u8;
                     }
                     p[3] = u8::MAX;
+                }
+                Edit::Tint(color, alpha) => {
+                    for (c, t) in p.iter_mut().zip(color) {
+                        *c = (f32::from(*t) * alpha + f32::from(*c) * (1.0 - alpha)).round() as u8;
+                    }
                 }
             }
         }
@@ -70,13 +77,10 @@ impl Surface {
         }
         let mut edits = self.edits.clone();
         edits.push(edit);
-        let s = Arc::new(Surface::with(
-            self.line,
-            self.data.clone(),
-            self.object,
-            self.size,
-            edits,
-        ));
+        let s = Arc::new(Surface {
+            drawn: self.drawn.clone(),
+            ..Surface::with(self.line, self.data.clone(), self.object, self.size, edits)
+        });
         derived.push(s.clone());
         Some(s)
     }
@@ -109,6 +113,16 @@ impl CellImage {
         }
         out.surface = out.surface.edited(Edit::Filter(list.clone()))?;
         Some(out)
+    }
+
+    /// The image under `color` at `alpha`, what its clear pixels show too.
+    pub(crate) fn tinted(&self, color: Color, alpha: f32, scheme: ColorScheme) -> Option<Self> {
+        let (r, g, b) = rgb_of(color);
+        Some(CellImage {
+            surface: self.surface.edited(Edit::Tint([r, g, b], alpha))?,
+            beneath: alpha_blend(color, alpha, canvas_bg(self.beneath, scheme)),
+            ..self.clone()
+        })
     }
 
     /// The image at `alpha` over a cell of the background `backdrop`. What

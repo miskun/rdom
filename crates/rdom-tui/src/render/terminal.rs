@@ -37,6 +37,7 @@ use super::backend::Backend;
 use super::graphics::Uploads;
 use super::graphics::files::OVERDUE;
 use super::{Buffer, Rect};
+use crate::runtime::builtins::image::ImageData;
 
 /// Front+back buffer terminal with diff-driven updates.
 pub struct Terminal<B: Backend> {
@@ -105,6 +106,27 @@ impl<B: Backend> Terminal<B> {
     /// The images sent, to settle how they are (`App::run`).
     pub(crate) fn uploads_mut(&mut self) -> &mut Uploads {
         &mut self.uploads
+    }
+
+    /// The pictures the last frame shows large enough to need all their
+    /// pixels at hand; `None` while some of its images are still made.
+    pub(crate) fn large_pictures(&self) -> Option<Vec<ImageData>> {
+        if !self.uploads.is_settled() {
+            return None;
+        }
+        let pixels = self.uploads.draws_pixels(&self.backend);
+        let cell = pixels.then(|| self.backend.cell_pixels());
+        let mut out: Vec<ImageData> = Vec::new();
+        let mut last = None;
+        for image in self.front.content.iter().filter_map(|c| c.image()) {
+            let s = &image.surface;
+            // Cells side by side are mostly of one.
+            if last.replace(s) != Some(s) && !out.iter().any(|d| d.is(&s.data)) && s.needs_all(cell)
+            {
+                out.push(s.data.clone());
+            }
+        }
+        Some(out)
     }
 
     /// Queue a full repaint for the next `draw()`.

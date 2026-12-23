@@ -131,12 +131,9 @@ impl<'a> Effects<'a> {
         let scheme = layer.color_scheme();
         if let Some((list, area)) = self.backdrop {
             // Filter Effects 2 §3.1: the backdrop root's image — inside a
-            // layer that tracks coverage, the cells painted in it.
+            // graphical effect's layer, the cells painted in it.
             let in_root = |x: u16, y: u16| {
-                !parent.tracks_coverage()
-                    || parent
-                        .index_of(x, y)
-                        .is_some_and(|i| parent.coverage_of(i) != 0)
+                !parent.in_effect || parent.index_of(x, y).is_some_and(|i| parent.in_group(i))
             };
             layer.map_colors(
                 area,
@@ -151,6 +148,7 @@ impl<'a> Effects<'a> {
         }
         if self.filter.is_some() || self.blend.is_some() || self.isolate {
             layer.track_coverage();
+            layer.in_effect = true;
         }
         paint(layer);
         if let Some(list) = self.filter {
@@ -233,8 +231,9 @@ fn blend_cells(parent: &Buffer, layer: &mut Buffer, mode: BlendMode) {
         let x = area.x + (i % usize::from(area.width)) as u16;
         let y = area.y + (i / usize::from(area.width)) as u16;
         let j = parent.index_of(x, y)?;
-        let in_group = !parent.tracks_coverage() || parent.coverage_of(j) != 0;
-        in_group.then(|| rgb_of(canvas_bg(parent.content[j].bg, scheme)))
+        parent
+            .in_group(j)
+            .then(|| rgb_of(canvas_bg(parent.content[j].bg, scheme)))
     };
     let mix = |i: usize, c: Color, canvas: Color| match backdrop(i) {
         Some(cb) => {

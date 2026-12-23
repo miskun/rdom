@@ -10,6 +10,7 @@ use rdom_core::{Dom, NodeId, NodeType};
 
 use super::background::paint_background;
 use super::border::paint_border_sides;
+use super::inline_paint::paint_selected_replaced;
 use super::inline_paint::{
     paint_anonymous_blocks, paint_caret_if_editable, paint_ifc, paint_inline_content,
 };
@@ -256,6 +257,7 @@ pub(super) fn paint_content(
             buf.painting(Some(id), PaintPart::Content, |buf| {
                 pixels::paint(id, slot, object, inner, children_clip, buf)
             });
+            paint_selected_replaced(dom, id, (inner, children_clip), buf);
         }
         return;
     }
@@ -289,6 +291,7 @@ pub(super) fn paint_content(
             );
             paint.call(dom, &mut ctx);
         });
+        paint_selected_replaced(dom, id, (inner, children_clip), buf);
         buf.painting(Some(id), PaintPart::Scrollbar, |buf| {
             scrollbar::paint_scrollbars(dom, id, computed, buf, clip)
         });
