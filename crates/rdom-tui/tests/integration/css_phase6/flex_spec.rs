@@ -130,3 +130,43 @@ fn the_flex_base_size_comes_from_the_aspect_ratio_and_a_definite_cross_size() {
     );
     assert_eq!(size(&dom, i), (6, 3));
 }
+
+/// Flexbox §9.4 step 7, CSS Sizing 4 §5.1: an item's used main size is
+/// definite and gives its `auto` cross size through the ratio, whatever
+/// made it that size — no smaller than its content, unless it scrolls or
+/// sets a minimum. A stretched item is as large as its line (§9.4 step 11).
+#[test]
+fn a_flexed_items_cross_size_follows_its_ratio() {
+    let sized = |css: &str, text: &str| {
+        let mut dom = TuiDom::new();
+        let root = dom.root();
+        let f = el(&mut dom, root, "div", "f");
+        let i = item(&mut dom, f, "i", text);
+        let css = format!(".f {{ display: flex; width: 12 }} .i {{ aspect-ratio: 2 }} {css}");
+        lay_out(&mut dom, &css, 40, 20);
+        size(&dom, i)
+    };
+    let start = ".f { align-items: flex-start } .i { flex: 1 }";
+    assert_eq!(sized(start, ""), (12, 6));
+    assert_eq!(sized(".i { flex: 1 }", ""), (12, 6), "its line is as tall");
+    assert_eq!(sized(".i { flex: 1 } .f { height: 9 }", ""), (12, 9));
+    let half = ".f { align-items: flex-start } .i { width: 50% }";
+    assert_eq!(sized(half, ""), (6, 3));
+    let text = "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z";
+    assert_eq!(sized(start, text), (12, 9), "its content");
+    assert_eq!(
+        sized(&format!("{start} .i {{ min-height: 0 }}"), text),
+        (12, 6)
+    );
+    assert_eq!(
+        sized(&format!("{start} .i {{ overflow: hidden }}"), text),
+        (12, 6)
+    );
+
+    let column = ".f { flex-direction: column; height: 5; align-items: flex-start }";
+    assert_eq!(sized(&format!("{column} .i {{ flex: 1 }}"), ""), (10, 5));
+    assert_eq!(sized(&format!("{column} .i {{ flex: auto }}"), ""), (10, 5));
+    // The height its text gave is no more definite than `auto`.
+    let auto = ".f { flex-direction: column; align-items: flex-start }";
+    assert_eq!(sized(auto, "hello").0, 5);
+}

@@ -187,7 +187,9 @@ pub(crate) fn fetch(src: &str, from: &ImageSources) -> Result<ImageData, ImageLo
             }
         }
     };
-    contained(|| decode::decode(&bytes)).map_err(ImageLoadError::Decode)?
+    let data = contained(|| decode::decode(&bytes)).map_err(ImageLoadError::Decode)??;
+    let again: fn(&[u8]) -> _ = |file| Some(decode::decode(file).ok()?.all());
+    Ok(data.loaded_from(bytes, again))
 }
 
 /// `f`, with a panic in it as an `Err` of its message. The app's panic

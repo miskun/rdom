@@ -176,6 +176,7 @@ pub(super) fn place_items(
                 ResolvedMain {
                     size: *size,
                     was_auto: main_was_auto,
+                    definite: ci.main_is_definite(*size, direction),
                     trim_cross_start: trim.cross_start,
                     trim_cross_end: trim.cross_end,
                     mirror: flip.cross,

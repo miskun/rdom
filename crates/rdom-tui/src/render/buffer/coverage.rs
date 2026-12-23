@@ -4,11 +4,9 @@
 //! paints may equal the backdrop's (a black box on a black page), so what
 //! was painted cannot be read off the cells: every writer marks it.
 //!
-//! Only a layer made for a graphical effect tracks coverage (`Buffer::
-//! track_coverage`), and the layers copied from it — a nested group's, a
-//! translucent paint's scratch — whose coverage compositing ORs back
-//! (C15G-FILTER-COVERAGE); every other buffer — the frame, a layer copied
-//! from it — holds none, and a mark is one branch.
+//! Every layer tracks coverage (`Buffer::copy_region_into`): compositing
+//! reads it, and ORs it back into a layer beneath (C15G-FILTER-COVERAGE).
+//! The frame holds none, and a mark there is one branch.
 
 use super::Buffer;
 use crate::layout::FilterList;
@@ -52,9 +50,10 @@ impl Buffer {
         self.coverage = Some(bits);
     }
 
-    /// Whether the buffer tracks coverage.
-    pub(crate) fn tracks_coverage(&self) -> bool {
-        self.coverage.is_some()
+    /// Whether cell `i` is in the group this buffer is painted in: the
+    /// document's context, or what a graphical effect's layer painted.
+    pub(crate) fn in_group(&self, i: usize) -> bool {
+        !self.in_effect || self.coverage_of(i) != 0
     }
 
     /// The coverage bits of cell `i` (0 when untracked).

@@ -162,6 +162,14 @@ impl Uploads {
         self.background.as_ref().is_none_or(Background::is_idle)
     }
 
+    /// Whether nothing is being made of the last frame's pictures, nor will
+    /// be until the next.
+    pub(crate) fn is_settled(&self) -> bool {
+        let missing = |b: &Background| b.missing(|id| self.sent.contains_key(&id));
+        let b = self.background.as_ref();
+        b.is_none_or(|b| b.is_idle() && missing(b).is_empty())
+    }
+
     /// Whether [`Self::service`] has tiles to write.
     pub(crate) fn has_to_write(&self) -> bool {
         let b = self.background.as_ref();
@@ -277,7 +285,8 @@ impl Uploads {
             };
             for line in b.missing(|id| self.sent.contains_key(&id)) {
                 let pixels: u64 = line.iter().map(|w| w.pixels(self.cell)).sum();
-                if pixels > left {
+                let is_ready = |w: &Wanted| w.surface.is_ready(w.tile, self.cell);
+                if pixels > left || !line.iter().all(is_ready) {
                     continue;
                 }
                 left -= pixels;

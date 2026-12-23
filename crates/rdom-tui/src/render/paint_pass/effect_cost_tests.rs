@@ -23,7 +23,7 @@ fn paint_counts(n: usize, css: &str) -> (usize, u64) {
     dom.layout_dom(area);
     let mut buf = Buffer::empty(area);
     dom.paint_dom(&mut buf, area);
-    assert!(!buf.tracks_coverage(), "the frame tracks no coverage");
+    assert!(buf.coverage.is_none(), "the frame tracks no coverage");
     EFFECT_LAYERS.with(|c| c.set(0));
     let allocations = crate::test_alloc::allocations_in(|| dom.paint_dom(&mut buf, area));
     (EFFECT_LAYERS.with(|c| c.get()), allocations)

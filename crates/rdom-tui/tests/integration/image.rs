@@ -189,6 +189,34 @@ fn percentages_of_a_definite_height_keep_the_ratio() {
     }
 }
 
+/// So does the height of a box that gets it from its place: stretched in a
+/// row, or absolutely positioned — a percentage, or between two insets.
+#[test]
+fn percentages_of_a_height_from_the_place_keep_the_ratio() {
+    let positioned =
+        "#o { position: relative; height: 10; border: solid } #p { position: absolute;";
+    for place in [
+        "#o { display: flex; width: 90; height: 6 } #p { padding-top: 1;".to_string(),
+        "#o { display: flex; width: 90; height: 9 } #p { max-height: 5;".to_string(),
+        format!("{positioned} height: 50%;"),
+        format!("{positioned} top: 1; bottom: 4;"),
+        "#p { position: fixed; top: 0; height: 12.5%;".to_string(),
+    ] {
+        for display in ["inline", "block"] {
+            for s in ["max-height: 100%", "height: 100%"] {
+                let mut dom = page(
+                    r#"<div id="o"><div id="p"><img id="i"></div></div>"#,
+                    pixels(400, 200, |_, _| R),
+                );
+                let css = format!("{place} width: 50 }} img {{ display: {display}; {s} }}");
+                styled(&mut dom, &css, 100, 40);
+                let (_, _, w, h) = rect(&dom, "i");
+                assert_eq!((w, h), (20, 5), "{css}");
+            }
+        }
+    }
+}
+
 /// Flexbox §9.2 step 3.B: the base size comes from the *used* cross size.
 #[test]
 fn a_limited_width_gives_a_column_items_height() {

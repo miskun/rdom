@@ -16,7 +16,7 @@ use crate::render::buffer::coverage;
 use crate::render::compose::{alpha_blend, canvas_bg};
 use crate::render::graphics::{CellImage, Part, Surface};
 use crate::render::{Buffer, Rect, Style};
-use crate::runtime::builtins::image::{ImageData, ImageSlot};
+use crate::runtime::builtins::image::{ImageData, ImageSlot, Source};
 use crate::style::{Color, ComputedStyle};
 
 type Rgba = [u8; 4];
@@ -256,6 +256,16 @@ impl Span {
     }
 }
 
+/// The fewest pixels of a small copy across and down a half block, for the
+/// average to be the picture's.
+const PER_HALF: f64 = 4.0;
+
+/// The small copy of `data` that half blocks are averaged from when it is
+/// drawn `w` × `h` cells large; `None` where that takes all its pixels.
+pub(crate) fn small_for(data: &ImageData, [_, _, w, h]: [f64; 4]) -> Option<Source<'_>> {
+    data.small((w * PER_HALF, h * 2.0 * PER_HALF))
+}
+
 /// `view`'s cells: per half, the image under it averaged by area with
 /// alpha weighing the colors; a half partly beside the image is that much
 /// more transparent.
@@ -267,17 +277,29 @@ fn sample(data: &ImageData, view: View) -> Vec<[Rgba; 2]> {
     if w <= 0.0 || h <= 0.0 {
         return vec![[[0; 4]; 2]; usize::from(columns) * usize::from(rows)];
     }
+    let all;
+    let data = match small_for(data, view.object) {
+        Some(small) => small,
+        None => {
+            all = data.all();
+            Source {
+                width: data.width(),
+                height: data.height(),
+                rgba: &all,
+            }
+        }
+    };
     let across: Vec<Span> = (0..columns)
-        .map(|c| Span::new(f64::from(column) + f64::from(c), 1.0, x, w, data.width()))
+        .map(|c| Span::new(f64::from(column) + f64::from(c), 1.0, x, w, data.width))
         .collect();
     let mut out = Vec::with_capacity(usize::from(columns) * usize::from(rows));
     for r in 0..rows {
         let top = f64::from(row) + f64::from(r);
-        let halves = [top, top + 0.5].map(|at| Span::new(at, 0.5, y, h, data.height()));
+        let halves = [top, top + 0.5].map(|at| Span::new(at, 0.5, y, h, data.height));
         out.extend(
             across
                 .iter()
-                .map(|across| [0, 1].map(|half| average(data, across, &halves[half]))),
+                .map(|across| [0, 1].map(|half| average(&data, across, &halves[half]))),
         );
     }
     out
@@ -308,13 +330,38 @@ pub(crate) fn raster(
     };
     let across = spans(part.column, part.columns, width, x, w, data.width());
     let down = spans(part.row, part.rows, height, y, h, data.height());
+    let all = data.all();
+    let source = Source {
+        width: data.width(),
+        height: data.height(),
+        rgba: &all,
+    };
     if let (Some(across), Some(down)) = (whole(&across), whole(&down)) {
-        return copy(data, across, down, (width, height));
+        return copy(&source, across, down, (width, height));
     }
+    averages(&source, &across, &down)
+}
+
+/// `source` as `size` pixels, each the average of the ones under it.
+pub(crate) fn reduced(source: Source<'_>, (width, height): (u32, u32)) -> Vec<u8> {
+    let spans = |pixels: u32, from: u32| {
+        let step = f64::from(from) / f64::from(pixels);
+        (0..pixels)
+            .map(|p| Span::of(f64::from(p) * step, step, from))
+            .collect::<Vec<Span>>()
+    };
+    averages(
+        &source,
+        &spans(width, source.width),
+        &spans(height, source.height),
+    )
+}
+
+fn averages(source: &Source<'_>, across: &[Span], down: &[Span]) -> Vec<u8> {
     let mut out = Vec::with_capacity(across.len() * down.len() * 4);
-    for down in &down {
-        for across in &across {
-            out.extend_from_slice(&average(data, across, down));
+    for down in down {
+        for across in across {
+            out.extend_from_slice(&average(source, across, down));
         }
     }
     out
@@ -328,27 +375,27 @@ fn whole(spans: &[Span]) -> Option<i64> {
 }
 
 /// `width` × `height` of the image's pixels from `(x, y)`, clear beside it.
-fn copy(data: &ImageData, x: i64, y: i64, (width, height): (u32, u32)) -> Vec<u8> {
+fn copy(data: &Source<'_>, x: i64, y: i64, (width, height): (u32, u32)) -> Vec<u8> {
     let row = width as usize * 4;
     let mut out = vec![0; row * height as usize];
-    let from = x.clamp(0, data.width().into());
-    let to = (x + i64::from(width)).clamp(from, data.width().into());
+    let from = x.clamp(0, data.width.into());
+    let to = (x + i64::from(width)).clamp(from, data.width.into());
     let (start, len) = ((from - x) as usize * 4, (to - from) as usize * 4);
-    let stride = data.width() as usize * 4;
+    let stride = data.width as usize * 4;
     for (line, y) in out.chunks_exact_mut(row).zip(y..) {
-        if len > 0 && (0..i64::from(data.height())).contains(&y) {
+        if len > 0 && (0..i64::from(data.height)).contains(&y) {
             let at = y as usize * stride + from as usize * 4;
-            line[start..start + len].copy_from_slice(&data.rgba()[at..at + len]);
+            line[start..start + len].copy_from_slice(&data.rgba[at..at + len]);
         }
     }
     out
 }
 
-fn average(data: &ImageData, across: &Span, down: &Span) -> Rgba {
+fn average(data: &Source<'_>, across: &Span, down: &Span) -> Rgba {
     let (mut color, mut alpha) = ([0.0f64; 3], 0.0f64);
-    let stride = data.width() as usize * 4;
+    let stride = data.width as usize * 4;
     for (py, wy) in down.weights() {
-        let line = &data.rgba()[py * stride..][..stride];
+        let line = &data.rgba[py * stride..][..stride];
         for (px, wx) in across.weights() {
             let p = &line[px * 4..][..4];
             let a = f64::from(p[3]) * wx * wy;

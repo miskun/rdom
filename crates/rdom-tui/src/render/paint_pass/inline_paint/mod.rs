@@ -58,6 +58,7 @@ use text_overflow::Marking;
 pub(super) use caret::paint_caret_if_editable;
 pub(crate) use chrome::{ChromeText, InlineChromeFn};
 pub(in crate::render::paint_pass) use generated::{paint_floated_pseudo, paint_positioned_pseudo};
+pub(in crate::render::paint_pass) use highlight_overlay::paint_selected_replaced;
 
 /// `::before` + own text + `::after` paint for a non-IFC element.
 ///

@@ -91,6 +91,7 @@ impl App<CrosstermBackend<Stdout>> {
         let loop_result = panic::catch_unwind(AssertUnwindSafe(|| -> io::Result<()> {
             self.draw_if_dirty()?;
             self.terminal.service_images()?;
+            self.release_pictures();
             // When the wait for input is over that a wake, or an image being
             // written, cut short: neither is input, nor puts off a tick.
             let mut due = None;
@@ -170,6 +171,7 @@ impl App<CrosstermBackend<Stdout>> {
                 self.drain_handle_injections();
                 self.draw_if_dirty()?;
                 self.terminal.service_images()?;
+                self.release_pictures();
             }
             Ok(())
         }));

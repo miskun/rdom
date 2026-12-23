@@ -9,6 +9,7 @@
 //! share one set of per-cell rules.
 
 use super::Buffer;
+use crate::render::compose::{alpha_blend, canvas_bg, canvas_fg};
 use crate::render::{Rect, Style};
 use crate::style::Color;
 
@@ -87,6 +88,27 @@ impl Buffer {
         }
     }
 
+    /// Lay the opaque `color` at `alpha` over the replaced content in
+    /// `area`: its pixels, and its cells' colors, all alike.
+    pub(crate) fn tint_replaced(&mut self, area: Rect, color: Color, alpha: f32) {
+        let scheme = self.color_scheme();
+        let region = self.area.intersection(area);
+        for y in region.y..region.bottom() {
+            for x in region.x..region.right() {
+                if let Some(cell) = self.cell_mut(x, y) {
+                    let image = cell.image().and_then(|i| i.tinted(color, alpha, scheme));
+                    cell.drop_image();
+                    cell.bg = alpha_blend(color, alpha, canvas_bg(cell.bg, scheme));
+                    cell.fg = alpha_blend(color, alpha, canvas_fg(cell.fg, scheme));
+                    if let Some(image) = image {
+                        cell.repaint_image(image);
+                    }
+                }
+                self.mark_at(x, y, super::coverage::BG | super::coverage::GLYPH);
+            }
+        }
+    }
+
     /// Set the background of every cell of `area`, keeping the glyphs
     /// (a tint: a modal `::backdrop`, a highlighted row). A translucent
     /// background is a box over them: made as a blank fill in a layer,
@@ -109,6 +131,7 @@ impl Buffer {
                             cell.set_bg(opaque);
                         }
                         layer.clear_border_at(x, y);
+                        layer.mark_at(x, y, super::coverage::ALL);
                     }
                 }
             });

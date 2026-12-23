@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A large picture does not hold up the app** under `App::run` on Unix: it is made ready on threads and written between frames, a few milliseconds at a time, so keys are answered meanwhile. Until it is there its half blocks show, or, where an element's picture changes, the one before it, whole. The parts just outside what shows are sent ahead, by file, for scrolling. An app on a virtual clock, one that records, and one with its own event loop draw all a frame shows in that frame, as before.
 - A picture enlarged by the terminal is sent as its own pixels, not blended with their neighbours.
 - **Scrolling a picture costs less**: each part of it is averaged to half blocks once, not again at every step. `set_image` with a picture of the same size, a `src` that loads one, and `canvas::redraw` paint without styling or laying out.
+- **Large pictures take far less memory.** One loaded from a file keeps the file and a small copy; its pixels are there while they are made ready for the terminal, or while the picture is shown large. A 12-megapixel photo shown in 40 × 20 cells no longer holds 48 MB.
+- **A selection tints an `<img>` and a `<canvas>`**, as browsers do, in its `::selection` background, half translucent where that is opaque. An `<img>` showing pixels takes its own `::selection` and `::backdrop` rules.
+- **A translucent cover dims what is under it even in the color already there.** A dialog's black `::backdrop`, or an `opacity` group with a black background, left text and pictures on a black page at full brightness.
+- **A flexed box follows its `aspect-ratio`**: `flex: 1; aspect-ratio: 2` in a row, not stretched, or in a column of definite height, gave a box as large as its content.
+- **An inline `<img>` with a percentage height or `max-height`** keeps its shape in a stretched flex item and in an absolutely positioned box, whose height only their place gives.
+
+### Fixed — `rdom-core`
+
+- **Classes keep the order they were written in** (`class_list`, `class_name`, `get_attribute("class")`, `outer_markup`), once each in the list; they were sorted. A replaced class keeps its place.
+- **`remove_attribute("class")` removes the classes.** `has_class` and selectors kept matching them.
+
+### Fixed — `rdom-capture`
+
+- **Contact sheets, filmstrips and `whatif` images show real pixels** where the environment's terminal draws them.
+- **`explain` describes a `<canvas>` drawn in pixels**: what it shows, and why not pixels.
 
 ## [0.7.0] - 2026-12-22
 

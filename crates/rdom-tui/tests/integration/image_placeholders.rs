@@ -372,6 +372,56 @@ fn effects_are_drawn_on_the_pixels() {
     }
 }
 
+/// CSS Pseudo-Elements 4 §3: a selected picture is tinted, half with an
+/// opaque `::selection` background, and stays real pixels.
+#[test]
+fn a_selected_image_is_tinted() {
+    use rdom_tui::core_api::{Position, Selection};
+    let markup = r#"<p id="p">a<img id="i">b</p>"#;
+    let run = |css: &str, whole: bool| {
+        let mut app = app(markup, css);
+        let before = frame(&mut app);
+        assert_eq!(pixels_of(&before)(0, 0), [255, 0, 0, 255], "{css}");
+        let p = by_id(app.dom(), "p");
+        let end = if whole { 3 } else { 1 };
+        app.dom_mut().set_selection(Some(Selection::new(
+            Position::new(p, 0),
+            Position::new(p, end),
+        )));
+        (frame(&mut app), app)
+    };
+    let blue = "::selection { background-color: blue }";
+    let (ops, mut app) = run(blue, true);
+    assert_eq!(pixels_of(&ops)(0, 0), [128, 0, 128, 255]);
+    assert_eq!(pixels_of(&ops)(0, 31), [0, 0, 255, 255]);
+    assert_eq!(placed(&ops).len(), 8);
+    // Its pixels are there again once it is not selected.
+    app.dom_mut().set_selection(None);
+    assert_eq!(pixels_of(&frame(&mut app))(0, 0), [255, 0, 0, 255]);
+
+    let weak = "::selection { background-color: rgb(0 0 255 / 20%) }";
+    assert_eq!(pixels_of(&run(weak, true).0)(0, 0), [204, 0, 51, 255]);
+    let part = "#i::selection { background-color: lime }";
+    assert_eq!(pixels_of(&run(part, true).0)(0, 0), [128, 128, 0, 255]);
+    // Outside the selection, or not to be selected.
+    assert_eq!(sent(&run(blue, false).0), []);
+    let none = format!("{blue} #i {{ user-select: none }}");
+    assert_eq!(sent(&run(&none, true).0), []);
+    let clear = "::selection { background-color: transparent }";
+    assert_eq!(sent(&run(clear, true).0), []);
+}
+
+/// A translucent fill of the color behind the picture covers it all the
+/// same: a dialog's black backdrop on a black page.
+#[test]
+fn a_cover_of_the_background_color_is_half_blocks() {
+    let markup = r#"<img id="i"><div id="o"></div>"#;
+    let css = "body { background-color: black }
+        #o { position: absolute; top: 0; left: 0; width: 10; height: 4; background-color: rgb(0 0 0 / 50%) }";
+    let ops = frame(&mut app(markup, css));
+    assert!(placed(&ops).is_empty());
+}
+
 /// The effects of the boxes around the image run on it too, inmost first.
 #[test]
 fn effects_nest() {

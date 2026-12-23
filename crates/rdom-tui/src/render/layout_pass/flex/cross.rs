@@ -19,6 +19,9 @@ pub(super) struct ResolvedMain {
     /// Whether the main size was declared `auto` (aspect-ratio needs an
     /// explicit main size).
     pub(super) was_auto: bool,
+    /// Whether the used main size is definite (`ChildMain::
+    /// main_is_definite`).
+    pub(super) definite: bool,
     /// The container trims the item's cross-start margin (CSS Box 4
     /// §3.2: every item of a single-line container adjoins it, the
     /// items of a multi-line container's first line).
@@ -141,6 +144,7 @@ pub(super) fn place_cross(
         MainAxisFacts {
             size: main.size,
             was_auto: main.was_auto,
+            definite: main.definite,
             stretch,
         },
     );
@@ -191,6 +195,7 @@ pub(super) fn hypothetical_outer_cross(
         MainAxisFacts {
             size: main.size,
             was_auto: main.was_auto,
+            definite: main.definite,
             stretch: false,
         },
     );
@@ -223,6 +228,7 @@ pub(super) fn baseline_box(
         MainAxisFacts {
             size: main.size,
             was_auto: main.was_auto,
+            definite: main.definite,
             stretch: false,
         },
     );
@@ -244,6 +250,8 @@ struct MainAxisFacts {
     /// Whether the main size was declared `auto` (aspect-ratio needs an
     /// explicit main size).
     was_auto: bool,
+    /// Whether the used main size is definite.
+    definite: bool,
     /// `false` when a cross margin is `auto` — the item is not stretched
     /// and takes its content size (Flexbox §9.5).
     stretch: bool,
@@ -256,9 +264,11 @@ struct MainAxisFacts {
 /// - `Fixed(n)` → `n` (explicit wins).
 /// - `Flex(_)` → stretch to fill the cross budget (explicit grow).
 /// - `Auto` →
-///   - If `aspect-ratio` is set AND the child's main axis was *not*
-///     `Auto`, compute cross from main via the ratio (CSS Sizing 4
-///     §3.2). Half-to-even rounding to integer cells.
+///   - If `aspect-ratio` is set and the main size was declared — or,
+///     for an item that is not stretched, is definite once flexed —
+///     compute cross from main via the ratio (CSS Sizing 4 §5.1), no
+///     smaller than the content (its automatic minimum). Half-to-even
+///     rounding to integer cells.
 ///   - Else, stretched → fill the line; not stretched → its content
 ///     size at its used main size. A flex item is blockified (CSS
 ///     Display 3 §2.7, at computed-value time), so it stretches as a
@@ -284,6 +294,7 @@ fn resolve_cross_size(
     let MainAxisFacts {
         size: main_size,
         was_auto: main_was_auto,
+        definite: main_definite,
         stretch,
     } = main;
     let (cross_size, min_raw, max) = match direction {
@@ -324,7 +335,8 @@ fn resolve_cross_size(
                 .aspect_ratio
                 // A replaced item's own size follows its ratio (below), and
                 // `stretch` wins over it (Flexbox §9.4 step 11).
-                .filter(|_| !main_was_auto && main_size > 0 && !item.is_replaced(dom))
+                .filter(|_| !main_was_auto || (main_definite && !stretch))
+                .filter(|_| main_size > 0 && !item.is_replaced(dom))
                 .and_then(|ratio| {
                     crate::render::layout_pass::box_sizing::aspect_cross_from_main(
                         main_size,
@@ -335,7 +347,20 @@ fn resolve_cross_size(
                     )
                 })
             {
-                cross
+                let floors = main_was_auto
+                    && matches!(min_raw, crate::layout::MinSize::Auto)
+                    && !computed.is_scroll_container();
+                if floors {
+                    cross.max(item.content_extreme(
+                        dom,
+                        cross_dir,
+                        measure_budget,
+                        container_width,
+                        false,
+                    ))
+                } else {
+                    cross
+                }
             } else if stretch {
                 // A flex item is blockified (CSS Display 3 §2.7), so it
                 // stretches as a block does.
