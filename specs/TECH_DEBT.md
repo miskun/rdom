@@ -24,6 +24,7 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | `style/cascade/walk.rs` | 518 / 532 |
   | `ext/mod.rs` | 512 |
   | `rdom-style/src/property_dispatch/set.rs` | 507 |
+  | `render/graphics/uploads.rs` | 507 / 540 |
   | `runtime/router/mouse/mod.rs` | 506 |
   | `runtime/animation/custom.rs` | 505 |
   | `render/inline/packer/mod.rs` | 503 |

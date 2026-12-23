@@ -51,6 +51,9 @@ impl App<CrosstermBackend<Stdout>> {
     /// pixels is offered a file of one, in the temporary directory. If it
     /// can read it, being on this machine, larger ones are handed over the
     /// same way: files only this user can read, which the terminal deletes.
+    /// Large pictures are made ready on threads of their own and written
+    /// between frames; until one is there, the one before it or its half
+    /// blocks show, and the app answers input.
     ///
     /// **Theme changes.** On Unix `run` enables DEC mode 2031, so a
     /// terminal that supports it reports a switch between its light and
@@ -61,6 +64,12 @@ impl App<CrosstermBackend<Stdout>> {
         // The terminal's color scheme and how it takes pictures, asked
         // before the first frame.
         self.ask_terminal(&mut input);
+        // What each frame sends must not hang on how fast a thread is.
+        #[cfg(unix)]
+        if !self.virtual_clock && self.recorder.is_none() {
+            let wake = input.waker()?;
+            self.terminal.uploads_mut().in_background(wake);
+        }
         #[cfg(unix)]
         crate::render::backend_crossterm::enter_theme_reports(&mut io::stdout())?;
         // Initial paint — user should see something even before any
@@ -81,14 +90,26 @@ impl App<CrosstermBackend<Stdout>> {
         // (we re-panic). Explicit assertion is appropriate.
         let loop_result = panic::catch_unwind(AssertUnwindSafe(|| -> io::Result<()> {
             self.draw_if_dirty()?;
+            self.terminal.service_images()?;
+            // When the wait for input is over that a wake, or an image being
+            // written, cut short: neither is input, nor puts off a tick.
+            let mut due = None;
             loop {
                 self.drain_handle_signals();
                 if self.should_quit {
                     break;
                 }
 
-                let poll_timeout = self.compute_poll_timeout();
-                if input.poll(poll_timeout)? {
+                let now = std::time::Instant::now();
+                let wait_until = now + self.compute_poll_timeout();
+                let wait_until = due.take().map_or(wait_until, |d| wait_until.min(d));
+                let writes = self.terminal.uploads_mut().has_to_write();
+                let timeout = match writes {
+                    true => Duration::ZERO,
+                    false => wait_until.saturating_duration_since(now),
+                };
+                if input.poll(timeout)? {
+                    due = Some(wait_until);
                     // Drain ALL currently-queued input before
                     // drawing. At ~100Hz mouse motion, processing
                     // one event then drawing then processing the
@@ -104,6 +125,9 @@ impl App<CrosstermBackend<Stdout>> {
                     // faster than we can drain.
                     while let Some(next) = input.next() {
                         crate::rdom_trace!("input: {next:?}");
+                        if next != crate::runtime::input::Input::Wake {
+                            due = None;
+                        }
                         // Multi-click / type-ahead windows read the
                         // scheduler clock; sync it per event so a
                         // drained burst does not share one stale
@@ -127,6 +151,13 @@ impl App<CrosstermBackend<Stdout>> {
                             break;
                         }
                     }
+                    // Woken again and again: the tick has its time still.
+                    if due.is_some_and(|d| d <= std::time::Instant::now()) {
+                        due = None;
+                        self.tick();
+                    }
+                } else if writes && now < wait_until {
+                    due = Some(wait_until);
                 } else {
                     self.tick();
                 }
@@ -138,6 +169,7 @@ impl App<CrosstermBackend<Stdout>> {
                 self.service_autoscroll();
                 self.drain_handle_injections();
                 self.draw_if_dirty()?;
+                self.terminal.service_images()?;
             }
             Ok(())
         }));

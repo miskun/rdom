@@ -171,8 +171,7 @@ and have no cell limit, but draw outside the grid: a second compositor for clipp
 
 In order:
 
-1. **Tiles: full sharpness at any size.** *Done, but for sending the ones just outside ahead of time, which waits for
-   step 3.* A box is one or more images of whole cells, about 2 M pixels each, at most 297
+1. **Tiles: full sharpness at any size.** *Done.* A box is one or more images of whole cells, about 2 M pixels each, at most 297
    cells and 10,000 pixels a side. Those that show are sent first, then those just outside; far ones are freed. No cap
    on a box's pixels. A tile has one cell more on each side than is printed, so the terminal, enlarging it, blends with
    the true neighbours and leaves no seam. Shrinking stays ours: iTerm2's sampler is plain linear, without mipmaps, and
@@ -181,7 +180,7 @@ In order:
    tile (`f=24`). Cells with no picture in them are not sent; the strip inside a partly covered cell is, clear, as the
    ratio needs it. On the same machine, hand over a file, not shared memory (it would need `unsafe`, which rdom-tui
    forbids), once the terminal has answered that it could read one; over SSH and on any doubt, inline.
-3. **Do not hold up the app.** Fit, compress and encode on the loader's threads, half blocks showing until a tile is
+3. **Do not hold up the app.** *Done.* Fit, compress and encode on the loader's threads, half blocks showing until a tile is
    ready; write tiles between frames, so keys are answered meanwhile. Virtual clocks wait, as for loading. This changes
    the frame order, and files are read by another program: a design note first, with its races and attacks.
 4. **Memory without loss** (`IMG-MEMORY-1`). Opaque pictures as RGB, a quarter less. A picture whose boxes are all
@@ -215,6 +214,13 @@ Reviewed before any code (2026-12-23); the review's findings are worked in.
 or compressed base64); the app's thread writes it between frames; its cells show half blocks until it is held. On a
 virtual clock, while recording, and in an app's own event loop, a frame makes and sends all it shows, as now.
 
+- The pictures one element shows over time, in the same box, are a line (`graphics/background.rs`). While a new one is
+  made the last one shows, all of it, so two never stand side by side; one begun is finished before the next is, so one
+  that changes faster than it can be sent still moves.
+- Small pictures, up to 512 × 512 pixels a frame by file and 8,000 pixels inline, are made and sent by the frame itself:
+  they never show half blocks.
+- Of several pictures to be made each has its turn, so one that keeps changing does not keep another from its pixels.
+- The tiles just outside what shows are made once what shows is there, only by file: inline they would be in the way.
 - Tiles have threads of their own: four loads stuck on a network would starve them. A job is contained as a load is: a
   panic fails that tile, which is not tried again each frame. A job holds a copy of what it needs, not the surface,
   whose count says whether a frame shows it.
@@ -224,7 +230,9 @@ virtual clock, while recording, and in an app's own event loop, a frame makes an
   written is finished: a chart redrawn faster than it can be sent stays sharp.
 - Inline, whole chunks are written until about 8 ms have passed, then input is served. No other graphics command goes
   between two chunks; text may. A delete ends a transmission cut off by an exit; restoring starts with `ESC \`.
-- `made` and unread tiles share one budget; no job starts past it. A dropped one deletes its file.
+- No tile waits in a queue: as many are on their way as there are threads (4 at most), so what is made next is chosen by
+  what shows then, and few lie in memory. A dropped one deletes its file.
+- Leaving TUI mode waits, 0.2 s at most, for a file a thread is writing, and no more are written until a frame is drawn.
 - A finished tile wakes the loop itself; such a wake is not a tick, so `on_tick` keeps its pace.
 
 **Invariants**

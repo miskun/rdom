@@ -77,6 +77,14 @@ pub(super) fn offer(id: u32, path: &Path) -> Vec<u8> {
     out
 }
 
+/// Where to stop writing `bytes`, escape sequences, after `least` more than
+/// `from`: at the end of one.
+pub(super) fn cut(bytes: &[u8], from: usize, least: usize) -> usize {
+    let from = bytes.len().min(from + least);
+    let end = bytes[from..].windows(2).position(|w| w == b"\x1b\\");
+    end.map_or(bytes.len(), |i| from + i + 2)
+}
+
 fn place(id: u32, (columns, rows): (u16, u16)) -> String {
     format!("\x1b_Ga=p,U=1,i={id},c={columns},r={rows},q=2\x1b\\")
 }

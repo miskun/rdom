@@ -31,8 +31,8 @@ const ALLOWED: &[(&str, usize, &str)] = &[
     ),
     (
         "rdom-tui/src/runtime/app/event_loop.rs",
-        3,
-        "App::run's live loop: the per-event clock sync, the poll timeout, the scheduler pump",
+        5,
+        "App::run's live loop: the wait for input, the per-event clock sync, the poll timeout, the scheduler pump",
     ),
     (
         "rdom-tui/src/runtime/input/reader.rs",
@@ -43,6 +43,11 @@ const ALLOWED: &[(&str, usize, &str)] = &[
         "rdom-tui/src/runtime/color_scheme/mod.rs",
         2,
         "the live startup query's wait for the terminal's reply",
+    ),
+    (
+        "rdom-tui/src/render/graphics/uploads.rs",
+        1,
+        "how long image bytes are written before input is served: only under App::run, and it changes when they are sent, not a cell of the frame",
     ),
     (
         "rdom-tui/src/render/graphics/files.rs",

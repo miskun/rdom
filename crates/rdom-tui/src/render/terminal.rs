@@ -45,6 +45,9 @@ pub struct Terminal<B: Backend> {
     front: Buffer,
     /// The buffer being prepared this frame.
     back: Buffer,
+    /// What is on the terminal where that is not `front`: some of its
+    /// images are not there yet (`uploads`).
+    screen: Option<Buffer>,
     /// Set when something happened (resize, explicit clear) that
     /// invalidates the front buffer. Next draw emits every cell.
     force_full_redraw: bool,
@@ -70,6 +73,7 @@ impl<B: Backend> Terminal<B> {
             backend,
             front: Buffer::empty(size),
             back: Buffer::empty(size),
+            screen: None,
             force_full_redraw: true,
             uploads: Uploads::default(),
         })
@@ -115,6 +119,7 @@ impl<B: Backend> Terminal<B> {
         self.backend.clear()?;
         self.front.clear();
         self.back.clear();
+        self.screen = None;
         self.force_full_redraw = true;
         Ok(())
     }
@@ -161,6 +166,26 @@ impl<B: Backend> Terminal<B> {
         // Caller paints.
         f(&mut self.back)?;
 
+        // Swap: back becomes the new front.
+        std::mem::swap(&mut self.front, &mut self.back);
+        self.show(true)
+    }
+
+    /// Go on with the images on their way to the terminal, and show those
+    /// that have come: between frames, under `App::run`.
+    pub(crate) fn service_images(&mut self) -> io::Result<()> {
+        let came = self.uploads.service(&mut self.backend)?;
+        let late = self.uploads.give_up_files(OVERDUE);
+        self.force_full_redraw |= late;
+        if came || late {
+            self.show(false)?;
+        }
+        Ok(())
+    }
+
+    /// Write the cells of `front` that the terminal does not show: `back`
+    /// is what it does where `front` is a `new` frame.
+    fn show(&mut self, new: bool) -> io::Result<CompletedFrame> {
         // Synchronized output (BSU/ESU = `?2026h` / `?2026l`)
         // INTENTIONALLY OMITTED — iTerm2 has a confirmed bad
         // interaction where the per-frame `?2026h` reset of the
@@ -173,49 +198,35 @@ impl<B: Backend> Terminal<B> {
         // BSU/ESU offers (mid-frame tearing on fast paints) is
         // not worth losing hover for. Re-enable when iTerm2 fixes
         // the interaction OR rdom-tui adds a runtime opt-in.
-        let mut cells_emitted = 0usize;
         let pixels = self.uploads.draws_pixels(&self.backend);
         // Whole until it is written: after an error nothing is known of
         // the screen, nor of a picture sent halfway.
         let was_full_redraw = std::mem::replace(&mut self.force_full_redraw, true)
             || self.uploads.outdated(&self.backend)
             || self.uploads.give_up_files(OVERDUE);
+        let screen = self.screen.take();
+        let before = if new { &self.back } else { &self.front };
+        // A whole redraw writes every non-blank cell and every cell whose
+        // style differs from the default: the diff to an empty buffer.
+        let blank = was_full_redraw.then(|| Buffer::empty(self.front.area));
+        let before = blank.as_ref().or(screen.as_ref()).unwrap_or(before);
         if was_full_redraw && !self.uploads.is_empty() {
             // Whatever cleared the screen may have dropped the images: they
             // are sent again, once no cell names them.
             self.backend.clear()?;
-            self.uploads
-                .free_except(&Default::default(), &mut self.backend)?;
+            self.uploads.free_all(&mut self.backend)?;
         }
-        let shown = self.uploads.send(&self.back, &mut self.backend)?;
-
-        if was_full_redraw {
-            // Emit every non-blank cell + every cell whose style
-            // differs from default. Cheap substitute: diff vs an
-            // empty buffer of the same size.
-            let blank = Buffer::empty(self.back.area);
-            for (x, y, cell) in self.back.diff_shown(&blank, pixels) {
-                cells_emitted += 1;
-                // Emit one-at-a-time via the backend's draw. We
-                // construct a trivial iter for each cell.
-                self.backend.draw(std::iter::once((x, y, cell)))?;
-            }
-        } else {
-            // Normal incremental diff.
-            let count = self.back.diff_shown(&self.front, pixels).count();
-            cells_emitted = count;
-            self.backend
-                .draw(self.back.diff_shown(&self.front, pixels))?;
-        }
+        let screen = self.uploads.send(&self.front, &mut self.backend)?;
+        let after = screen.as_ref().unwrap_or(&self.front);
+        let cells_emitted = after.diff_shown(before, pixels).count();
+        self.backend.draw(after.diff_shown(before, pixels))?;
 
         // Once no cell shows them.
-        self.uploads.free_except(&shown, &mut self.backend)?;
+        self.uploads.free_unused(&mut self.backend)?;
         // ESU intentionally omitted — see BSU comment above.
         self.backend.flush()?;
         self.force_full_redraw = false;
-
-        // Swap: back becomes the new front.
-        std::mem::swap(&mut self.front, &mut self.back);
+        self.screen = screen;
 
         Ok(CompletedFrame {
             area: self.front.area,

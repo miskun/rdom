@@ -6,9 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use super::background::{Background, Wanted, Writing};
 use super::files::{FILES, Files};
+use super::makers::{Job, Made, Wake};
 use super::tiles::{TileAt, near, tile_at};
 use super::{kitty, next_id};
 use crate::render::Buffer;
@@ -17,6 +19,18 @@ use crate::render::backend::Backend;
 /// The most bytes of images held for a way back: with what shows, less
 /// than terminals store (320 MB), past which they drop images themselves.
 const MAX_KEPT: usize = 128 << 20;
+
+/// How long tiles are written before input is served, normally.
+const WRITE_FOR: Duration = Duration::from_millis(8);
+
+/// How many bytes are written between two looks at the clock.
+const WRITE_AT_ONCE: usize = 16 << 10;
+
+/// The most pixels a frame makes and sends itself, in the background's
+/// place, so that small pictures never show their half blocks: about two
+/// milliseconds' work, where a file takes them; a tenth of what a terminal
+/// reads in one frame, where they go inline.
+const SMALL: (u64, u64) = (1 << 18, 1 << 13);
 
 /// An image sent.
 #[derive(Debug)]
@@ -27,8 +41,17 @@ struct Sent {
     bytes: usize,
 }
 
+/// The tiles of a surface to keep.
+#[derive(Debug, Default)]
+pub(super) struct Tiles {
+    /// Those that show.
+    pub(super) at: BTreeSet<TileAt>,
+    /// Whether the ones beside them are kept too, as far as they may be.
+    pub(super) stays: bool,
+}
+
 /// What a frame shows: tiles by surface.
-type Shown = BTreeMap<u32, BTreeSet<TileAt>>;
+pub(super) type Shown = BTreeMap<u32, Tiles>;
 
 /// What one `Terminal` has sent.
 #[derive(Debug)]
@@ -44,6 +67,12 @@ pub(crate) struct Uploads {
     /// Where files the terminal can read go; `None` sends pixels inline.
     files: Option<PathBuf>,
     listed: &'static Files,
+    /// The last frame's tiles.
+    shown: Shown,
+    /// How long tiles are written before input is served.
+    pub(super) write_for: Duration,
+    /// `None`: a frame makes and sends all it shows.
+    background: Option<Background>,
 }
 
 impl Default for Uploads {
@@ -70,9 +99,13 @@ pub(crate) fn restore_bytes() -> Vec<u8> {
         Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
         Err(std::sync::TryLockError::WouldBlock) => return Vec::new(),
     };
-    ids.iter()
-        .flat_map(|&id| kitty::free(id).into_bytes())
-        .collect()
+    let mut out = Vec::new();
+    if !ids.is_empty() {
+        // Ends a sequence cut off by a panic, if one was.
+        out.extend_from_slice(b"\x1b\\");
+    }
+    out.extend(ids.iter().flat_map(|&id| kitty::free(id).into_bytes()));
+    out
 }
 
 impl Uploads {
@@ -85,18 +118,62 @@ impl Uploads {
             offers: Vec::new(),
             files: None,
             listed,
+            shown: Shown::new(),
+            write_for: WRITE_FOR,
+            background: None,
         }
     }
 
-    /// Whether the terminal holds none.
+    /// Make tiles on threads from now on, which call `wake` when one is
+    /// ready for [`Self::service`].
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) fn in_background(&mut self, wake: Wake) {
+        self.background = Background::start(wake, Job::make);
+    }
+
+    /// [`Self::in_background`] with other ways to make a tile and files of
+    /// the test's own.
+    #[cfg(test)]
+    pub(super) fn in_background_with(
+        &mut self,
+        make: fn(&Job) -> Made,
+        files: Option<(&'static Files, PathBuf)>,
+    ) {
+        self.background = Background::start(std::sync::Arc::new(|| {}), make);
+        if let Some((listed, dir)) = files {
+            self.listed = listed;
+            self.files = Some(dir);
+        }
+    }
+
+    /// Whether the terminal holds none, and none is on its way.
     pub(crate) fn is_empty(&self) -> bool {
-        self.sent.is_empty()
+        self.sent.is_empty() && self.background.as_ref().is_none_or(Background::is_idle)
+    }
+
+    #[cfg(test)]
+    pub(super) fn one_thread(&mut self) {
+        self.background.as_mut().unwrap().makers.one_thread();
+    }
+
+    /// Whether no tile is on its way.
+    #[cfg(test)]
+    pub(super) fn is_idle(&self) -> bool {
+        self.background.as_ref().is_none_or(Background::is_idle)
+    }
+
+    /// Whether [`Self::service`] has tiles to write.
+    pub(crate) fn has_to_write(&self) -> bool {
+        let b = self.background.as_ref();
+        b.is_some_and(|b| b.writing.is_some() || !b.made.is_empty())
     }
 
     /// The bytes that offer the terminal a file in each of `dirs`, to learn
     /// whether it can read this process's files. Its replies go to
     /// [`Self::answered`].
     pub(crate) fn offer(&mut self, dirs: &[PathBuf]) -> Vec<u8> {
+        // An app before this one may have left the terminal.
+        self.listed.open();
         let mut out = Vec::new();
         for dir in dirs {
             if let Ok(path) = self.listed.write(dir, &[0; 3]) {
@@ -145,66 +222,264 @@ impl Uploads {
             || (!self.is_empty() && backend.cell_pixels() != self.cell)
     }
 
-    /// Send the images `frame` shows that the terminal does not hold.
-    /// Returns those it shows.
-    pub(crate) fn send(&mut self, frame: &Buffer, backend: &mut impl Backend) -> io::Result<Shown> {
-        let mut shown = Shown::new();
+    /// See to the images `frame` shows: send those the terminal does not
+    /// hold, or have them made. Returns what to show meanwhile, if not
+    /// `frame` itself.
+    pub(crate) fn send(
+        &mut self,
+        frame: &Buffer,
+        backend: &mut impl Backend,
+    ) -> io::Result<Option<Buffer>> {
         self.pixels = self.draws_pixels(backend);
+        self.shown.clear();
         if !self.pixels {
-            return Ok(shown);
+            return Ok(None);
+        }
+        self.cell = backend.cell_pixels();
+        self.listed.open();
+        if self.background.is_some() {
+            return self.send_later(frame, backend);
         }
         for image in frame.content.iter().filter_map(|c| c.image()) {
             let surface = &image.surface;
             let tile = tile_at(image.column, image.row);
-            if !shown.entry(surface.id).or_default().insert(tile) {
+            let shown = self.shown.entry(surface.id).or_default();
+            shown.stays = true;
+            if !shown.at.insert(tile) {
                 continue;
             }
             let id = surface.tile_id(tile);
-            if self.sent.contains_key(&id) {
-                continue;
+            if !self.sent.contains_key(&id) {
+                let surface = surface.clone();
+                self.send_now(Wanted::now(id, surface, tile), backend)?;
             }
-            self.cell = backend.cell_pixels();
-            let part = surface.part(tile);
-            let (w, h, rgba) = surface.raster(part, self.cell);
-            let pixels = kitty::Pixels::new((w, h), rgba);
-            // Held from the first byte: a write that fails may have sent it.
-            self.sent.insert(
-                id,
-                Sent {
-                    surface: surface.id,
-                    tile,
-                    bytes: pixels.bytes.len(),
-                },
-            );
-            held(|ids| {
-                ids.insert(id);
-            });
-            let cells = (part.columns, part.rows);
-            let file = self.files.as_ref();
-            let file = file.and_then(|dir| self.listed.write(dir, &pixels.bytes).ok());
-            backend.write_all(&match file {
-                Some(path) => kitty::send_file(id, &pixels, &path, cells),
-                None => kitty::send(id, &pixels, cells),
-            })?;
         }
-        Ok(shown)
+        Ok(None)
     }
 
-    /// Free the images that `shown` neither has nor will soon: a tile next
-    /// to one that shows is kept, as scrolling back would send it again.
-    pub(crate) fn free_except(
+    /// [`Self::send`] with the background: small pictures now, the others
+    /// from [`Self::service`].
+    fn send_later(
         &mut self,
-        shown: &Shown,
+        frame: &Buffer,
         backend: &mut impl Backend,
-    ) -> io::Result<()> {
+    ) -> io::Result<Option<Buffer>> {
+        let Some(b) = self.background.as_mut() else {
+            return Ok(None);
+        };
+        b.see(frame);
+        b.advance(|id| self.sent.contains_key(&id));
+        // No command may come between two parts of an image.
+        if b.writing.is_none() {
+            let mut left = match self.files {
+                Some(_) => SMALL.0,
+                None => SMALL.1,
+            };
+            for line in b.missing(|id| self.sent.contains_key(&id)) {
+                let pixels: u64 = line.iter().map(|w| w.pixels(self.cell)).sum();
+                if pixels > left {
+                    continue;
+                }
+                left -= pixels;
+                for wanted in line {
+                    self.send_now(wanted, backend)?;
+                }
+            }
+        }
+        let held = |id| self.sent.contains_key(&id);
+        let Some(b) = self.background.as_mut() else {
+            return Ok(None);
+        };
+        b.advance(held);
+        self.shown = b.shown();
+        Ok(b.stand_in(frame, held))
+    }
+
+    fn job(&self, number: u64, w: &Wanted, ahead: bool) -> Job {
+        Job {
+            number,
+            id: w.id,
+            surface: w.surface.clone(),
+            tile: w.tile,
+            cell: self.cell,
+            ahead,
+            dir: self.files.clone(),
+            files: self.listed,
+        }
+    }
+
+    /// Make and send a tile.
+    fn send_now(&mut self, w: Wanted, backend: &mut impl Backend) -> io::Result<()> {
+        let made = self.job(0, &w, false).make();
+        self.begin(w.id, &made);
+        // Held from the first byte: a write that fails may have sent it.
+        self.hold(&w, &made);
+        backend.write_all(&made.bytes)
+    }
+
+    /// The first byte of a tile is written next.
+    fn begin(&self, id: u32, made: &Made) {
+        held(|ids| {
+            ids.insert(id);
+        });
+        if let Some(file) = &made.file {
+            self.listed.sent(file);
+        }
+    }
+
+    fn hold(&mut self, w: &Wanted, made: &Made) {
+        self.sent.insert(
+            w.id,
+            Sent {
+                surface: w.surface.id,
+                tile: w.tile,
+                bytes: made.size,
+            },
+        );
+    }
+
+    /// Go on in the background: take the tiles made, write some, have more
+    /// made. Whether cells can show a tile they could not before.
+    pub(crate) fn service(&mut self, backend: &mut impl Backend) -> io::Result<bool> {
+        let Some(mut b) = self.background.take() else {
+            return Ok(false);
+        };
+        let done = self.go_on(&mut b, backend);
+        self.background = Some(b);
+        done
+    }
+
+    fn go_on(&mut self, b: &mut Background, backend: &mut impl Backend) -> io::Result<bool> {
+        let mut changed = false;
+        while let Some((number, made)) = b.makers.take() {
+            match (b.underway.remove(&number), made) {
+                (Some(_), Some(made)) if made.bytes.is_empty() => b.ahead = false,
+                (Some(w), Some(made)) if b.wants(&w) => b.made.push_back((w, made)),
+                (Some(w), None) => {
+                    b.failed.insert(w.id);
+                    changed = true;
+                }
+                (_, made) => self.drop_made(made),
+            }
+        }
+        changed |= self.write_some(b, backend)?;
+        let is_held = |id| self.sent.contains_key(&id);
+        b.advance(is_held);
+        let mut next = b.missing(is_held).into_iter().flatten().collect::<Vec<_>>();
+        // Ahead of time only by file: inline they would be in the way of
+        // what shows next.
+        let ahead = next.is_empty() && self.files.is_some() && b.ahead;
+        if ahead {
+            next = self.beside(b);
+        }
+        for w in next {
+            if !b.makers.free() || b.made.len() + b.underway.len() >= b.makers.threads() {
+                break;
+            }
+            let number = b.number(&w);
+            b.makers.submit(self.job(number, &w, ahead));
+            b.underway.insert(number, w);
+        }
+        Ok(changed)
+    }
+
+    /// The tiles beside what shows that there is room to keep.
+    fn beside(&self, b: &Background) -> Vec<Wanted> {
+        let mut kept: usize = self.sent.values().map(|s| s.bytes).sum();
+        let size = |w: &Wanted| w.pixels(self.cell) as usize * 4;
+        kept += b.underway.values().map(size).sum::<usize>();
+        let mut out = b.beside(|id| self.sent.contains_key(&id));
+        out.retain(|w| {
+            kept += size(w);
+            kept <= MAX_KEPT
+        });
+        out
+    }
+
+    /// Write tiles for `write_for`, whole escape sequences.
+    fn write_some(&mut self, b: &mut Background, backend: &mut impl Backend) -> io::Result<bool> {
+        let start = Instant::now();
+        let mut changed = false;
+        loop {
+            let Some(mut w) = b.writing.take() else {
+                let Some((of, made)) = b.made.pop_front() else {
+                    break;
+                };
+                if !b.wants(&of) {
+                    self.drop_made(Some(made));
+                    continue;
+                }
+                self.begin(of.id, &made);
+                b.writing = Some(Writing { of, made, at: 0 });
+                continue;
+            };
+            let to = kitty::cut(&w.made.bytes, w.at, WRITE_AT_ONCE);
+            backend.write_all(&w.made.bytes[w.at..to])?;
+            w.at = to;
+            if to == w.made.bytes.len() {
+                self.hold(&w.of, &w.made);
+                changed = true;
+                if w.made.file.is_none() {
+                    // To show it, and to free what it replaces before the
+                    // next is begun: a stream of images leaves no other
+                    // moment to.
+                    break;
+                }
+            } else {
+                b.writing = Some(w);
+            }
+            if start.elapsed() >= self.write_for {
+                break;
+            }
+        }
+        backend.flush()?;
+        Ok(changed)
+    }
+
+    /// A tile not sent after all.
+    fn drop_made(&self, made: Option<Made>) {
+        if let Some(file) = made.and_then(|m| m.file) {
+            self.listed.remove(&file);
+        }
+    }
+
+    /// Free every image, once no cell names them, and forget those on
+    /// their way.
+    pub(crate) fn free_all(&mut self, backend: &mut impl Backend) -> io::Result<()> {
+        self.shown.clear();
+        if let Some(mut b) = self.background.take() {
+            if let Some(w) = b.writing.take() {
+                // Ends the transmission, which is not whole.
+                backend.write_all(kitty::free(w.of.id).as_bytes())?;
+                held(|ids| {
+                    ids.remove(&w.of.id);
+                });
+            }
+            for made in b.reset() {
+                self.drop_made(Some(made));
+            }
+            self.background = Some(b);
+        }
+        self.free_unused(backend)
+    }
+
+    /// Free the images that the last frame neither shows nor will soon: a
+    /// tile next to one that shows is kept, as scrolling back would send it
+    /// again.
+    pub(crate) fn free_unused(&mut self, backend: &mut impl Backend) -> io::Result<()> {
+        let b = self.background.as_ref();
+        if b.is_some_and(|b| b.writing.is_some()) {
+            // No command may come between two parts of an image.
+            return Ok(());
+        }
         let mut kept = 0;
         let mut gone = Vec::new();
         for (&id, sent) in &self.sent {
-            let tiles = shown.get(&sent.surface);
-            if tiles.is_some_and(|t| t.contains(&sent.tile)) {
+            let tiles = self.shown.get(&sent.surface);
+            if tiles.is_some_and(|t| t.at.contains(&sent.tile)) {
                 continue;
             }
-            let by = tiles.is_some_and(|t| t.iter().any(|&t| near(t, sent.tile)));
+            let by = tiles.is_some_and(|t| t.stays && t.at.iter().any(|&t| near(t, sent.tile)));
             if by && kept + sent.bytes <= MAX_KEPT {
                 kept += sent.bytes;
             } else {
@@ -219,6 +494,14 @@ impl Uploads {
             });
         }
         Ok(())
+    }
+}
+
+impl Wanted {
+    /// How many pixels it is, on cells of `cell` pixels.
+    fn pixels(&self, cell: (u16, u16)) -> u64 {
+        let (w, h) = self.surface.raster_size(self.surface.part(self.tile), cell);
+        u64::from(w) * u64::from(h)
     }
 }
 

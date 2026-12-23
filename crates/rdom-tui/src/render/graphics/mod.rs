@@ -20,13 +20,17 @@
 //! - A box larger than one image can be is several (`tiles`).
 //! - A terminal that can read this machine's files is handed the pixels in
 //!   one (`files`), any other in the escape sequences themselves.
+//! - Under `App::run` tiles are made on threads (`makers`) and written
+//!   between frames; `background` says what shows meanwhile.
 //!
 //! `kitty` has the escape sequences, `support` the terminals.
 
+mod background;
 mod cells;
 mod effects;
 pub(crate) mod files;
 mod kitty;
+mod makers;
 mod marks;
 mod support;
 mod tiles;
@@ -39,6 +43,8 @@ use crate::runtime::builtins::image::ImageData;
 use crate::style::Color;
 
 pub use cells::ImageCell;
+#[cfg_attr(not(unix), allow(unused_imports))]
+pub(crate) use makers::Wake;
 pub use support::ImageSupport;
 pub(crate) use tiles::Part;
 pub(crate) use uploads::{Uploads, restore_bytes};
@@ -67,7 +73,10 @@ pub(crate) fn box_pixels(size: (u16, u16), cell: (u16, u16)) -> (u32, u32) {
 pub(crate) struct Surface {
     /// Which surface this is.
     id: u32,
-    tiles: Mutex<tiles::TileIds>,
+    /// The element it is a picture of, whatever its edits: surfaces of one
+    /// line follow each other.
+    line: u64,
+    tiles: Arc<Mutex<tiles::TileIds>>,
     data: ImageData,
     /// Where the pixels lie in the box, in cells: x, y, width, height.
     pub(crate) object: [f64; 4],
@@ -88,11 +97,13 @@ impl PartialEq for Surface {
 impl Eq for Surface {}
 
 impl Surface {
-    pub(crate) fn new(data: ImageData, object: [f64; 4], size: (u16, u16)) -> Arc<Self> {
-        Arc::new(Surface::with(data, object, size, Vec::new()))
+    /// Of the element `line`.
+    pub(crate) fn new(line: u64, data: ImageData, object: [f64; 4], size: (u16, u16)) -> Arc<Self> {
+        Arc::new(Surface::with(line, data, object, size, Vec::new()))
     }
 
     fn with(
+        line: u64,
         data: ImageData,
         object: [f64; 4],
         size: (u16, u16),
@@ -100,13 +111,34 @@ impl Surface {
     ) -> Self {
         Surface {
             id: next_id(),
-            tiles: Mutex::default(),
+            line,
+            tiles: Arc::default(),
             data,
             object,
             size,
             edits,
             derived: Mutex::default(),
         }
+    }
+
+    /// The same surface, for the background: how many hold *this* one says
+    /// whether a frame shows it (`effects`).
+    fn apart(&self) -> Arc<Surface> {
+        Arc::new(Surface {
+            id: self.id,
+            line: self.line,
+            tiles: self.tiles.clone(),
+            data: self.data.clone(),
+            object: self.object,
+            size: self.size,
+            edits: self.edits.clone(),
+            derived: Mutex::default(),
+        })
+    }
+
+    /// Whether `other`'s pixels lie where this one's do.
+    fn same_box(&self, other: &Surface) -> bool {
+        self.size == other.size && self.object == other.object
     }
 
     fn derived(&self) -> MutexGuard<'_, Vec<Arc<Surface>>> {
