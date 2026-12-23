@@ -142,24 +142,39 @@ busy machine (load 16), so the milliseconds are upper bounds; the sizes are exac
 rdom's own work on the largest is about 0.2 s, of which decoding is in the background; the 1.4–2.5 s seen in the
 viewer is mostly the bytes getting to the terminal. The app does nothing else while a frame draws and is written.
 
+**The rule (decided 2026-12-23): no step may make a picture look worse.** A picture is shown with every pixel the
+screen has room for, up to its own. Pixels are left out only where several fall on one screen pixel. 0.7.0 breaks this
+in two places, both found while discussing this plan:
+
+- A box is sent at 2 M pixels at most. 120 × 40 cells of 14 × 34 pixels are 2.3 M already; a full 6K screen is 20 M.
+- A box over 297 columns or rows, the most the placeholders can number, is half blocks. An 8000 × 6000 picture at its
+  natural size is 1000 × 375 cells, so one in a scrolling `<div>` never shows real pixels.
+
 In order:
 
-1. **Send less** (speed). Only the part of the box the picture covers: `contain` sends its empty strips, most of a
-   portrait's 10.7 MB. No alpha channel for an opaque picture (`f=24`, a quarter less). zlib (`o=z`): level 1 made
-   4–5 MB of 10.7 in 30–40 ms. First check what kitty, Ghostty and iTerm2 each accept.
-2. **Do not hold up the app** (speed). Fit, compress and encode on the loader's threads, half blocks showing until the
-   pixels are ready; write an upload in parts between frames, so keys are answered meanwhile. Virtual clocks wait, as
-   for loading. This changes the frame order: a design note first, with its races.
-3. **Keep less** (`IMG-MEMORY-1`). After loading, keep the natural size and a copy of at most what a terminal is sent
-   (2 M pixels, 8 MB; the 5000 × 3333 photo is 67 MB now), and load again when a box needs more. Pictures from
-   `set_image` stay the app's.
-4. **Scrolling and small changes** (speed). Sample a picture's half blocks once for its box, not again at each scroll
-   step; new pixels of the same size repaint without laying out.
-5. **Rough edges.** A selection tints a picture; `TINT-SAME-COLOR-1`; `FLEX-RATIO-1`; an inline `<img>` with a percentage
-   height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
+1. **Full sharpness at any size.** Send a box as tiles, each its own image of whole cells: those that show, then those
+   just outside, freed when far away. No cap on a box's pixels; the terminal's storage (320 MB in kitty) bounds the
+   tiles held. A picture drawn larger than its pixels is scaled smoothly here, not by the terminal, or tile edges
+   would show as seams.
+2. **Send fewer bytes, the same pixels.** Only the part of the box the picture covers; no alpha channel for an opaque
+   picture (`f=24`); zlib (`o=z`; level 1 made 4-5 MB of 10.7 in 30-40 ms). On the same machine, hand over a temporary
+   file or shared memory (`t=t`, `t=s`) where the terminal confirms it can read one. First check what kitty, Ghostty and
+   iTerm2 each accept.
+3. **Do not hold up the app.** Fit, compress and encode on the loader's threads, half blocks showing until a tile is
+   ready; write tiles between frames, so keys are answered meanwhile. Virtual clocks wait, as for loading. This changes
+   the frame order: a design note first, with its races.
+4. **Memory without loss** (`IMG-MEMORY-1`). Opaque pictures as RGB, a quarter less. A picture whose boxes are all
+   smaller than it keeps its file's bytes and the pixels they need, and is decoded again, in the background, when one
+   grows. One shown at full size keeps all its pixels. Pictures from `set_image` stay the app's.
+5. **Scrolling and small changes.** Sample a picture's half blocks once for its box, not again at each scroll step; new
+   pixels of the same size repaint without laying out.
+6. **Rough edges, all of them.** A selection tints a picture; `TINT-SAME-COLOR-1`; `FLEX-RATIO-1`; an inline `<img>` with
+   a percentage height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
    (DIVERGENCES).
 
 Later, not in a patch: animated GIFs, `srcset`, tmux passthrough, sixel.
 
-**Done when:** the largest photo is on screen in iTerm2 in under 0.5 s; no frame holds up input for more than 50 ms; a
-loaded picture keeps at most 8 MB; each with a benchmark or test that fails if it regresses.
+**Done when:** an 8000 × 6000 picture in a scrolling `<div>` shows its own pixels wherever it is scrolled; the largest
+test photo in a 120 × 40 box is on screen in iTerm2 in under 0.5 s; no frame holds up input for more than 50 ms; a
+picture shown small keeps only its file and the pixels it shows; each with a benchmark or test that fails if it
+regresses.
