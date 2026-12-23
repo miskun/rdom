@@ -10,9 +10,10 @@ use super::capture::{invalid, profile, with_suffix};
 use super::methods::json;
 use super::{RpcError, code};
 use crate::app::CaptureApp;
-use crate::capture::Grid;
+use crate::profile::Profile;
 use crate::query::fit;
-use crate::raster::{Raster, render, sheet::sheet};
+use crate::raster::sheet::{self, Tile};
+use crate::raster::{Raster, render};
 use crate::session::Session;
 use crate::variants::stress::Rewrite;
 use crate::variants::whatif::Candidate;
@@ -112,11 +113,14 @@ fn settle() -> u64 {
     500
 }
 
-/// `grid` as a PNG, base64.
-fn png_of(grid: &Grid, images: &Images) -> Result<String, RpcError> {
-    let profile = profile(images.profile.as_deref())?;
-    let image = render(grid, Raster::new(&profile, images.scale.unwrap_or(1))?)?;
-    Ok(base64(&image.png()))
+impl Images {
+    fn profile(&self) -> Result<Profile, RpcError> {
+        profile(self.profile.as_deref())
+    }
+
+    fn raster<'a>(&self, profile: &'a Profile) -> Result<Raster<'a>, RpcError> {
+        Ok(Raster::new(profile, self.scale.unwrap_or(1))?)
+    }
 }
 
 pub(crate) fn mark<A: CaptureApp>(
@@ -137,12 +141,21 @@ pub(crate) fn whatif<A: CaptureApp>(
     session: &Session<A>,
     p: WhatifParams,
 ) -> Result<Value, RpcError> {
-    let outcomes = session.whatif(&p.candidates, p.settle_ms, p.audit.as_ref())?;
+    let profile = p.png.as_ref().map(Images::profile).transpose()?;
+    let how = match (&p.png, &profile) {
+        (Some(images), Some(profile)) => Some(images.raster(profile)?),
+        _ => None,
+    };
+    let outcomes = session.whatif_drawn(&p.candidates, p.settle_ms, p.audit.as_ref(), how)?;
     let mut answer = Vec::with_capacity(outcomes.len());
     for o in &outcomes {
         let mut v = json(o)?;
-        if let (Some(images), Some(grid)) = (&p.png, &o.grid) {
-            v["png"] = Value::String(png_of(grid, images)?);
+        if let (Some(how), Some(grid)) = (how, &o.grid) {
+            let mut image = render(grid, how)?;
+            if let Some(pictures) = &o.pictures {
+                pictures.draw(&mut image, (0, 0), how);
+            }
+            v["png"] = Value::String(base64(&image.png()));
         }
         answer.push(v);
     }
@@ -155,10 +168,19 @@ pub(crate) fn matrix<A: CaptureApp>(
     session: &Session<A>,
     p: MatrixParams,
 ) -> Result<Value, RpcError> {
-    let variants = session.matrix(&p.axes, p.settle_ms)?;
-    let tiles: Vec<(String, &Grid)> = variants
+    let images = p.png.unwrap_or_default();
+    let profile = images.profile()?;
+    let how = images.raster(&profile)?;
+    let variants = session.matrix_drawn(&p.axes, p.settle_ms, Some(how))?;
+    let tiles: Vec<Tile<'_>> = variants
         .iter()
-        .filter_map(|v| Some((v.label.clone(), v.grid.as_ref()?)))
+        .filter_map(|v| {
+            Some(Tile {
+                label: v.label.clone(),
+                grid: v.grid.as_ref()?,
+                pictures: v.pictures.as_ref(),
+            })
+        })
         .collect();
     let columns = p
         .columns
@@ -166,12 +188,7 @@ pub(crate) fn matrix<A: CaptureApp>(
         .max(1);
     let mut answer = serde_json::json!({ "variants": json(&variants)? });
     if !tiles.is_empty() {
-        let images = p.png.unwrap_or_default();
-        let profile = profile(images.profile.as_deref())?;
-        let image = render(
-            &sheet(&tiles, columns),
-            Raster::new(&profile, images.scale.unwrap_or(1))?,
-        )?;
+        let image = sheet::draw(&tiles, columns, how)?;
         let bytes = image.png();
         let mut s = serde_json::json!({
             "profile": profile.name, "columns": columns,
@@ -252,21 +269,22 @@ pub(crate) struct FilmParams {
 }
 
 pub(crate) fn film<A: CaptureApp>(session: &Session<A>, p: FilmParams) -> Result<Value, RpcError> {
-    let film = session.film(&p.request)?;
+    let profile = p.filmstrip.as_ref().map(Images::profile).transpose()?;
+    let how = match (&p.filmstrip, &profile) {
+        (Some(images), Some(profile)) => Some(images.raster(profile)?),
+        _ => None,
+    };
+    let film = session.film_drawn(&p.request, how)?;
     let mut answer = json(&film)?;
     let write = |path: PathBuf, bytes: &[u8]| -> Result<String, RpcError> {
         std::fs::write(&path, bytes)
             .map_err(|e| RpcError::new(code::IO, format!("writing {}: {e}", path.display())))?;
         Ok(path.display().to_string())
     };
-    if let Some(images) = &p.filmstrip {
+    if let Some(how) = how {
         let tiles = strip(&film);
-        let profile = profile(images.profile.as_deref())?;
         let columns = (tiles.len() as f64).sqrt().ceil() as usize;
-        let image = render(
-            &sheet(&tiles, columns),
-            Raster::new(&profile, images.scale.unwrap_or(1))?,
-        )?;
+        let image = sheet::draw(&tiles, columns, how)?;
         let bytes = image.png();
         answer["filmstrip"] = match &p.out {
             Some(out) => serde_json::json!({ "file": write(with_suffix(out, ".png"), &bytes)? }),
@@ -287,21 +305,16 @@ pub(crate) fn film<A: CaptureApp>(session: &Session<A>, p: FilmParams) -> Result
     Ok(answer)
 }
 
-/// At most 24 of a film's frames, evenly spaced, the last always among
-/// them (the end state), each labelled by its time.
-fn strip(film: &crate::motion::Film) -> Vec<(String, &Grid)> {
-    let n = film.grids.len();
-    let every = n.div_ceil(24).max(1);
-    let mut picks: Vec<usize> = (0..n).step_by(every).collect();
-    if n > 0 && picks.last() != Some(&(n - 1)) {
-        if picks.len() == 24 {
-            picks.pop();
-        }
-        picks.push(n - 1);
-    }
-    picks
+/// The filmstrip of `film`, each frame labelled by its time.
+fn strip(film: &crate::motion::Film) -> Vec<Tile<'_>> {
+    sheet::filmstrip(film.grids.len())
         .into_iter()
-        .map(|i| (format!("{} ms", film.frames[i].t_ms), &film.grids[i]))
+        .enumerate()
+        .map(|(k, i)| Tile {
+            label: format!("{} ms", film.frames[i].t_ms),
+            grid: &film.grids[i],
+            pictures: film.pictures.get(k),
+        })
         .collect()
 }
 

@@ -457,7 +457,7 @@ fn environments_read_partially_from_json() {
 
 // ── protocol ──
 
-fn call(s: &mut Session<Page>, line: &str) -> serde_json::Value {
+fn call<A: CaptureApp>(s: &mut Session<A>, line: &str) -> serde_json::Value {
     let r = handle_line(s, line).expect("a request gets a response");
     serde_json::to_value(r).unwrap()
 }
@@ -1372,6 +1372,16 @@ impl CaptureApp for Pictures {
         let over = dom.create_element("img");
         dom.set_attribute(over, "id", "b")?;
         dom.append_child(root, over)?;
+        use rdom_tui::runtime::builtins::canvas::{set_paint, set_pixels};
+        for (id, drawn) in [("c", true), ("cells", false)] {
+            let canvas = dom.create_element("canvas");
+            dom.set_attribute(canvas, "id", id)?;
+            dom.append_child(root, canvas)?;
+            match drawn {
+                true => set_pixels(&mut dom, canvas, |_, px| px.fill([9, 200, 9, 255])),
+                false => set_paint(&mut dom, canvas, |_, _| {}),
+            }
+        }
         match fixture {
             Some("no-src") => {}
             Some("no-src-alt") => dom.set_attribute(img, "alt", "words")?,
@@ -1397,7 +1407,7 @@ impl CaptureApp for Pictures {
             }
         }
         let css = "#i { display: block; width: 2; height: 1; background: #00ff00; }
-            #b { display: none; }";
+            #b, canvas { display: none; }";
         let more = fixture.filter(|f| f.contains('{')).unwrap_or_default();
         Ok(env.app(dom, rdom_css::from_css(&format!("{css} {more}")))?)
     }
@@ -1448,6 +1458,76 @@ fn a_screenshot_draws_a_pictures_pixels_where_the_terminal_does() {
         s.capture(&layers).unwrap().meta.grid_hash
     };
     assert_eq!(hash(&s), hash(&blocks));
+}
+
+/// The base64 PNG at `pointer` of `r`, decoded: its width and RGB bytes.
+fn decoded(r: &serde_json::Value, pointer: &str) -> (usize, Vec<u8>) {
+    let text = r
+        .pointer(pointer)
+        .and_then(|v| v.as_str())
+        .unwrap_or_else(|| panic!("no image at {pointer}: {r}"));
+    let digit = |b: u8| match b {
+        b'A'..=b'Z' => b - b'A',
+        b'a'..=b'z' => b - b'a' + 26,
+        b'0'..=b'9' => b - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let mut bytes = Vec::new();
+    for four in text.trim_end_matches('=').as_bytes().chunks(4) {
+        let n = four.iter().fold(0u32, |n, &b| n << 6 | u32::from(digit(b)));
+        let n = n << (6 * (4 - four.len()));
+        bytes.extend(&n.to_be_bytes()[1..four.len()]);
+    }
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().unwrap();
+    let mut rgb = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut rgb).unwrap();
+    rgb.truncate(info.buffer_size());
+    (info.width as usize, rgb)
+}
+
+/// Images of several frames, and of forks, show the pixels the PNG view
+/// does: `whatif`'s, each tile of `matrix`'s sheet, of `film`'s filmstrip.
+#[test]
+fn sheets_and_forks_draw_a_pictures_pixels() {
+    let mut s = pictures(drawing_pixels(), "");
+    let shown = shot(&s);
+    let (w, h) = (shown.width() as usize, shown.height() as usize);
+    // The frame drawn with its corner at pixel (x, y) of the image.
+    let same = |(width, rgb): &(usize, Vec<u8>), (x, y): (usize, usize)| {
+        (0..h).all(|dy| {
+            let at = ((y + dy) * width + x) * 3;
+            let row = &shown.pixels()[dy * w..(dy + 1) * w];
+            rgb[at..at + w * 3] == *row.concat()
+        })
+    };
+
+    let r = call(
+        &mut s,
+        r#"{"jsonrpc":"2.0","id":1,"method":"whatif","params":{"settle_ms":0,"png":{},"candidates":[{"name":"as it is","steps":[]}]}}"#,
+    );
+    assert!(same(&decoded(&r, "/result/outcomes/0/png"), (0, 0)));
+
+    let r = call(
+        &mut s,
+        r#"{"jsonrpc":"2.0","id":2,"method":"matrix","params":{"settle_ms":0,"columns":2,"axes":[[{"color_scheme":"dark"},{"color_scheme":"light"},{"reduced_motion":true}]]}}"#,
+    );
+    let sheet = decoded(&r, "/result/sheet/base64");
+    // A column and a row between slots, a label line over each.
+    for at in [(0, 16), (w + 8, 16), (0, h + 48)] {
+        assert!(same(&sheet, at), "the tile at {at:?}");
+    }
+
+    let r = call(
+        &mut s,
+        r#"{"jsonrpc":"2.0","id":3,"method":"film","params":{"ms":100,"step_ms":50,"filmstrip":{}}}"#,
+    );
+    let strip = decoded(&r, "/result/filmstrip/base64");
+    for at in [(0, 16), (w + 8, 16), (0, h + 48)] {
+        assert!(same(&strip, at), "the frame at {at:?}");
+    }
 }
 
 #[test]
@@ -1515,6 +1595,33 @@ fn explain_says_what_a_picture_shows_and_why() {
     assert_picture(&p, "nothing", "ready", "16 colors");
     let p = picture(few(Depth::Ansi256), "");
     assert_picture(&p, "half-blocks", "ready", "24-bit color");
+}
+
+/// A `<canvas>` drawn in pixels has a picture too; one drawn in cells has
+/// none.
+#[test]
+fn explain_says_what_a_canvas_shows_and_why() {
+    let explain = |env, css: &str, select: &str| {
+        let mut s = pictures(env, css);
+        let request = format!(
+            r##"{{"jsonrpc":"2.0","id":1,"method":"explain","params":{{"select":"{select}"}}}}"##
+        );
+        call(&mut s, &request)["result"]["picture"].clone()
+    };
+    let css = "canvas { display: block; width: 3; height: 2 }";
+    let p = explain(drawing_pixels(), css, "#c");
+    assert_eq!(p, serde_json::json!({"status": "ready", "shows": "pixels"}));
+    let p = explain(small(), css, "#c");
+    assert_picture(&p, "half-blocks", "ready", "images: half-blocks");
+    let few = Environment {
+        color_depth: Depth::Ansi16,
+        ..drawing_pixels()
+    };
+    let p = explain(few, css, "#c");
+    assert_picture(&p, "nothing", "ready", "16 colors");
+    let p = explain(drawing_pixels(), "#i { color: red }", "#c");
+    assert_picture(&p, "nothing", "ready", "no box");
+    assert!(explain(drawing_pixels(), css, "#cells").is_null());
 }
 
 /// Without a picture its `alt` shows, if it has one.

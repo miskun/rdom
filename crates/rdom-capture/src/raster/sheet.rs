@@ -2,23 +2,88 @@
 //! line, for `matrix` — composed in cells and drawn by the same
 //! rasterizer, so it has its limits and its determinism.
 
+use super::{Image, Pictures, Raster, RasterError, render};
 use crate::capture::{Attr, ColorValue, Grid, Run};
+
+/// One tile of a sheet drawn as an image.
+pub(crate) struct Tile<'a> {
+    pub label: String,
+    pub grid: &'a Grid,
+    pub pictures: Option<&'a Pictures>,
+}
+
+/// The [`sheet`] of `tiles` drawn as `how`, each tile's pictures over its
+/// grid.
+pub(crate) fn draw(
+    tiles: &[Tile<'_>],
+    columns: usize,
+    how: Raster<'_>,
+) -> Result<Image, RasterError> {
+    let grids: Vec<(String, &Grid)> = tiles.iter().map(|t| (t.label.clone(), t.grid)).collect();
+    let mut img = render(&sheet(&grids, columns), how)?;
+    let slots = Slots::of(&grids, columns);
+    for (k, tile) in tiles.iter().enumerate() {
+        if let Some(pictures) = tile.pictures {
+            let (x, y) = slots.at(k);
+            pictures.draw(&mut img, (x as u32, y as u32 + 1), how);
+        }
+    }
+    Ok(img)
+}
+
+/// Where a sheet's tiles are: each in a slot as large as the largest tile
+/// plus its label line, one blank column and row between slots.
+struct Slots {
+    columns: usize,
+    w: u16,
+    h: u16,
+}
+
+impl Slots {
+    fn of(tiles: &[(String, &Grid)], columns: usize) -> Self {
+        Slots {
+            columns: columns.clamp(1, tiles.len().max(1)),
+            w: tiles.iter().map(|(_, g)| g.width).max().unwrap_or(0),
+            h: tiles.iter().map(|(_, g)| g.height).max().unwrap_or(0) + 1,
+        }
+    }
+
+    /// The cell of slot `k`'s label.
+    fn at(&self, k: usize) -> (usize, usize) {
+        (
+            (k % self.columns) * (usize::from(self.w) + 1),
+            (k / self.columns) * (usize::from(self.h) + 1),
+        )
+    }
+}
+
+/// Which of a film's `n` frames its filmstrip shows: at most 24, evenly
+/// spaced, the last always among them (the end state).
+pub(crate) fn filmstrip(n: usize) -> Vec<usize> {
+    let every = n.div_ceil(24).max(1);
+    let mut picks: Vec<usize> = (0..n).step_by(every).collect();
+    if n > 0 && picks.last() != Some(&(n - 1)) {
+        if picks.len() == 24 {
+            picks.pop();
+        }
+        picks.push(n - 1);
+    }
+    picks
+}
 
 /// `tiles` (each a label and a grid) laid out `columns` to a row, each in
 /// a slot as large as the largest tile plus its label line, one blank
 /// column and row between slots.
 pub fn sheet(tiles: &[(String, &Grid)], columns: usize) -> Grid {
-    let columns = columns.clamp(1, tiles.len().max(1));
-    let slot_w = tiles.iter().map(|(_, g)| g.width).max().unwrap_or(0);
-    let slot_h = tiles.iter().map(|(_, g)| g.height).max().unwrap_or(0) + 1;
+    let slots = Slots::of(tiles, columns);
+    let (columns, slot_w, slot_h) = (slots.columns, slots.w, slots.h);
     let rows_of_tiles = tiles.len().div_ceil(columns);
     let width = (slot_w as usize * columns + columns.saturating_sub(1)).min(usize::from(u16::MAX));
     let height = (usize::from(slot_h) * rows_of_tiles + rows_of_tiles.saturating_sub(1))
         .min(usize::from(u16::MAX));
     let mut rows: Vec<Vec<Run>> = vec![Vec::new(); height];
     for (k, (label, grid)) in tiles.iter().enumerate() {
-        let x0 = (k % columns) * (usize::from(slot_w) + 1);
-        let y0 = (k / columns) * (usize::from(slot_h) + 1);
+        let (x0, y0) = slots.at(k);
         let fits = |x: usize, w: usize| x + w <= width;
         // The label: bold, cut to the slot's width.
         let mut text = String::new();
