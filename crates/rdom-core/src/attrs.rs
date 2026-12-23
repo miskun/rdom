@@ -87,24 +87,13 @@ impl<Ext: 'static> Dom<Ext> {
         self.fire_mutation(Mutation::ClassChanged { id, added, removed });
     }
 
-    /// Write the `class` attribute string from the current
-    /// `classes` BTreeSet. Called by `add_class`/`remove_class`/
-    /// `toggle_class`/`replace_class` to maintain the reverse
-    /// half of the round-trip with `set_attribute("class", _)`.
-    /// Joins tokens with single spaces — iteration is
-    /// alphabetic per the BTreeSet ordering, which is a
-    /// pre-existing iteration-order divergence from browsers
-    /// (documented in [`crate::token_list::DomTokenList`]).
-    fn sync_class_attribute_from_class_list(&mut self, id: NodeId) {
-        let new_attr: String = match self.get_node(id) {
-            Some(node) => match &node.data {
-                NodeData::Element { classes, .. } => {
-                    classes.iter().cloned().collect::<Vec<_>>().join(" ")
-                }
-                _ => return,
-            },
-            None => return,
-        };
+    /// Write the `class` attribute as its tokens, in order, changed by
+    /// `edit`: the reverse half of the round-trip with
+    /// `set_attribute("class", _)`, for `add_class` / `remove_class` /
+    /// `toggle_class` / `replace_class`. No tokens: no attribute.
+    fn edit_class_attribute(&mut self, id: NodeId, edit: impl FnOnce(&mut Vec<String>)) {
+        let mut tokens: Vec<String> = self.class_list(id).map(str::to_string).collect();
+        edit(&mut tokens);
         // Write directly to attrs without going back through
         // `set_attribute` — that would loop through
         // sync_class_list_from_attribute_value. The attribute
@@ -114,10 +103,10 @@ impl<Ext: 'static> Dom<Ext> {
         if let Some(node) = self.node_mut_or_err(id).ok()
             && let NodeData::Element { attrs, .. } = &mut node.data
         {
-            if new_attr.is_empty() {
+            if tokens.is_empty() {
                 attrs.remove("class");
             } else {
-                attrs.insert("class".to_string(), new_attr);
+                attrs.insert("class".to_string(), tokens.join(" "));
             }
         }
     }
@@ -143,6 +132,9 @@ impl<Ext: 'static> Dom<Ext> {
             && let Some(prev) = &removed
         {
             self.indexes.unregister_id(id, prev);
+        }
+        if key == "class" {
+            self.sync_class_list_from_attribute_value(id, "");
         }
         if removed.is_some() {
             self.fire_mutation(Mutation::AttributeChanged {
@@ -187,6 +179,9 @@ impl<Ext: 'static> Dom<Ext> {
             self.indexes.unregister_id(id, prev);
         }
         // else: added as empty string — empty ids are ignored by indexer.
+        if key == "class" {
+            self.sync_class_list_from_attribute_value(id, "");
+        }
         let (old, new) = if was_present {
             (prev_value.clone(), None)
         } else {
@@ -237,7 +232,7 @@ impl<Ext: 'static> Dom<Ext> {
         };
         if inserted {
             self.indexes.register_class(id, class);
-            self.sync_class_attribute_from_class_list(id);
+            self.edit_class_attribute(id, |list| list.push(class.to_string()));
             self.fire_mutation(Mutation::ClassChanged {
                 id,
                 added: vec![class.to_string()],
@@ -259,7 +254,7 @@ impl<Ext: 'static> Dom<Ext> {
         };
         if removed {
             self.indexes.unregister_class(id, class);
-            self.sync_class_attribute_from_class_list(id);
+            self.edit_class_attribute(id, |list| list.retain(|c| c != class));
             self.fire_mutation(Mutation::ClassChanged {
                 id,
                 added: vec![],
@@ -288,7 +283,7 @@ impl<Ext: 'static> Dom<Ext> {
         };
         if removed {
             self.indexes.unregister_class(id, class);
-            self.sync_class_attribute_from_class_list(id);
+            self.edit_class_attribute(id, |list| list.retain(|c| c != class));
             self.fire_mutation(Mutation::ClassChanged {
                 id,
                 added: vec![],
@@ -296,7 +291,7 @@ impl<Ext: 'static> Dom<Ext> {
             });
         } else if added {
             self.indexes.register_class(id, class);
-            self.sync_class_attribute_from_class_list(id);
+            self.edit_class_attribute(id, |list| list.push(class.to_string()));
             self.fire_mutation(Mutation::ClassChanged {
                 id,
                 added: vec![class.to_string()],
@@ -333,7 +328,18 @@ impl<Ext: 'static> Dom<Ext> {
         if swapped {
             self.indexes.unregister_class(id, old);
             self.indexes.register_class(id, new);
-            self.sync_class_attribute_from_class_list(id);
+            self.edit_class_attribute(id, |list| {
+                // DOM "replace" on an ordered set (Infra §5.1.2): the first
+                // of the two takes the new name, the other goes.
+                if let Some(at) = list.iter().position(|c| c == old || c == new) {
+                    list[at] = new.to_string();
+                    let mut k = 0;
+                    list.retain(|c| {
+                        k += 1;
+                        k - 1 == at || (c != old && c != new)
+                    });
+                }
+            });
             self.fire_mutation(Mutation::ClassChanged {
                 id,
                 added: vec![new.to_string()],
@@ -343,14 +349,15 @@ impl<Ext: 'static> Dom<Ext> {
         Ok(swapped)
     }
 
-    /// Iterate class tokens in alphabetic order. Allocates nothing (the
-    /// cascade asks once per element and pseudo-element it matches).
+    /// The class tokens in the order the `class` attribute has them, each
+    /// once (DOM §7.1). Allocates nothing (the cascade asks once per element
+    /// and pseudo-element it matches).
     pub fn class_list(&self, id: NodeId) -> impl Iterator<Item = &str> {
-        let classes = match self.get_node(id).map(|n| &n.data) {
-            Some(NodeData::Element { classes, .. }) => Some(classes),
-            _ => None,
-        };
-        classes.into_iter().flatten().map(String::as_str)
+        let text = self.get_attribute(id, "class").unwrap_or_default();
+        text.split_whitespace()
+            .enumerate()
+            .filter(|&(k, class)| !text.split_whitespace().take(k).any(|c| c == class))
+            .map(|(_, class)| class)
     }
 }
 
@@ -487,14 +494,74 @@ mod tests {
     }
 
     #[test]
-    fn class_list_alpha_order() {
+    fn classes_keep_their_order() {
+        // DOM §7.1: an ordered set. The attribute is what was written
+        // until the list changes it, then the list, one space between.
         let mut dom: Dom = Dom::new();
         let el = dom.create_element("div");
+        let list = |dom: &Dom| dom.class_list(el).collect::<Vec<_>>().join(",");
         dom.add_class(el, "zeta").unwrap();
         dom.add_class(el, "alpha").unwrap();
         dom.add_class(el, "mu").unwrap();
-        let list: Vec<&str> = dom.class_list(el).collect();
-        assert_eq!(list, vec!["alpha", "mu", "zeta"]);
+        assert_eq!(list(&dom), "zeta,alpha,mu");
+        assert_eq!(dom.get_attribute(el, "class"), Some("zeta alpha mu"));
+
+        dom.set_attribute(el, "class", " b a  b c ").unwrap();
+        assert_eq!(list(&dom), "b,a,c");
+        assert_eq!(dom.get_attribute(el, "class"), Some(" b a  b c "));
+        dom.add_class(el, "d").unwrap();
+        assert_eq!(dom.get_attribute(el, "class"), Some("b a c d"));
+        dom.remove_class(el, "a").unwrap();
+        dom.toggle_class(el, "a").unwrap();
+        assert_eq!(list(&dom), "b,c,d,a");
+        assert_eq!(dom.outer_markup(el), r#"<div class="b c d a"></div>"#);
+    }
+
+    #[test]
+    fn the_same_classes_in_another_order_are_a_change_of_the_list_alone() {
+        let mut dom: Dom = Dom::new();
+        let el = dom.create_element("div");
+        dom.set_attribute(el, "class", "a b").unwrap();
+        dom.set_attribute(el, "class", "b a").unwrap();
+        assert_eq!(dom.class_list(el).collect::<Vec<_>>(), ["b", "a"]);
+    }
+
+    /// DOM §7.1 `replace(token, newToken)` over "ordered set" (Infra §5.1.2
+    /// "replace"): the first of the two takes the new name, the other goes.
+    #[test]
+    fn a_replaced_class_keeps_its_place() {
+        for (from, old, new, to) in [
+            ("a b c", "b", "x", "a x c"),
+            ("a b c", "a", "c", "c b"),
+            ("a b c", "c", "a", "a b"),
+            ("a b c", "b", "b", "a b c"),
+        ] {
+            let mut dom: Dom = Dom::new();
+            let el = dom.create_element("div");
+            dom.set_attribute(el, "class", from).unwrap();
+            assert!(dom.replace_class(el, old, new).unwrap());
+            assert_eq!(dom.get_attribute(el, "class"), Some(to), "{old} -> {new}");
+            assert!(dom.validate().is_empty());
+            let root = dom.root();
+            dom.append_child(root, el).unwrap();
+            for name in to.split(' ') {
+                assert_eq!(dom.get_elements_by_class_name(root, name), [el]);
+            }
+        }
+    }
+
+    /// DOM §4.9 "class": without the attribute there are no classes.
+    #[test]
+    fn removing_the_attribute_removes_the_classes() {
+        let mut dom: Dom = Dom::new();
+        let el = dom.create_element("div");
+        dom.set_attribute(el, "class", "a b").unwrap();
+        assert!(dom.remove_attribute(el, "class").unwrap());
+        assert_eq!(dom.class_list(el).count(), 0);
+        dom.set_attribute(el, "class", "a").unwrap();
+        assert!(!dom.toggle_attribute(el, "class").unwrap());
+        assert!(!dom.has_class(el, "a"));
+        assert!(dom.validate().is_empty());
     }
 
     #[test]

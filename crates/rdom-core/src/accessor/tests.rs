@@ -132,12 +132,8 @@ fn noderef_mutation_via_nodemut() {
     dom.node_mut(el).set_attribute("class", "hero").unwrap();
     dom.node_mut(el).add_class("active").unwrap();
     // Per WHATWG DOM, classList changes round-trip through
-    // `get_attribute("class")`. Tokens iterate alphabetically
-    // (a documented divergence — see
-    // `crate::token_list::DomTokenList`), so after
-    // `add_class("active")` on top of `set_attribute("class",
-    // "hero")` the attribute reads "active hero".
-    assert_eq!(dom.node(el).get_attribute("class"), Some("active hero"));
+    // `get_attribute("class")`, in the order they were added.
+    assert_eq!(dom.node(el).get_attribute("class"), Some("hero active"));
     assert!(dom.node(el).has_class("active"));
     assert!(dom.node(el).has_class("hero"));
 }
@@ -210,7 +206,7 @@ fn class_list_returns_dom_token_list_snapshot() {
     assert!(list.contains("bar"));
     assert!(!list.contains("baz"));
     let collected: Vec<&str> = list.iter().collect();
-    assert_eq!(collected, ["bar", "foo"]); // BTreeSet ordering (documented divergence)
+    assert_eq!(collected, ["foo", "bar"]);
 }
 
 #[test]
