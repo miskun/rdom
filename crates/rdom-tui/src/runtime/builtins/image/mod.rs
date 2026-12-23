@@ -241,8 +241,18 @@ fn is_img(dom: &Dom<TuiExt>, id: NodeId) -> bool {
 }
 
 fn store(dom: &mut TuiDom, img: NodeId, slot: Option<Rc<ImageSlot>>) {
+    let size = |slot: &Rc<ImageSlot>| (slot.data.width, slot.data.height);
+    let new = slot.as_ref().map(size);
+    let mut old = None;
     if let Some(ext) = dom.node_mut(img).ext_mut() {
-        ext.image = slot;
+        old = std::mem::replace(&mut ext.image, slot);
+    }
+    // Its styles and its box do not hang on the pixels.
+    if new.is_some() && old.as_ref().map(size) == new {
+        if let Some(tracker) = crate::runtime::style_flush::published_tracker(dom) {
+            tracker.mark_drawing();
+        }
+        return;
     }
     // No mutation record says so: the `App`'s tracker is told, which
     // restyles it (its `alt` text comes or goes), lays out and paints.

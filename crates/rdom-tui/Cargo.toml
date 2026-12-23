@@ -75,6 +75,10 @@ regex = "1"
 # WebP and GIF add `image-webp`, `gif` and `color_quant`. Only the four formats browsers and terminals share.
 image = { version = "0.25.8", optional = true, default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
+# Deflate for pictures sent through the terminal's input (the graphics
+# protocol's `o=z`). Pure Rust; `image` and arboard pull it in too.
+miniz_oxide = { version = "0.8.8", default-features = false, features = ["with-alloc"] }
+
 # rdom reads terminal input itself on Unix (`runtime::input`): `poll` +
 # `read` on the terminal, and the SIGWINCH self-pipe crossterm's reader
 # used. Both already in the tree through crossterm; rustix's `event`

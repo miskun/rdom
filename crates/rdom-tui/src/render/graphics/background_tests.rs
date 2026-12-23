@@ -18,8 +18,8 @@ use crate::runtime::builtins::image::ImageData;
 struct Model {
     /// The red of each image's first pixel, by id.
     images: BTreeMap<u32, u8>,
-    /// The image being sent in parts, and that red.
-    partial: Option<(u32, u8)>,
+    /// The image being sent in parts, and its data so far.
+    partial: Option<(u32, String)>,
     /// The image each cell names.
     cells: BTreeMap<(u16, u16), Option<u32>>,
     at: (u16, u16),
@@ -80,18 +80,16 @@ impl Model {
         match keys.get("a").copied() {
             Some("t") => {
                 assert_eq!(self.partial, None, "sent between two parts");
-                let red = if keys.get("t") == Some(&"t") {
+                if keys.get("t") == Some(&"t") {
                     let path = PathBuf::from(String::from_utf8(unbase64(data)).unwrap());
                     let red = std::fs::read(&path).unwrap()[0];
                     std::fs::remove_file(path).unwrap();
-                    red
-                } else {
-                    unbase64(&data[..4])[0]
-                };
-                match keys.get("m") {
-                    Some(&"1") => self.partial = Some((id.unwrap(), red)),
-                    _ => self.come(id.unwrap(), red),
+                    self.come(id.unwrap(), red);
+                    return;
                 }
+                assert_eq!(keys.get("o"), Some(&"z"), "one color");
+                self.partial = Some((id.unwrap(), data.into()));
+                self.end(keys["m"]);
             }
             Some("d") => {
                 let id = id.unwrap();
@@ -106,13 +104,20 @@ impl Model {
             }
             Some("p") => assert_eq!(self.partial, None),
             None => {
-                let (id, red) = self.partial.expect("a part of something");
-                if keys["m"] == "0" {
-                    self.partial = None;
-                    self.come(id, red);
-                }
+                let (_, all) = self.partial.as_mut().expect("a part of something");
+                all.push_str(data);
+                self.end(keys["m"]);
             }
             a => panic!("{a:?}"),
+        }
+    }
+
+    /// The last part came, unless there are `more`.
+    fn end(&mut self, more: &str) {
+        if more == "0" {
+            let (id, data) = self.partial.take().unwrap();
+            let pixels = miniz_oxide::inflate::decompress_to_vec_zlib(&unbase64(&data));
+            self.come(id, pixels.unwrap()[0]);
         }
     }
 
@@ -172,12 +177,14 @@ fn scene(make: fn(&Job) -> Made, files: Option<(&'static Files, &Path)>) -> Scen
     }
 }
 
-/// A picture of `line` in one color, `columns` × 60 cells, as many pixels
-/// as the terminal has.
+/// A picture of `line` in one red, its green and blue noise, which does not
+/// compress: `columns` × 60 cells, as many pixels as the terminal has.
 fn picture(line: u64, red: u8, columns: u16) -> Arc<Surface> {
     let (w, h) = (u32::from(columns) * 8, 60 * 16);
-    let rgba = [red, 0, 0, 255].repeat((w * h) as usize);
-    let data = ImageData::new(w, h, rgba).unwrap();
+    let next = |x: &u32| Some(x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
+    let noise = std::iter::successors(Some(7), next).take((w * h) as usize);
+    let rgba = noise.flat_map(|x| [red, (x >> 24) as u8, (x >> 16) as u8, 255]);
+    let data = ImageData::new(w, h, rgba.collect::<Vec<u8>>()).unwrap();
     Surface::new(
         line,
         data,

@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed — `rdom-tui`
 
 - **A picture is sharp at any size** (IMAGES 0.7.1). One over 297 cells a side was half blocks, and one over two million pixels, about 120 × 40 cells on a retina screen, was sent coarser than the screen. A large box is now sent as several images, each when a part of it shows, so a picture larger than the window can be scrolled in full detail. A `<canvas>` is drawn in the screen's pixels up to 32 million of them.
-- **A picture shows many times sooner** in a terminal on the same machine: `App::run` hands it over in a temporary file, which only this user can read and the terminal deletes, once the terminal has said that it can read one. Measured in iTerm2, a picture of 120 × 40 cells took 0.14 s this way and 2.3 s as before. Elsewhere, over SSH for one, pixels go through the terminal's input, an opaque picture's without their alpha.
+- **A picture shows many times sooner** in a terminal on the same machine: `App::run` hands it over in a temporary file, which only this user can read and the terminal deletes, once the terminal has said that it can read one. Measured in iTerm2, a picture of 120 × 40 cells took 0.14 s this way and 2.3 s as before. Elsewhere, over SSH for one, pixels go through the terminal's input, compressed without loss, an opaque picture's without their alpha.
 - **A large picture does not hold up the app** under `App::run` on Unix: it is made ready on threads and written between frames, a few milliseconds at a time, so keys are answered meanwhile. Until it is there its half blocks show, or, where an element's picture changes, the one before it, whole. The parts just outside what shows are sent ahead, by file, for scrolling. An app on a virtual clock, one that records, and one with its own event loop draw all a frame shows in that frame, as before.
 - A picture enlarged by the terminal is sent as its own pixels, not blended with their neighbours.
+- **Scrolling a picture costs less**: each part of it is averaged to half blocks once, not again at every step. `set_image` with a picture of the same size, a `src` that loads one, and `canvas::redraw` paint without styling or laying out.
 
 ## [0.7.0] - 2026-12-22
 

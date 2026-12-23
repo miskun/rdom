@@ -139,7 +139,8 @@ pub(super) struct DirtyState {
     pub(super) paint_dirty: bool,
     /// The selection or caret moved (`SelectionChanged`): paint draws
     /// the `::selection` overlay and the caret from `Dom::selection`,
-    /// so only a repaint is due. Consumed via `take_selection_dirty()`.
+    /// so only a repaint is due — as after `mark_drawing`. Consumed via
+    /// `take_selection_dirty()`.
     pub(super) selection_dirty: bool,
     /// Records observed since install — evidence that code changed the
     /// tree (`records_seen`, `P7G-TICK-TOUCHED-1`).
@@ -406,6 +407,12 @@ impl DirtyTracker {
         // Counted as a record is: the last layout no longer matches.
         state.records = state.records.wrapping_add(1);
         mark_style_dirty(dom, &mut state, id);
+    }
+
+    /// What an element draws changed, and nothing that styles or layout read
+    /// (new pixels of the same size): the next frame only paints.
+    pub(crate) fn mark_drawing(&self) {
+        self.inner.borrow_mut().selection_dirty = true;
     }
 
     /// `id`'s own selector state changed where no mutation record says

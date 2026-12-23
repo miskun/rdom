@@ -72,9 +72,13 @@ fn unbase64(s: &str) -> Vec<u8> {
     out
 }
 
-/// A payload as RGBA: an opaque image is sent without alpha.
-fn rgba(data: &str, rgb: bool) -> Vec<u8> {
-    let bytes = unbase64(data);
+/// A payload as RGBA: it may be compressed, and an opaque image is sent
+/// without alpha.
+fn rgba(data: &str, rgb: bool, zlib: bool) -> Vec<u8> {
+    let bytes = match zlib {
+        true => miniz_oxide::inflate::decompress_to_vec_zlib(&unbase64(data)).unwrap(),
+        false => unbase64(data),
+    };
     match rgb {
         true => bytes
             .chunks(3)
@@ -101,7 +105,7 @@ fn marks() -> &'static [char] {
 fn read(text: &str) -> Vec<Op> {
     let mut ops = Vec::new();
     let (mut at, mut fg) = ((0u16, 0u16), 0u32);
-    let (mut data, mut rgb) = (String::new(), false);
+    let (mut data, mut rgb, mut zlib) = (String::new(), false, false);
     let mut sending = (0, (0, 0));
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -119,11 +123,17 @@ fn read(text: &str) -> Vec<Op> {
                 Some(&"t") => {
                     sending = (n("i"), (n("s"), n("v")));
                     rgb = keys["f"] == "24";
+                    zlib = keys.get("o") == Some(&"z");
                 }
                 Some(&"p") => {
                     assert_eq!((keys["U"], n("i")), ("1", sending.0));
                     let cells = (n("c") as u16, n("r") as u16);
-                    ops.push(Op::Send(sending.0, sending.1, cells, rgba(&data, rgb)));
+                    ops.push(Op::Send(
+                        sending.0,
+                        sending.1,
+                        cells,
+                        rgba(&data, rgb, zlib),
+                    ));
                     data.clear();
                 }
                 Some(&"d") => {
@@ -306,22 +316,28 @@ fn images_side_by_side_do_not_mix() {
     assert_eq!((of(ids[0]), of(ids[1])), (8, 2));
 }
 
-/// The pixels are the box's: `object-fit` leaves the rest transparent.
+/// Only cells the picture is in are sent: `object-fit` leaves the others
+/// plain. In a cell it covers in part, the rest is transparent.
 #[test]
-fn the_pixels_have_the_shape_of_the_box() {
-    let css = "#i { width: 8; height: 2; object-fit: contain }";
+fn cells_beside_the_picture_are_not_sent() {
+    let css = "#i { width: 9; height: 2; object-fit: contain }";
     let mut app = app(r#"<img id="i">"#, css);
     let ops = frame(&mut app);
-    let Op::Send(_, size, cells, rgba) = &ops[0] else {
+    let Op::Send(id, size, cells, rgba) = &ops[0] else {
         panic!("{ops:?}")
     };
-    assert_eq!((*size, *cells), ((64, 32), (8, 2)));
-    let at = |x: usize, y: usize| &rgba[(y * 64 + x) * 4..][..4];
-    assert_eq!(at(0, 0), [0, 0, 0, 0]);
-    assert_eq!(at(16, 0), [255, 0, 0, 255]);
-    assert_eq!(at(47, 31), [255, 255, 255, 255]);
-    assert_eq!(at(48, 0), [0, 0, 0, 0]);
-    assert_eq!(placed(&ops).len(), 8, "the cells beside it are plain");
+    // Drawn from column 2.5 to 6.5.
+    assert_eq!((*size, *cells), ((40, 32), (5, 2)));
+    let at = |x: usize, y: usize| &rgba[(y * 40 + x) * 4..][..4];
+    assert_eq!(at(3, 0), [0, 0, 0, 0]);
+    assert_eq!(at(4, 0), [255, 0, 0, 255]);
+    assert_eq!(at(35, 31), [255, 255, 255, 255]);
+    assert_eq!(at(36, 0), [0, 0, 0, 0]);
+    let expected: BTreeMap<_, _> = (0..2u16)
+        .flat_map(|y| (0..5u16).map(move |x| ((x + 2, y), (y as usize, x as usize))))
+        .map(|(at, part)| (at, (*id, part)))
+        .collect();
+    assert_eq!(placed(&ops), expected);
 }
 
 /// The pixels sent in `ops`, one image's: a function of the position.
@@ -823,7 +839,8 @@ fn a_picture_keeps_its_shape_on_any_cells() {
     ] {
         assert_eq!(drawn(css, (8, 16)), ((160, 160), (160, 160)), "{css}");
         assert_eq!(drawn(css, (14, 34)), ((280, 340), (280, 280)), "{css}");
-        assert_eq!(drawn(css, (12, 10)), ((240, 100), (100, 100)), "{css}");
+        // The empty cells beside it are not sent.
+        assert_eq!(drawn(css, (12, 10)), ((120, 100), (100, 100)), "{css}");
     }
     let fit = |fit: &str| format!("#i {{ width: 20; height: 10; object-fit: {fit} }}");
     assert_eq!(drawn(&fit("contain"), (14, 34)).1, (280, 280));

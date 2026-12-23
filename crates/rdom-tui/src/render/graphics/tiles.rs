@@ -53,17 +53,35 @@ fn span(tile: u16, side: u16, size: u16) -> (u16, u16) {
     (from, to.min(u32::from(size)) as u16 - from)
 }
 
+/// The cells of `cells` from `from` that a picture `len` long from `start`
+/// is in: the first, and how many.
+fn covered(from: u16, cells: u16, start: f64, len: f64) -> Option<(u16, u16)> {
+    let first = f64::from(from).max(start.floor());
+    let end = f64::from(from + cells).min((start + len).ceil());
+    (first < end).then_some((first as u16, (end - first) as u16))
+}
+
 /// The tiles of `size` cells along a side of `side`-long ones.
 fn count(size: u16, side: u16) -> u16 {
     size.div_ceil(side)
 }
 
 impl Surface {
-    /// The tiles that touch `tile`, itself among them.
+    /// The tiles that touch `tile`, itself among them, and show some of the
+    /// picture.
     pub(super) fn around(&self, tile: TileAt) -> impl Iterator<Item = TileAt> + use<> {
+        let size = self.size;
         let columns = tile.0.saturating_sub(1)..(tile.0 + 2).min(count(self.size.0, TILE.0));
         let rows = tile.1.saturating_sub(1)..(tile.1 + 2).min(count(self.size.1, TILE.1));
-        rows.flat_map(move |row| columns.clone().map(move |column| (column, row)))
+        let all = rows.flat_map(move |row| columns.clone().map(move |column| (column, row)));
+        let [x, y, w, h] = self.object;
+        all.filter(move |&(column, row)| {
+            let shows = |tile, side, size, start, len| {
+                let (from, cells) = span(tile, side, size);
+                covered(from, cells, start, len).is_some()
+            };
+            shows(column, TILE.0, size.0, x, w) && shows(row, TILE.1, size.1, y, h)
+        })
     }
 
     /// Whether `id` is one of its tiles'.
@@ -76,10 +94,16 @@ impl Surface {
         self.tiles.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// What the image `tile` shows of the box.
+    /// What the image `tile` shows of the box: its cells with some of the
+    /// picture in them.
     pub(super) fn part(&self, tile: TileAt) -> Part {
-        let (column, columns) = span(tile.0, TILE.0, self.size.0);
-        let (row, rows) = span(tile.1, TILE.1, self.size.1);
+        let [x, y, w, h] = self.object;
+        let of = |tile, side, size, start, len| {
+            let (from, cells) = span(tile, side, size);
+            covered(from, cells, start, len).unwrap_or((from, cells))
+        };
+        let (column, columns) = of(tile.0, TILE.0, self.size.0, x, w);
+        let (row, rows) = of(tile.1, TILE.1, self.size.1, y, h);
         Part {
             column,
             row,
