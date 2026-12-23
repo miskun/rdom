@@ -8,7 +8,8 @@
 //! SIGTERM, SIGHUP, SIGTSTP and SIGCONT have self-pipes of their own and
 //! become `Input::Signal`s (C16G-HARDENING) — while the reader is open
 //! their default actions do not happen, and the `App` does what they
-//! would after restoring the terminal. A
+//! would after restoring the terminal. Threads of the app's wake it
+//! through one more pipe ([`InputReader::waker`]). A
 //! lone escape prefix waits [`ESC_GRACE`] for the rest of its
 //! sequence.
 //!
@@ -62,6 +63,11 @@ impl InputReader {
         }
     }
 
+    /// What ends the reader's wait from any thread, with an `Input::Wake`.
+    pub(crate) fn waker(&mut self) -> std::io::Result<crate::render::graphics::Wake> {
+        self.unix.waker()
+    }
+
     /// Wait up to `timeout` for an input; `true` once one is ready for
     /// [`Self::next`]. A zero timeout reads what has arrived without
     /// waiting. An escape prefix that nothing has followed for
@@ -102,6 +108,10 @@ impl InputReader {
                 let (w, h) = crossterm::terminal::size()?;
                 self.parser
                     .deliver(Input::Event(crossterm::event::Event::Resize(w, h)));
+            }
+            if ready.wake {
+                self.unix.drain_wakes();
+                self.parser.deliver(Input::Wake);
             }
             for signal in self.unix.drain_signals(&ready) {
                 self.parser.deliver(Input::Signal(signal));
@@ -205,7 +215,7 @@ impl InputReader {
 mod unix {
     //! The file descriptors: the terminal, and the `SIGWINCH` pipe.
 
-    use std::io::{self, IsTerminal, Read};
+    use std::io::{self, IsTerminal, Read, Write};
     use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
@@ -276,6 +286,8 @@ mod unix {
         tty: Tty,
         resize: Option<Resize>,
         signals: Vec<SignalPipe>,
+        /// The read end of the threads' pipe.
+        wake: Option<UnixStream>,
         buf: Box<[u8; BUF_SIZE]>,
     }
 
@@ -283,6 +295,7 @@ mod unix {
     pub(super) struct Ready {
         pub(super) input: bool,
         pub(super) resize: bool,
+        pub(super) wake: bool,
         /// Which of `Source::signals` fired, by index.
         signals: [bool; SIGNALS.len()],
     }
@@ -314,6 +327,7 @@ mod unix {
                 tty,
                 resize: Some(Resize { rx, id }),
                 signals: Vec::new(),
+                wake: None,
                 buf: Box::new([0; BUF_SIZE]),
             }
             .with_signals()
@@ -328,12 +342,38 @@ mod unix {
             Ok(self)
         }
 
+        /// See `InputReader::waker`.
+        pub(super) fn waker(&mut self) -> io::Result<crate::render::graphics::Wake> {
+            let (rx, tx) = UnixStream::pair()?;
+            rx.set_nonblocking(true)?;
+            tx.set_nonblocking(true)?;
+            self.wake = Some(rx);
+            // Full, it wakes the reader already.
+            Ok(std::sync::Arc::new(move || drop((&tx).write(&[0]))))
+        }
+
+        /// Empty the threads' pipe (several wakes are one). Once its last
+        /// waker is gone it is let go: its end is readable for ever.
+        pub(super) fn drain_wakes(&mut self) {
+            let Some(rx) = &mut self.wake else { return };
+            let mut sink = [0u8; 64];
+            loop {
+                match rx.read(&mut sink) {
+                    Ok(0) => break self.wake = None,
+                    Ok(_) => {}
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+        }
+
         #[cfg(test)]
         pub(super) fn from_fd(fd: OwnedFd) -> Self {
             Self {
                 tty: Tty::Owned(fd),
                 resize: None,
                 signals: Vec::new(),
+                wake: None,
                 buf: Box::new([0; BUF_SIZE]),
             }
         }
@@ -348,11 +388,16 @@ mod unix {
             // each once (a descriptor twice in one `poll` is not portable);
             // the slots past them hold the terminal, unpolled.
             let tty_fd = PollFd::new(&tty, PollFlags::IN);
-            let mut fds = [const { None::<PollFd<'_>> }; 2 + SIGNALS.len()]
+            let mut fds = [const { None::<PollFd<'_>> }; 3 + SIGNALS.len()]
                 .map(|_: Option<PollFd<'_>>| tty_fd.clone());
             let mut n = 1;
             let resize_at = self.resize.as_ref().map(|r| {
                 fds[n] = PollFd::new(&r.rx, PollFlags::IN);
+                n += 1;
+                n - 1
+            });
+            let wake_at = self.wake.as_ref().map(|rx| {
+                fds[n] = PollFd::new(rx, PollFlags::IN);
                 n += 1;
                 n - 1
             });
@@ -365,6 +410,7 @@ mod unix {
             let nothing = Ready {
                 input: false,
                 resize: false,
+                wake: false,
                 signals: [false; SIGNALS.len()],
             };
             match poll(fds, ms) {
@@ -378,6 +424,7 @@ mod unix {
             let mut out = Ready {
                 input: ready(&fds[0]),
                 resize: resize_at.is_some_and(|i| ready(&fds[i])),
+                wake: wake_at.is_some_and(|i| ready(&fds[i])),
                 ..nothing
             };
             for (fired, fd) in out.signals.iter_mut().zip(&fds[signals_at..]) {

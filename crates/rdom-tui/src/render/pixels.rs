@@ -4,7 +4,10 @@
 //! Only the cells that show are sampled, and the last sampling is kept
 //! with the image, so an unchanged one costs a copy per frame.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
+
+use rdom_core::NodeId;
 
 use crate::layout::{ImageStyle, LayoutRect, ObjectFit, Size};
 use crate::render::buffer::coverage;
@@ -66,9 +69,10 @@ pub(crate) fn object_rect(
     style.object_rect(area, [natural_w, natural_h / stretch])
 }
 
-/// Paint `slot` at `object`, in cells from the corner of the content box
+/// Paint the picture `slot` of the element `id` at `object`, in cells from the corner of the content box
 /// `inner`, clipped to `clip`.
 pub(crate) fn paint(
+    id: NodeId,
     slot: &ImageSlot,
     object: [f64; 4],
     inner: LayoutRect,
@@ -97,7 +101,7 @@ pub(crate) fn paint(
             .take()
             .map(|r| r.surface)
             .filter(|s| s.object == object && s.size == size)
-            .unwrap_or_else(|| Surface::new(slot.data.clone(), object, size));
+            .unwrap_or_else(|| Surface::new(line_of(id), slot.data.clone(), object, size));
         *rendered = Some(Rendered {
             view,
             cells: sample(&slot.data, view),
@@ -114,6 +118,13 @@ pub(crate) fn paint(
         let part = (cells[0] + column, cells[1] + row);
         put(buf, x, y, *halves, &rendered.surface, part);
     }
+}
+
+/// What the pictures an element shows over time have in common.
+fn line_of(id: NodeId) -> u64 {
+    let mut hash = DefaultHasher::new();
+    id.hash(&mut hash);
+    hash.finish()
 }
 
 /// Write one cell: `▀` in the upper half's color over the lower's, `▄`

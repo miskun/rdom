@@ -192,7 +192,7 @@ pub(crate) fn fetch(src: &str, from: &ImageSources) -> Result<ImageData, ImageLo
 
 /// `f`, with a panic in it as an `Err` of its message. The app's panic
 /// hook keeps quiet about it: the app goes on, in its terminal.
-fn contained<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+pub(crate) fn contained<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     let _quiet = crate::runtime::app::panic_hook::Contained::enter();
     catch_unwind(AssertUnwindSafe(f)).map_err(|panic| {
         let message = panic

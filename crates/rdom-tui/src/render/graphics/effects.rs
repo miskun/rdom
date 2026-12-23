@@ -57,7 +57,7 @@ fn shown(s: &Arc<Surface>) -> bool {
 impl Surface {
     /// This surface with `edit` made to it: the same one while a frame
     /// shows it. `None` for a color past [`MAX_OVER`].
-    fn edited(&self, edit: Edit) -> Option<Arc<Surface>> {
+    pub(super) fn edited(&self, edit: Edit) -> Option<Arc<Surface>> {
         let mut derived = self.derived();
         if let Some(s) = derived.iter().find(|s| s.edits.last() == Some(&edit)) {
             return Some(s.clone());
@@ -71,6 +71,7 @@ impl Surface {
         let mut edits = self.edits.clone();
         edits.push(edit);
         let s = Arc::new(Surface::with(
+            self.line,
             self.data.clone(),
             self.object,
             self.size,

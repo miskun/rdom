@@ -7,6 +7,7 @@
 //! no seam shows.
 
 use std::collections::BTreeMap;
+use std::sync::MutexGuard;
 
 use super::{Surface, kitty, next_id};
 use crate::style::Color;
@@ -52,7 +53,29 @@ fn span(tile: u16, side: u16, size: u16) -> (u16, u16) {
     (from, to.min(u32::from(size)) as u16 - from)
 }
 
+/// The tiles of `size` cells along a side of `side`-long ones.
+fn count(size: u16, side: u16) -> u16 {
+    size.div_ceil(side)
+}
+
 impl Surface {
+    /// The tiles that touch `tile`, itself among them.
+    pub(super) fn around(&self, tile: TileAt) -> impl Iterator<Item = TileAt> + use<> {
+        let columns = tile.0.saturating_sub(1)..(tile.0 + 2).min(count(self.size.0, TILE.0));
+        let rows = tile.1.saturating_sub(1)..(tile.1 + 2).min(count(self.size.1, TILE.1));
+        rows.flat_map(move |row| columns.clone().map(move |column| (column, row)))
+    }
+
+    /// Whether `id` is one of its tiles'.
+    pub(super) fn has_tile(&self, id: u32) -> bool {
+        self.ids().values().any(|&i| i == id)
+    }
+
+    fn ids(&self) -> MutexGuard<'_, TileIds> {
+        // Whole after any panic: each change is one insert.
+        self.tiles.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// What the image `tile` shows of the box.
     pub(super) fn part(&self, tile: TileAt) -> Part {
         let (column, columns) = span(tile.0, TILE.0, self.size.0);
@@ -67,9 +90,7 @@ impl Surface {
 
     /// The id `tile` is sent under: the same for as long as the surface is.
     pub(super) fn tile_id(&self, tile: TileAt) -> u32 {
-        // Whole after any panic: each change is one insert.
-        let mut ids = self.tiles.lock().unwrap_or_else(|e| e.into_inner());
-        *ids.entry(tile).or_insert_with(next_id)
+        *self.ids().entry(tile).or_insert_with(next_id)
     }
 
     /// The placeholder for the cell `(column, row)` of the box, and its
@@ -84,11 +105,11 @@ impl Surface {
         )
     }
 
-    /// The pixels of `part` on a terminal of `cell` pixels a cell: width,
-    /// height and RGBA. As fine as the terminal or the picture, whichever
+    /// The pixels across and down `part` is sent in, on a terminal of `cell`
+    /// pixels a cell. As fine as the terminal or the picture, whichever
     /// is coarser, and in the part's exact shape, since a terminal fits an
     /// image into its cells by its ratio.
-    pub(super) fn raster(&self, part: Part, cell: (u16, u16)) -> (u32, u32, Vec<u8>) {
+    pub(super) fn raster_size(&self, part: Part, cell: (u16, u16)) -> (u32, u32) {
         let (w, h) = (
             f64::from(part.columns) * f64::from(cell.0),
             f64::from(part.rows) * f64::from(cell.1),
@@ -100,7 +121,12 @@ impl Surface {
         let scale = across.max(down).max(64.0 / w.min(h));
         let scale = scale.min(1.0).min(MAX_SIDE / w.max(h));
         let side = |v: f64| (v * scale).round().max(1.0) as u32;
-        let (w, h) = (side(w), side(h));
+        (side(w), side(h))
+    }
+
+    /// The pixels of `part`: width, height and RGBA.
+    pub(super) fn raster(&self, part: Part, cell: (u16, u16)) -> (u32, u32, Vec<u8>) {
+        let (w, h) = self.raster_size(part, cell);
         let mut rgba = crate::render::pixels::raster(&self.data, self.object, part, (w, h));
         for edit in &self.edits {
             edit.apply(&mut rgba);

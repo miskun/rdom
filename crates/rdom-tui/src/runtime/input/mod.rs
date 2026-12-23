@@ -53,6 +53,10 @@ pub(crate) enum Input {
     /// The terminal's color scheme: a DEC mode 2031 report
     /// (`CSI ? 997 ; 1 n` dark, `; 2 n` light).
     ColorScheme(ColorScheme),
+    /// A thread of the app's has something for the loop
+    /// (`InputReader::waker`).
+    #[cfg_attr(not(unix), allow(dead_code))]
+    Wake,
     /// A signal about the process and its terminal (Unix,
     /// C16G-HARDENING).
     Signal(Signal),

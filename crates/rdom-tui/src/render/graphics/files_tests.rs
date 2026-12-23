@@ -9,7 +9,7 @@ use crate::render::backend::{Backend, TestBackend};
 use crate::render::{Buffer, Rect};
 use crate::runtime::builtins::image::ImageData;
 
-fn dir(test: &str) -> PathBuf {
+pub(in crate::render::graphics) fn dir(test: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/tmp")
         .join(format!("image_files-{}", std::process::id()))
@@ -19,11 +19,11 @@ fn dir(test: &str) -> PathBuf {
     dir
 }
 
-fn count(dir: &Path) -> usize {
+pub(in crate::render::graphics) fn count(dir: &Path) -> usize {
     fs::read_dir(dir).unwrap().count()
 }
 
-fn files() -> &'static Files {
+pub(in crate::render::graphics) fn files() -> &'static Files {
     Box::leak(Box::new(Files::new()))
 }
 
@@ -72,9 +72,10 @@ fn a_planted_file_is_left_alone() {
 fn unread_files_are_bounded() {
     let (dir, files) = (dir("bounded"), files());
     let first = files.write(&dir, b"abc").unwrap();
-    files.unread()[0].bytes = MAX_UNREAD - 1;
+    files.listed().files[0].bytes = MAX_UNREAD - 1;
     assert!(files.write(&dir, b"abc").is_err());
     assert_eq!(count(&dir), 1);
+    files.sent(&first);
     fs::remove_file(first).unwrap();
     assert!(!files.overdue(OVERDUE));
     files.write(&dir, b"abc").unwrap();
@@ -89,7 +90,7 @@ struct Scene {
 
 fn scene(files: &'static Files) -> Scene {
     let data = ImageData::new(800, 32, vec![255; 800 * 32 * 4]).unwrap();
-    let surface = Surface::new(data, [0.0, 0.0, 100.0, 2.0], (100, 2));
+    let surface = Surface::new(0, data, [0.0, 0.0, 100.0, 2.0], (100, 2));
     let mut frame = Buffer::empty(Rect::new(0, 0, 100, 2));
     for x in [0, 99] {
         frame
@@ -119,9 +120,7 @@ fn scene(files: &'static Files) -> Scene {
 impl Scene {
     /// Send what the frame shows, all of it anew, and return the bytes.
     fn send(&mut self) -> String {
-        self.uploads
-            .free_except(&Default::default(), &mut self.backend)
-            .unwrap();
+        self.uploads.free_all(&mut self.backend).unwrap();
         self.backend.clear_bytes();
         self.uploads.send(&self.frame, &mut self.backend).unwrap();
         String::from_utf8(self.backend.bytes().to_vec()).unwrap()
@@ -175,7 +174,7 @@ fn without_a_file_pixels_go_inline() {
     fs::remove_dir_all(&dir).unwrap();
     let sent = s.send();
     assert!(!sent.contains("t=t") && sent.contains("a=t,f=24"));
-    assert!(files.unread().is_empty());
+    assert!(files.listed().files.is_empty());
 }
 
 /// A terminal that stops reading files is sent everything again, inline;
@@ -198,16 +197,57 @@ fn files_left_unread_turn_them_off() {
     assert!(!s.send().contains("t=t"));
 }
 
+/// A tile's thread that writes a file as the app leaves: the file is waited
+/// for and deleted, and it writes no other.
+#[test]
+fn leaving_beats_the_threads() {
+    let (dir, files) = (dir("threads"), files());
+    let into = dir.clone();
+    let writer = std::thread::spawn(move || while files.write(&into, &[7; 1 << 20]).is_ok() {});
+    while count(&dir) < 3 {
+        std::thread::yield_now();
+    }
+    files.remove_all();
+    assert_eq!(count(&dir), 0);
+    writer.join().unwrap();
+    assert_eq!(count(&dir), 0);
+    files.open();
+    assert!(files.write(&dir, b"abc").is_ok(), "back in the terminal");
+}
+
+/// One made and not yet told of is not late, however long the app is busy.
+#[test]
+fn a_file_has_its_time_from_when_it_is_sent() {
+    let (dir, files) = (dir("told"), files());
+    let path = files.write(&dir, b"abc").unwrap();
+    assert!(!files.overdue(Duration::ZERO));
+    files.sent(&path);
+    assert!(files.overdue(Duration::ZERO));
+    files.remove_all();
+}
+
 /// Leaving TUI mode, which the panic hook, a suspend and SIGTERM do too,
 /// deletes what was not read.
 #[test]
 fn leaving_deletes_the_files() {
     let dir = dir("leaving");
-    FILES.write(&dir, b"abc").unwrap();
+    // Another test may be leaving.
+    while FILES.write(&dir, b"abc").is_err() {
+        FILES.open();
+    }
     let left = crate::render::backend_crossterm::restore_terminal(&mut Vec::new(), || Ok(()));
     // On Windows mouse capture needs a console (`uploads`' tests).
     if cfg!(not(windows)) {
         left.unwrap();
     }
     assert_eq!(count(&dir), 0);
+}
+
+/// An app after another in one program is offered files too.
+#[test]
+fn an_offer_follows_leaving() {
+    let (dir, files) = (dir("again"), files());
+    files.remove_all();
+    assert_eq!(scene(files).offer(std::slice::from_ref(&dir)).len(), 1);
+    files.remove_all();
 }

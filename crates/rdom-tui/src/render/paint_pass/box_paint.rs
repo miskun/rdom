@@ -254,7 +254,7 @@ pub(super) fn paint_content(
             let stretch = crate::style::cascade::image_output(dom).stretch();
             let object = pixels::object_rect(&slot.data, computed, stretch, inner);
             buf.painting(Some(id), PaintPart::Content, |buf| {
-                pixels::paint(slot, object, inner, children_clip, buf)
+                pixels::paint(id, slot, object, inner, children_clip, buf)
             });
         }
         return;
@@ -276,7 +276,7 @@ pub(super) fn paint_content(
             let size = (inner.width, inner.height);
             if let Some(slot) = drawing.and_then(|d| d.picture(dom, size)) {
                 let whole = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
-                pixels::paint(&slot, whole, inner, children_clip, buf);
+                pixels::paint(id, &slot, whole, inner, children_clip, buf);
             }
             let Some(paint) = cells else { return };
             let mut ctx = canvas::RenderContext::new(

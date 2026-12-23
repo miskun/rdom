@@ -173,3 +173,37 @@ fn signals_child() {
     }
     println!("child-done");
 }
+
+/// Another thread ends the wait, as an input that is nobody's; many wakes
+/// are one.
+#[test]
+fn a_thread_wakes_the_reader() {
+    let (_tx, rx) = std::os::unix::net::UnixStream::pair().unwrap();
+    let mut reader = InputReader::from_fd(rx.into());
+    let wake = reader.waker().unwrap();
+    let start = std::time::Instant::now();
+    let other = std::thread::spawn(move || (0..5000).for_each(|_| wake()));
+    assert!(reader.poll(Duration::from_secs(60)).unwrap());
+    assert!(start.elapsed() < Duration::from_secs(30));
+    assert_eq!(reader.next(), Some(Input::Wake));
+    other.join().unwrap();
+    while reader.poll(Duration::ZERO).unwrap() {
+        assert_eq!(reader.next(), Some(Input::Wake));
+    }
+}
+
+/// With nobody left to wake it, the reader waits as if there never was a
+/// waker: the pipe's end is not an input again and again.
+#[test]
+fn a_waker_that_is_gone_wakes_nobody() {
+    let (_tx, rx) = std::os::unix::net::UnixStream::pair().unwrap();
+    let mut reader = InputReader::from_fd(rx.into());
+    drop(reader.waker().unwrap());
+    let polls = std::iter::repeat_with(|| {
+        let ready = reader.poll(Duration::from_millis(20)).unwrap();
+        while reader.next().is_some() {}
+        ready
+    });
+    let wakes = polls.take(10).filter(|&ready| ready).count();
+    assert!(wakes <= 1, "{wakes} wakes");
+}

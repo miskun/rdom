@@ -47,7 +47,7 @@ impl<B: Backend> App<B> {
                 self.note_unreplayable("the terminal reported its color scheme");
                 self.note_terminal_scheme(scheme)
             }
-            Input::DeviceAttributes => {}
+            Input::DeviceAttributes | Input::Wake => {}
             // Not in a recording: it changes how pixels are sent, not a cell.
             Input::Graphics { id, ok } => self.terminal.uploads_mut().answered(id, ok),
             // `run` acts on a signal before it gets here (`signals`); a
