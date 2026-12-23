@@ -127,7 +127,7 @@ Speed: see the plan below.
 
 ## Plan: 0.7.1
 
-**Status:** proposed (2026-12-22). A patch release: no public type changes, additions only.
+**Status:** proposed (2026-12-22, revised 2026-12-23). A patch release: no public type changes, additions only.
 
 Measured with the published 0.7.0, optimized, a 120 × 40 cell box on 14 × 34 pixel cells (iTerm2), median of 5, on a
 busy machine (load 16), so the milliseconds are upper bounds; the sizes are exact.
@@ -142,27 +142,46 @@ busy machine (load 16), so the milliseconds are upper bounds; the sizes are exac
 rdom's own work on the largest is about 0.2 s, of which decoding is in the background; the 1.4–2.5 s seen in the
 viewer is mostly the bytes getting to the terminal. The app does nothing else while a frame draws and is written.
 
-**The rule (decided 2026-12-23): no step may make a picture look worse.** A picture is shown with every pixel the
-screen has room for, up to its own. Pixels are left out only where several fall on one screen pixel. 0.7.0 breaks this
-in two places, both found while discussing this plan:
+**Rules (decided 2026-12-23), above speed and memory:**
+
+1. **`<img>` behaves as in a browser.** The same HTML and CSS give the same result, only faster or sharper: layout,
+   clipping, scrolling, stacking, `object-fit`, effects. How pixels reach the terminal is never the app's concern.
+2. **No step makes a picture look worse.** It is shown with every pixel the screen has room for, up to its own; pixels
+   are left out only where several fall on one screen pixel.
+
+0.7.0 breaks the second rule in two places:
 
 - A box is sent at 2 M pixels at most. 120 × 40 cells of 14 × 34 pixels are 2.3 M already; a full 6K screen is 20 M.
 - A box over 297 columns or rows, the most the placeholders can number, is half blocks. An 8000 × 6000 picture at its
   natural size is 1000 × 375 cells, so one in a scrolling `<div>` never shows real pixels.
 
+**What the terminals do**, read in their sources on 2026-12-23 (kitty and Ghostty main, iTerm2 3.7.7 and 3.7.10):
+
+| | kitty | Ghostty | iTerm2 |
+|---|---|---|---|
+| zlib (`o=z`), files and shared memory (`t=f`, `t`, `s`) | yes | yes | yes |
+| Longest side of an image | 10,000 px | 10,000 px | 10,000 px |
+| Storage | 320 MB | 320 MB | 320 MB |
+| Placeholders showing a part of an image (`x`, `y`, `w`, `h`) | ignored | ignored | shown |
+
+So one upload cannot serve several placeholder boxes everywhere, and a large box needs several images. **Placeholders
+stay the only method:** they are cells, so rule 1 holds without more work. Direct placements (`a=p` without `U=1`) crop
+and have no cell limit, but draw outside the grid: a second compositor for clipping, stacking and dialogs. Not needed.
+
 In order:
 
-1. **Full sharpness at any size.** Send a box as tiles, each its own image of whole cells: those that show, then those
-   just outside, freed when far away. No cap on a box's pixels; the terminal's storage (320 MB in kitty) bounds the
-   tiles held. A picture drawn larger than its pixels is scaled smoothly here, not by the terminal, or tile edges
-   would show as seams.
-2. **Send fewer bytes, the same pixels.** Only the part of the box the picture covers; no alpha channel for an opaque
-   picture (`f=24`); zlib (`o=z`; level 1 made 4-5 MB of 10.7 in 30-40 ms). On the same machine, hand over a temporary
-   file or shared memory (`t=t`, `t=s`) where the terminal confirms it can read one. First check what kitty, Ghostty and
-   iTerm2 each accept.
+1. **Tiles: full sharpness at any size.** A box is one or more images of whole cells, about 2 M pixels each, at most 297
+   cells and 10,000 pixels a side. Those that show are sent first, then those just outside; far ones are freed. No cap
+   on a box's pixels. A tile has one cell more on each side than is printed, so the terminal, enlarging it, blends with
+   the true neighbours and leaves no seam. Shrinking stays ours: iTerm2's sampler is plain linear, without mipmaps, and
+   would skip pixels.
+2. **Send fewer bytes, the same pixels.** zlib (level 1 made 4-5 MB of 10.7 in 30-40 ms). No alpha channel for an opaque
+   tile (`f=24`). Cells with no picture in them are not sent; the strip inside a partly covered cell is, clear, as the
+   ratio needs it. On the same machine, hand over a file, not shared memory (it would need `unsafe`, which rdom-tui
+   forbids), once the terminal has answered that it could read one; over SSH and on any doubt, inline.
 3. **Do not hold up the app.** Fit, compress and encode on the loader's threads, half blocks showing until a tile is
    ready; write tiles between frames, so keys are answered meanwhile. Virtual clocks wait, as for loading. This changes
-   the frame order: a design note first, with its races.
+   the frame order, and files are read by another program: a design note first, with its races and attacks.
 4. **Memory without loss** (`IMG-MEMORY-1`). Opaque pictures as RGB, a quarter less. A picture whose boxes are all
    smaller than it keeps its file's bytes and the pixels they need, and is decoded again, in the background, when one
    grows. One shown at full size keeps all its pixels. Pictures from `set_image` stay the app's.
@@ -171,6 +190,9 @@ In order:
 6. **Rough edges, all of them.** A selection tints a picture; `TINT-SAME-COLOR-1`; `FLEX-RATIO-1`; an inline `<img>` with
    a percentage height; `CAPTURE-IMG-SHEETS-1`; `explain` for a pixel `<canvas>`; classes in the order they were written
    (DIVERGENCES).
+
+**To settle by eye and clock first** (a test program, in iTerm2): no seam between overlapping tiles on an enlarged
+photo, and what zlib and a file save. If a seam shows, tiles are enlarged here before they are sent.
 
 Later, not in a patch: animated GIFs, `srcset`, tmux passthrough, sixel.
 
