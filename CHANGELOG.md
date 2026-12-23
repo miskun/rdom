@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — `rdom-tui`
+
+- **A picture is sharp at any size** (IMAGES 0.7.1). One over 297 cells a side was half blocks, and one over two million pixels, about 120 × 40 cells on a retina screen, was sent coarser than the screen. A large box is now sent as several images, each when a part of it shows, so a picture larger than the window can be scrolled in full detail. A `<canvas>` is drawn in the screen's pixels up to 32 million of them.
+- A picture enlarged by the terminal is sent as its own pixels, not blended with their neighbours.
+
 ## [0.7.0] - 2026-12-22
 
 Images. `rdom-style`, `rdom-css` and `rdom-tui` 0.6.x → **0.7.0** (two public style types gained a field; `rdom-css` returns them), `rdom-capture` 0.1.1 → **0.2.0**. `rdom-core` (0.6.1) and `rdom-parser` (0.6.0) are unchanged. An app that names `rdom-tui` and `rdom-css` moves both to `0.7`.

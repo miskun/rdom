@@ -111,7 +111,7 @@ fn why_half_blocks(app: &App<TestBackend>) -> &'static str {
     } else if app.color_depth() != ColorDepth::TrueColor {
         "pixels need 24-bit color"
     } else {
-        "its cells were changed after it was drawn (a tint, a blend mode, a highlight, an animation of opacity or filter), or its box is too large for the terminal's image protocol"
+        "its cells were changed after it was drawn (a tint, a blend mode, a highlight, an animation of opacity or filter)"
     }
 }
 

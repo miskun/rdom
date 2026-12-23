@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use super::tiles::tile_at;
 use crate::render::Terminal;
 use crate::render::backend::Backend;
 use crate::style::Color;
@@ -47,17 +48,20 @@ impl<B: Backend> Terminal<B> {
                     continue;
                 };
                 let surface = &image.surface;
-                let (w, h, pixels) = drawn
-                    .entry(surface.id)
-                    .or_insert_with(|| surface.raster(size));
-                // The surface may be coarser than the box it fills.
-                let across = u64::from(surface.size.0) * cw;
-                let down = u64::from(surface.size.1) * ch;
+                let tile = tile_at(image.column, image.row);
+                let (part, (w, h, pixels)) = drawn.entry((surface.id, tile)).or_insert_with(|| {
+                    let part = surface.part(tile);
+                    (part, surface.raster(part, size))
+                });
+                let (column, row) = (image.column - part.column, image.row - part.row);
+                // The image may be coarser than the cells it fills.
+                let across = u64::from(part.columns) * cw;
+                let down = u64::from(part.rows) * ch;
                 rgba.clear();
                 for py in 0..ch {
-                    let sy = (u64::from(image.row) * ch + py) * u64::from(*h) / down;
+                    let sy = (u64::from(row) * ch + py) * u64::from(*h) / down;
                     for px in 0..cw {
-                        let sx = (u64::from(image.column) * cw + px) * u64::from(*w) / across;
+                        let sx = (u64::from(column) * cw + px) * u64::from(*w) / across;
                         let i = ((sy * u64::from(*w) + sx) * 4) as usize;
                         rgba.extend_from_slice(&pixels[i..i + 4]);
                     }

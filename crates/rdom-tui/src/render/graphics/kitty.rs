@@ -36,8 +36,8 @@ pub(super) fn free(id: u32) -> String {
 }
 
 /// The text of the cell at `row`, `column` of an image: numbered in full,
-/// since the cell to its left may show another. A side past the marks has
-/// no surface (`Surface::new`).
+/// since the cell to its left may show another. A tile has fewer cells a
+/// side than there are marks.
 pub(super) fn placeholder(row: u16, column: u16) -> String {
     let mark = |n: u16| MARKS[usize::from(n)];
     ['\u{10EEEE}', mark(row), mark(column)].iter().collect()

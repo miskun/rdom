@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::layout::{ImageStyle, LayoutRect, ObjectFit, Size};
 use crate::render::buffer::coverage;
 use crate::render::compose::{alpha_blend, canvas_bg};
-use crate::render::graphics::{CellImage, Surface};
+use crate::render::graphics::{CellImage, Part, Surface};
 use crate::render::{Buffer, Rect, Style};
 use crate::runtime::builtins::image::{ImageData, ImageSlot};
 use crate::style::{Color, ComputedStyle};
@@ -33,7 +33,7 @@ pub(crate) struct Rendered {
     cells: Vec<[Rgba; 2]>,
     /// The whole box's pixels, for a terminal that shows them; kept while
     /// the box and the fit are the same.
-    surface: Option<Arc<Surface>>,
+    surface: Arc<Surface>,
 }
 
 /// Where `data` is drawn in the content box `inner`, in cells from its corner, on cells
@@ -95,9 +95,9 @@ pub(crate) fn paint(
         let size = (inner.width, inner.height);
         let surface = rendered
             .take()
-            .and_then(|r| r.surface)
+            .map(|r| r.surface)
             .filter(|s| s.object == object && s.size == size)
-            .or_else(|| Surface::new(slot.data.clone(), object, size));
+            .unwrap_or_else(|| Surface::new(slot.data.clone(), object, size));
         *rendered = Some(Rendered {
             view,
             cells: sample(&slot.data, view),
@@ -112,13 +112,7 @@ pub(crate) fn paint(
         let (column, row) = ((i % columns) as u16, (i / columns) as u16);
         let (x, y) = (left as u16 + column, top as u16 + row);
         let part = (cells[0] + column, cells[1] + row);
-        put(
-            buf,
-            x,
-            y,
-            *halves,
-            rendered.surface.as_ref().map(|s| (s, part)),
-        );
+        put(buf, x, y, *halves, &rendered.surface, part);
     }
 }
 
@@ -131,7 +125,8 @@ fn put(
     x: u16,
     y: u16,
     [upper, lower]: [Rgba; 2],
-    surface: Option<(&Arc<Surface>, (u16, u16))>,
+    surface: &Arc<Surface>,
+    (column, row): (u16, u16),
 ) {
     if upper[3] == 0 && lower[3] == 0 {
         return;
@@ -151,7 +146,7 @@ fn put(
         ("▀", Style::new().fg(over(upper)).bg(over(lower)))
     };
     buf.write_text(x, y, glyph, 1, style, true);
-    if let (Some((surface, (column, row))), Some(cell)) = (surface, buf.cell_mut(x, y)) {
+    if let Some(cell) = buf.cell_mut(x, y) {
         let (fg, bg) = (cell.fg, cell.bg);
         cell.set_image(CellImage {
             surface: surface.clone(),
@@ -170,6 +165,8 @@ fn put(
 /// A run of image pixels along one axis, `from..to` with fractions, and
 /// the length it would have were the image endless.
 struct Span {
+    /// Where it starts, were the image endless.
+    at: f64,
     from: f64,
     to: f64,
     full: f64,
@@ -179,13 +176,18 @@ impl Span {
     /// The pixels, of `pixels` drawn `extent` cells long from `start`,
     /// under the part `at..at + size` of the box.
     fn new(at: f64, size: f64, start: f64, extent: f64, pixels: u32) -> Self {
+        let scale = f64::from(pixels) / extent;
+        Span::of((at - start) * scale, size * scale, pixels)
+    }
+
+    /// `full` pixels from `from`, as far as there are any of `pixels`.
+    fn of(from: f64, full: f64, pixels: u32) -> Self {
         let pixels = f64::from(pixels);
-        let scale = pixels / extent;
-        let from = (at - start) * scale;
         Span {
+            at: from,
             from: from.clamp(0.0, pixels),
-            to: (from + size * scale).clamp(0.0, pixels),
-            full: size * scale,
+            to: (from + full).clamp(0.0, pixels),
+            full,
         }
     }
 
@@ -221,27 +223,62 @@ fn sample(data: &ImageData, view: View) -> Vec<[Rgba; 2]> {
     out
 }
 
-/// A box `size` cells large as `width` × `height` RGBA pixels, `data` drawn
-/// at `object` (in cells from its corner): each the average of the image
-/// under it, transparent beside it.
+/// The part `part` of a box as `width` × `height` RGBA pixels, `data` drawn
+/// at `object` (in cells from the box's corner): each the average of the
+/// image under it, transparent beside it.
+///
+/// Drawn pixel for pixel, it is the image's own pixels, moved by at most
+/// half of one: an average would blend each with the next.
 pub(crate) fn raster(
     data: &ImageData,
     [x, y, w, h]: [f64; 4],
-    size: (u16, u16),
+    part: Part,
     (width, height): (u32, u32),
 ) -> Vec<u8> {
-    let spans = |cells: u16, pixels: u32, start, extent, source| -> Vec<Span> {
+    let spans = |first: u16, cells: u16, pixels: u32, start: f64, extent: f64, source: u32| {
         let step = f64::from(cells) / f64::from(pixels);
+        let scale = f64::from(source) / extent;
+        let (mut from, mut step) = ((f64::from(first) - start) * scale, step * scale);
+        if ((step - 1.0) * f64::from(pixels)).abs() < 1.0 {
+            (from, step) = (from.round(), 1.0);
+        }
         (0..pixels)
-            .map(|p| Span::new(f64::from(p) * step, step, start, extent, source))
-            .collect()
+            .map(|p| Span::of(from + f64::from(p) * step, step, source))
+            .collect::<Vec<Span>>()
     };
-    let across = spans(size.0, width, x, w, data.width());
-    let down = spans(size.1, height, y, h, data.height());
+    let across = spans(part.column, part.columns, width, x, w, data.width());
+    let down = spans(part.row, part.rows, height, y, h, data.height());
+    if let (Some(across), Some(down)) = (whole(&across), whole(&down)) {
+        return copy(data, across, down, (width, height));
+    }
     let mut out = Vec::with_capacity(across.len() * down.len() * 4);
     for down in &down {
         for across in &across {
             out.extend_from_slice(&average(data, across, down));
+        }
+    }
+    out
+}
+
+/// The image pixel under the first of `spans`, if each is one whole pixel
+/// or lies beside the image: `None` else.
+fn whole(spans: &[Span]) -> Option<i64> {
+    let first = spans.first()?;
+    (first.full == 1.0 && first.at.fract() == 0.0).then_some(first.at as i64)
+}
+
+/// `width` × `height` of the image's pixels from `(x, y)`, clear beside it.
+fn copy(data: &ImageData, x: i64, y: i64, (width, height): (u32, u32)) -> Vec<u8> {
+    let row = width as usize * 4;
+    let mut out = vec![0; row * height as usize];
+    let from = x.clamp(0, data.width().into());
+    let to = (x + i64::from(width)).clamp(from, data.width().into());
+    let (start, len) = ((from - x) as usize * 4, (to - from) as usize * 4);
+    let stride = data.width() as usize * 4;
+    for (line, y) in out.chunks_exact_mut(row).zip(y..) {
+        if len > 0 && (0..i64::from(data.height())).contains(&y) {
+            let at = y as usize * stride + from as usize * 4;
+            line[start..start + len].copy_from_slice(&data.rgba()[at..at + len]);
         }
     }
     out

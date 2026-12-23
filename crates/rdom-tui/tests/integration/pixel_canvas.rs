@@ -125,22 +125,24 @@ fn without_pixels_the_content_shows() {
     assert!(!canvas::has_pixels(app.dom(), c));
 }
 
-/// A canvas past what is sent for one image is drawn that much coarser, in
-/// the same shape.
+/// A canvas of any size a screen has is drawn in the screen's pixels; one
+/// past 32 million is that much coarser, in the same shape.
 #[test]
 fn a_huge_canvas_is_drawn_coarser() {
-    let (mut app, seen) = app("#c { width: 200; height: 60 }");
-    app.terminal_mut().backend_mut().resize(200, 60);
+    let (mut app, seen) = app("#c { width: 110; height: 45 }");
+    app.terminal_mut().backend_mut().resize(110, 45);
     let ops = frame(&mut app);
-    let (w, h, _) = seen.borrow()[0];
-    let Op::Send(_, size, _, rgba) = &ops[0] else {
+    assert_eq!(seen.borrow()[0], (1540, 1530, true));
+    let Op::Send(_, _, _, rgba) = &ops[0] else {
         panic!("nothing sent")
     };
-    assert_eq!(*size, (w, h), "sent as drawn");
     assert_eq!(rgba[..8], [0, 0, 255, 255, 255, 0, 0, 255]);
-    assert!(w * h <= 2_000_000 && w * h > 1_900_000, "{w} x {h}");
+
+    let px = PixelContext::for_test(2000, 150);
+    let (w, h) = (px.width(), px.height());
+    assert!(w * h <= 32_000_000 && w * h > 31_900_000, "{w} x {h}");
     let shape = f64::from(w) / f64::from(h);
-    assert!((shape - 2800.0 / 2040.0).abs() < 0.01, "{shape}");
+    assert!((shape - 16000.0 / 2400.0).abs() < 0.01, "{shape}");
 }
 
 /// Effects are on the pixels, as on an image's; only a `<canvas>` takes a
@@ -195,14 +197,14 @@ fn a_drawing_reads_the_apps_state() {
     assert_eq!(first(&frame(&mut app)), 20);
 }
 
-/// Past the 297 cells a side a terminal can number, half blocks show, and
-/// the drawing knows.
+/// A canvas longer than one image can number is several: still pixels.
 #[test]
-fn a_canvas_too_long_for_pixels_knows() {
+fn a_long_canvas_is_drawn_in_pixels() {
     let (mut app, seen) = app("#c { height: 300 }");
     let ops = frame(&mut app);
-    assert!(!seen.borrow()[0].2);
-    assert!(sent(&ops).is_empty() && ops.contains(&Op::Text((0, 0), '▀')));
+    assert!(seen.borrow()[0].2);
+    assert_eq!(sent(&ops).len(), 1, "the part that shows");
+    assert!(!ops.contains(&Op::Text((0, 0), '▀')));
 }
 
 /// Told while it is hidden, it is drawn once it shows; a change of image

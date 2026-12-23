@@ -1,18 +1,37 @@
 //! The images a terminal holds: sent before the first frame that shows
-//! them, freed after the first that does not.
+//! them, freed after the first that neither does nor shows a tile beside
+//! them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::Mutex;
 
-use super::{Surface, kitty};
+use super::kitty;
+use super::tiles::{TileAt, near, tile_at};
 use crate::render::Buffer;
 use crate::render::backend::Backend;
+
+/// The most bytes of images held for a way back: with what shows, less
+/// than terminals store (320 MB), past which they drop images themselves.
+const MAX_KEPT: usize = 128 << 20;
+
+/// An image sent.
+#[derive(Debug)]
+struct Sent {
+    /// The surface it shows a part of, and which.
+    surface: u32,
+    tile: TileAt,
+    bytes: usize,
+}
+
+/// What a frame shows: tiles by surface.
+type Shown = BTreeMap<u32, BTreeSet<TileAt>>;
 
 /// What one `Terminal` has sent.
 #[derive(Debug, Default)]
 pub(crate) struct Uploads {
-    sent: BTreeSet<u32>,
+    /// By id.
+    sent: BTreeMap<u32, Sent>,
     /// The cell size, in pixels, they were made for.
     cell: (u16, u16),
     /// Whether the last frame was drawn for placeholders.
@@ -63,40 +82,65 @@ impl Uploads {
 
     /// Send the images `frame` shows that the terminal does not hold.
     /// Returns those it shows.
-    pub(crate) fn send(
-        &mut self,
-        frame: &Buffer,
-        backend: &mut impl Backend,
-    ) -> io::Result<BTreeSet<u32>> {
-        let mut shown = BTreeSet::new();
+    pub(crate) fn send(&mut self, frame: &Buffer, backend: &mut impl Backend) -> io::Result<Shown> {
+        let mut shown = Shown::new();
         self.pixels = self.draws_pixels(backend);
         if !self.pixels {
             return Ok(shown);
         }
         for image in frame.content.iter().filter_map(|c| c.image()) {
-            let surface: &Surface = &image.surface;
-            if !shown.insert(surface.id) || self.sent.contains(&surface.id) {
+            let surface = &image.surface;
+            let tile = tile_at(image.column, image.row);
+            if !shown.entry(surface.id).or_default().insert(tile) {
+                continue;
+            }
+            let id = surface.tile_id(tile);
+            if self.sent.contains_key(&id) {
                 continue;
             }
             self.cell = backend.cell_pixels();
-            let (w, h, rgba) = surface.raster(self.cell);
+            let part = surface.part(tile);
+            let (w, h, rgba) = surface.raster(part, self.cell);
             // Held from the first byte: a write that fails may have sent it.
-            self.sent.insert(surface.id);
+            self.sent.insert(
+                id,
+                Sent {
+                    surface: surface.id,
+                    tile,
+                    bytes: rgba.len(),
+                },
+            );
             held(|ids| {
-                ids.insert(surface.id);
+                ids.insert(id);
             });
-            backend.write_all(&kitty::send(surface.id, (w, h), &rgba, surface.size))?;
+            let cells = (part.columns, part.rows);
+            backend.write_all(&kitty::send(id, (w, h), &rgba, cells))?;
         }
         Ok(shown)
     }
 
-    /// Free the images sent and not in `keep`.
+    /// Free the images that `shown` neither has nor will soon: a tile next
+    /// to one that shows is kept, as scrolling back would send it again.
     pub(crate) fn free_except(
         &mut self,
-        keep: &BTreeSet<u32>,
+        shown: &Shown,
         backend: &mut impl Backend,
     ) -> io::Result<()> {
-        while let Some(&id) = self.sent.difference(keep).next() {
+        let mut kept = 0;
+        let mut gone = Vec::new();
+        for (&id, sent) in &self.sent {
+            let tiles = shown.get(&sent.surface);
+            if tiles.is_some_and(|t| t.contains(&sent.tile)) {
+                continue;
+            }
+            let by = tiles.is_some_and(|t| t.iter().any(|&t| near(t, sent.tile)));
+            if by && kept + sent.bytes <= MAX_KEPT {
+                kept += sent.bytes;
+            } else {
+                gone.push(id);
+            }
+        }
+        for id in gone {
             backend.write_all(kitty::free(id).as_bytes())?;
             self.sent.remove(&id);
             held(|ids| {
