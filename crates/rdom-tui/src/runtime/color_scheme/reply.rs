@@ -1,8 +1,9 @@
-//! The startup color query's exchange: what it sends, the replies it
+//! The startup queries' exchange: what it sends, the replies it
 //! has read, and how long it still waits.
 //!
 //! The query asks for the background color with OSC 11 (xterm's
-//! "dynamic colors": `ESC ] 11 ; ? ST`), then for the primary device
+//! "dynamic colors": `ESC ] 11 ; ? ST`), before it whether files of pixels
+//! can be read (`render::graphics::files`), and last for the primary device
 //! attributes (DA1, `ESC [ c`). Every VT-compatible terminal answers
 //! DA1, and answers queries in order, so the DA1 reply marks the end of
 //! the exchange whether or not the terminal knew OSC 11. The input
@@ -13,13 +14,17 @@ use std::time::{Duration, Instant};
 use crate::runtime::input::Input;
 use crate::style::Color;
 
-/// The query: OSC 11 for the background, then DA1 as the sentinel.
-pub(crate) const QUERY: &[u8] = b"\x1b]11;?\x1b\\\x1b[c";
+/// OSC 11 for the background.
+pub(crate) const BACKGROUND: &[u8] = b"\x1b]11;?\x1b\\";
+
+/// DA1, the sentinel.
+pub(crate) const LAST: &[u8] = b"\x1b[c";
 
 /// The replies read so far.
 #[derive(Debug, Default)]
 pub(crate) struct Replies {
     background: Option<Color>,
+    graphics: Vec<(u32, bool)>,
     complete: bool,
 }
 
@@ -29,6 +34,7 @@ impl Replies {
     pub(crate) fn take(&mut self, input: Input) -> Option<Input> {
         match input {
             Input::Background(color) => self.background = Some(color),
+            Input::Graphics { id, ok } => self.graphics.push((id, ok)),
             Input::DeviceAttributes => self.complete = true,
             other => return Some(other),
         }
@@ -39,12 +45,17 @@ impl Replies {
     /// reader is partway through an escape sequence (`mid_sequence`).
     /// Keys typed meanwhile start nothing.
     pub(crate) fn started(&self, mid_sequence: bool) -> bool {
-        self.background.is_some() || self.complete || mid_sequence
+        self.background.is_some() || !self.graphics.is_empty() || self.complete || mid_sequence
     }
 
     /// True once the DA1 reply has arrived.
     pub(crate) fn complete(&self) -> bool {
         self.complete
+    }
+
+    /// The graphics queries answered, and whether with `OK`.
+    pub(crate) fn graphics(&self) -> &[(u32, bool)] {
+        &self.graphics
     }
 
     /// The background of the OSC 11 reply, if it came and parses.

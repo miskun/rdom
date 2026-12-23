@@ -18,11 +18,14 @@
 //!   frees what is left, on a panic too ([`restore_bytes`]).
 //!
 //! - A box larger than one image can be is several (`tiles`).
+//! - A terminal that can read this machine's files is handed the pixels in
+//!   one (`files`), any other in the escape sequences themselves.
 //!
 //! `kitty` has the escape sequences, `support` the terminals.
 
 mod cells;
 mod effects;
+pub(crate) mod files;
 mod kitty;
 mod marks;
 mod support;

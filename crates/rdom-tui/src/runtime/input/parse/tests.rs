@@ -638,8 +638,15 @@ fn dcs_and_apc_strings_are_consumed() {
     assert_eq!(events(b"\x1bP>|XTerm(388)\x1b\\q"), q);
     // DECRQSS reply.
     assert_eq!(events(b"\x1bP1$r0;1m\x1b\\q"), q);
-    // kitty graphics reply: `APC G … ST`.
-    assert_eq!(events(b"\x1b_Gi=31;OK\x1b\\q"), q);
+    // kitty graphics reply: `APC G … ST`; one with an id says so.
+    assert_eq!(events(b"\x1b_GI=3;OK\x1b\\q"), q);
+    assert_eq!(events(b"\x1b_Gi=x;OK\x1b\\q"), q);
+    let reply = |id, ok| vec![Input::Graphics { id, ok }];
+    assert_eq!(inputs(&[b"\x1b_Gi=31;OK\x1b\\"]), reply(31, true));
+    assert_eq!(
+        inputs(&[b"\x1b_Gi=31,p=2;EBADF:no\x1b\\"]),
+        reply(31, false)
+    );
     // Over the cap: discarded to ST.
     let mut long = b"\x1b_G".to_vec();
     long.extend(std::iter::repeat_n(b'A', 5000));

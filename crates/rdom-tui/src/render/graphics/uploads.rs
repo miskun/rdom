@@ -4,10 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
-use super::kitty;
+use super::files::{FILES, Files};
 use super::tiles::{TileAt, near, tile_at};
+use super::{kitty, next_id};
 use crate::render::Buffer;
 use crate::render::backend::Backend;
 
@@ -28,7 +31,7 @@ struct Sent {
 type Shown = BTreeMap<u32, BTreeSet<TileAt>>;
 
 /// What one `Terminal` has sent.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Uploads {
     /// By id.
     sent: BTreeMap<u32, Sent>,
@@ -36,6 +39,17 @@ pub(crate) struct Uploads {
     cell: (u16, u16),
     /// Whether the last frame was drawn for placeholders.
     pixels: bool,
+    /// The files offered at start, by the id of their query.
+    offers: Vec<(u32, PathBuf)>,
+    /// Where files the terminal can read go; `None` sends pixels inline.
+    files: Option<PathBuf>,
+    listed: &'static Files,
+}
+
+impl Default for Uploads {
+    fn default() -> Self {
+        Self::listed_in(&FILES)
+    }
 }
 
 /// Every image this process has in a terminal. Process-wide, as the
@@ -62,9 +76,60 @@ pub(crate) fn restore_bytes() -> Vec<u8> {
 }
 
 impl Uploads {
+    /// One whose files are listed in `listed`.
+    pub(super) fn listed_in(listed: &'static Files) -> Self {
+        Uploads {
+            sent: BTreeMap::new(),
+            cell: (0, 0),
+            pixels: false,
+            offers: Vec::new(),
+            files: None,
+            listed,
+        }
+    }
+
     /// Whether the terminal holds none.
     pub(crate) fn is_empty(&self) -> bool {
         self.sent.is_empty()
+    }
+
+    /// The bytes that offer the terminal a file in each of `dirs`, to learn
+    /// whether it can read this process's files. Its replies go to
+    /// [`Self::answered`].
+    pub(crate) fn offer(&mut self, dirs: &[PathBuf]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for dir in dirs {
+            if let Ok(path) = self.listed.write(dir, &[0; 3]) {
+                let id = next_id();
+                out.extend(kitty::offer(id, &path));
+                self.offers.push((id, path));
+            }
+        }
+        out
+    }
+
+    /// The terminal answered the query `id`.
+    pub(crate) fn answered(&mut self, id: u32, ok: bool) {
+        let Some(at) = self.offers.iter().position(|(i, _)| *i == id) else {
+            return;
+        };
+        let (_, path) = self.offers.swap_remove(at);
+        self.listed.remove(&path);
+        if ok && self.files.is_none() {
+            self.files = path.parent().map(Into::into);
+        }
+    }
+
+    /// Give files up if one has lain unread for `patience`. Whether it did:
+    /// what it was sent since is not known to have come.
+    pub(crate) fn give_up_files(&mut self, patience: Duration) -> bool {
+        if self.files.is_none() || !self.listed.overdue(patience) {
+            return false;
+        }
+        self.listed.remove_all();
+        self.offers.clear();
+        self.files = None;
+        true
     }
 
     /// Whether `backend` draws placeholders now.
@@ -101,20 +166,26 @@ impl Uploads {
             self.cell = backend.cell_pixels();
             let part = surface.part(tile);
             let (w, h, rgba) = surface.raster(part, self.cell);
+            let pixels = kitty::Pixels::new((w, h), rgba);
             // Held from the first byte: a write that fails may have sent it.
             self.sent.insert(
                 id,
                 Sent {
                     surface: surface.id,
                     tile,
-                    bytes: rgba.len(),
+                    bytes: pixels.bytes.len(),
                 },
             );
             held(|ids| {
                 ids.insert(id);
             });
             let cells = (part.columns, part.rows);
-            backend.write_all(&kitty::send(id, (w, h), &rgba, cells))?;
+            let file = self.files.as_ref();
+            let file = file.and_then(|dir| self.listed.write(dir, &pixels.bytes).ok());
+            backend.write_all(&match file {
+                Some(path) => kitty::send_file(id, &pixels, &path, cells),
+                None => kitty::send(id, &pixels, cells),
+            })?;
         }
         Ok(shown)
     }

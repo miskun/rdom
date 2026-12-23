@@ -48,6 +48,8 @@ pub(crate) enum Input {
     Background(Color),
     /// The reply to the primary device attributes query (DA1).
     DeviceAttributes,
+    /// The reply to a kitty graphics query: its id, and whether it is `OK`.
+    Graphics { id: u32, ok: bool },
     /// The terminal's color scheme: a DEC mode 2031 report
     /// (`CSI ? 997 ; 1 n` dark, `; 2 n` light).
     ColorScheme(ColorScheme),

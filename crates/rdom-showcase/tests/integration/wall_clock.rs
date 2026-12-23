@@ -44,6 +44,11 @@ const ALLOWED: &[(&str, usize, &str)] = &[
         2,
         "the live startup query's wait for the terminal's reply",
     ),
+    (
+        "rdom-tui/src/render/graphics/files.rs",
+        1,
+        "how long a terminal has left a file of pixels unread: only under App::run, and it changes how they are sent, not a cell",
+    ),
 ];
 
 /// Every `.rs` file under `dir`, recursively.

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed — `rdom-tui`
 
 - **A picture is sharp at any size** (IMAGES 0.7.1). One over 297 cells a side was half blocks, and one over two million pixels, about 120 × 40 cells on a retina screen, was sent coarser than the screen. A large box is now sent as several images, each when a part of it shows, so a picture larger than the window can be scrolled in full detail. A `<canvas>` is drawn in the screen's pixels up to 32 million of them.
+- **A picture shows many times sooner** in a terminal on the same machine: `App::run` hands it over in a temporary file, which only this user can read and the terminal deletes, once the terminal has said that it can read one. Measured in iTerm2, a picture of 120 × 40 cells took 0.14 s this way and 2.3 s as before. Elsewhere, over SSH for one, pixels go through the terminal's input, an opaque picture's without their alpha.
 - A picture enlarged by the terminal is sent as its own pixels, not blended with their neighbours.
 
 ## [0.7.0] - 2026-12-22

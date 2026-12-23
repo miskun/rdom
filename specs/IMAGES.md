@@ -177,7 +177,7 @@ In order:
    on a box's pixels. A tile has one cell more on each side than is printed, so the terminal, enlarging it, blends with
    the true neighbours and leaves no seam. Shrinking stays ours: iTerm2's sampler is plain linear, without mipmaps, and
    would skip pixels.
-2. **Send fewer bytes, the same pixels.** zlib (level 1 made 4-5 MB of 10.7 in 30-40 ms). No alpha channel for an opaque
+2. **Send fewer bytes, the same pixels.** *Done: files, no alpha for an opaque tile. Open: zlib, empty cells.* zlib (level 1 made 4-5 MB of 10.7 in 30-40 ms). No alpha channel for an opaque
    tile (`f=24`). Cells with no picture in them are not sent; the strip inside a partly covered cell is, clear, as the
    ratio needs it. On the same machine, hand over a file, not shared memory (it would need `unsafe`, which rdom-tui
    forbids), once the terminal has answered that it could read one; over SSH and on any doubt, inline.
@@ -195,41 +195,50 @@ In order:
 
 ### Design: handing over tiles (steps 2 and 3)
 
-**A tile is `wanted`, `made`, `sending`, then `held`.** Paint asks for tiles; a loader thread makes one (fit, effects, then
-a file or compressed base64); the app's thread sends it between frames; its cells show placeholders once it is held, and
-half blocks until then. A frame therefore never waits for a picture on the wall clock. On a virtual clock, while
-recording, and with an app's own event loop, every tile a frame shows is made and sent in that frame, inline, as now.
+Reviewed before any code (2026-12-23); the review's findings are worked in.
 
 **By file** (`t=t`), only under `App::run` on Unix, where rdom reads the terminal's replies:
 
-- At start one file of one pixel is offered with a query (`a=q`). Files are used after the terminal answers `OK`, and
-  only then: over SSH, in a container, or with another temporary directory it cannot read ours. Until then, inline.
-- A file is new (`create_new`, mode 0600), in the temporary directory, its name unguessable and with
-  `tty-graphics-protocol` in it, as the protocol asks. The terminal deletes it once read; rdom does so too at the reply.
-- Each asks for a reply. `OK`: the tile is held. An error: files are off for this run, and the tile goes inline.
-- At most 64 MiB of files wait for a reply; more tiles wait as `made`. One that gets no reply in 2 s counts as an error.
+- At start, in the exchange that asks for the background color, a file of one pixel is offered with a query (`a=q`), one
+  in the temporary directory and one in `/tmp`. Files go where the terminal answered `OK`, and only then: over SSH, in a
+  container, or with a temporary directory it does not accept, tiles go inline. A late `OK` counts from when it comes.
+- **After that no reply is asked for** (`q=2`): one still on its way at exit would be typed into the shell. A terminal
+  works through its input in order, so a tile is held once its escape sequence is written, as inline; and all three
+  delete a file as they open it, so *the file is gone* says it was read. One still there after 10 s turns files off: every
+  picture is sent again, inline.
+- A file is new (`create_new`, mode 0600), its path absolute, its name random and with `tty-graphics-protocol` in it, as
+  the protocol asks. It is listed, process-wide, before it is created, and the list is emptied, files deleted, whenever
+  TUI mode is left: exit, panic, suspend, SIGTERM. The lock is never held over I/O.
+- At most 256 MiB lie unread; a tile past that goes inline.
 
-**Inline**, a tile is written in parts of at most 64 KiB, between frames and after input. Nothing else of the graphics
-protocol may come between two parts: frees and other tiles queue behind it. Text may.
+**In the background** (step 3): a tile is `wanted`, `made`, then `held`. Paint asks; a thread makes it (fit, effects, file
+or compressed base64); the app's thread writes it between frames; its cells show half blocks until it is held. On a
+virtual clock, while recording, and in an app's own event loop, a frame makes and sends all it shows, as now.
+
+- Tiles have threads of their own: four loads stuck on a network would starve them. A job is contained as a load is: a
+  panic fails that tile, which is not tried again each frame. A job holds a copy of what it needs, not the surface,
+  whose count says whether a frame shows it.
+- `Terminal` knows which tiles are held, and hands the backend a cell without its image while its tile is not; a cell
+  whose tile's state changed, either way, is written again. `Backend` and `Buffer` do not change.
+- A surface that replaces another of the same box keeps the old tiles on screen until its own are held, and a tile being
+  written is finished: a chart redrawn faster than it can be sent stays sharp.
+- Inline, whole chunks are written until about 8 ms have passed, then input is served. No other graphics command goes
+  between two chunks; text may. A delete ends a transmission cut off by an exit; restoring starts with `ESC \`.
+- `made` and unread tiles share one budget; no job starts past it. A dropped one deletes its file.
+- A finished tile wakes the loop itself; such a wake is not a tick, so `on_tick` keeps its pace.
 
 **Invariants**
 
 1. A placeholder is on the screen only while its image is held, and an image is freed only after its last placeholder.
-2. An escape sequence is never cut: a part ends at a chunk's end, whatever is written next.
-3. No file outlives the app, on exit or panic; none is deleted while the terminal may still want it, but at exit.
+2. An escape sequence is never cut.
+3. No file outlives the app, on exit or panic. A killed process leaves at most those not yet read. Accepted.
 4. The buffer, and so every snapshot, capture and recording, is the same whatever the terminal has got.
 
-**Attacks and races**, each a test:
-
-- a file planted at the name, or a link: `create_new` refuses, and the tile goes inline;
-- a disk that is full, a temporary directory that is missing or not writable;
-- replies: none, late, twice, for an id not ours or already freed, an error after earlier `OK`s;
-- a tile that is scrolled away, or whose picture changed, was removed or resized while `wanted`, `made` or `sending`: it is
-  dropped, or finished and freed, never shown;
-- a cleared screen, a resize, a suspend or a new cell size while tiles are under way: made again for the new size;
-- a panic or an exit between two parts: the transmission is ended before the images are freed and the screen is left;
-- a tile that becomes held without any cell of the buffer changing: its cells are written again;
-- a killed process: at most the files not yet read stay, in the system's temporary directory. Accepted.
+**Attacks and races**, each a test: a file or link planted at the name; a full disk; a temporary directory missing or not
+writable; an offer refused, unanswered, answered late, or an answer to no offer; a file never read; leaving with files
+unread; a thread creating a file as the app exits; a tile scrolled away, changed, removed or resized at each stage; a
+picture that changes faster than it is sent; a cleared screen, suspend or new cell size meanwhile; a panic between two
+parts; a tile held without any cell of the buffer changing.
 
 ### Settled by eye and clock
 
