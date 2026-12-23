@@ -204,6 +204,32 @@ fn a_cover_of_the_same_color_dims_the_text_beneath() {
     assert_eq!(cover("opacity: 0.5", "abc"), ("a".into(), white, black));
 }
 
+/// A cover of the color already there dims the borders beneath too.
+#[test]
+fn a_cover_of_the_same_color_dims_the_borders_beneath() {
+    let corner = |css: &str| {
+        let mut dom = TuiDom::new();
+        let root = dom.root();
+        element(&mut dom, root, "div", "t", "");
+        element(&mut dom, root, "div", "over", "");
+        let css = format!(
+            ".t, .over {{ box-sizing: border-box; width: 3; height: 3; background-color: black }} \
+             .t {{ border: solid white }} \
+             .over {{ position: absolute; top: 0; left: 0; {css} }}"
+        );
+        let buf = paint(&mut dom, &css, 3, 3);
+        let cell = buf.cell(0, 0).unwrap();
+        (cell.symbol().to_string(), cell.fg)
+    };
+    let half = over((0, 0, 0), (255, 255, 255));
+    let sheet = "background-color: rgb(0 0 0 / 50%)";
+    assert_eq!(corner(sheet), ("┌".into(), half));
+    assert_eq!(
+        corner("opacity: 0.5"),
+        ("┌".into(), Color::Rgb(128, 128, 128))
+    );
+}
+
 /// A translucent foreground blends the glyph with the cell's
 /// background.
 #[test]

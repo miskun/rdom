@@ -9,7 +9,7 @@
 //! is drawn is always drawn from all of them.
 
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 
 /// The longest side of a small copy: four pixels a half block across 256
 /// columns.
@@ -192,13 +192,13 @@ impl ImageData {
     pub(crate) fn is_ready(&self) -> bool {
         match &*self.pixels {
             Pixels::Whole(_) => true,
-            Pixels::Loaded(loaded) => loaded.lent.get().is_some() || loaded.now().is_some(),
+            Pixels::Loaded(loaded) => loaded.lent.get().is_some() || loaded.holds(),
         }
     }
 
     /// Whether [`Self::release`] has any to let go.
     pub(crate) fn holds_pixels(&self) -> bool {
-        matches!(&*self.pixels, Pixels::Loaded(l) if l.now().is_some())
+        matches!(&*self.pixels, Pixels::Loaded(l) if l.holds())
     }
 
     /// Whether this can go without its pixels.
@@ -206,10 +206,13 @@ impl ImageData {
         matches!(&*self.pixels, Pixels::Loaded(_))
     }
 
-    /// Go without the pixels until they are asked for.
+    /// Go without the pixels until they are asked for. Those being decoded
+    /// on another thread stay: something is about to draw them.
     pub(crate) fn release(&self) {
-        if let Pixels::Loaded(loaded) = &*self.pixels {
-            *loaded.now() = None;
+        if let Pixels::Loaded(loaded) = &*self.pixels
+            && let Some(mut now) = loaded.try_now()
+        {
+            *now = None;
         }
     }
 
@@ -273,6 +276,20 @@ impl Loaded {
     fn now(&self) -> MutexGuard<'_, Option<Arc<[u8]>>> {
         // Whole after any panic: each change is one write.
         self.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// [`Self::now`] unless a thread is decoding: the app does not wait for
+    /// that to ask about the pixels.
+    fn try_now(&self) -> Option<MutexGuard<'_, Option<Arc<[u8]>>>> {
+        match self.now.try_lock() {
+            Ok(now) => Some(now),
+            Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+
+    fn holds(&self) -> bool {
+        self.try_now().is_some_and(|now| now.is_some())
     }
 
     fn all(&self) -> Arc<[u8]> {

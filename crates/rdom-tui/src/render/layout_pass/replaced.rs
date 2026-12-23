@@ -238,6 +238,12 @@ fn box_style(dom: &Dom<TuiExt>, id: NodeId) -> Option<&ComputedStyle> {
     dom.node(id).ext()?.computed.as_deref()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The calls of [`declared_height`].
+    pub(super) static HEIGHTS_ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The content height of `container` as its styles alone give it, before
 /// any layout: a declared length, a percentage of such a height, up to
 /// the viewport's, or the height of a stretched item in a row of one — and,
@@ -246,11 +252,18 @@ fn box_style(dom: &Dom<TuiExt>, id: NodeId) -> Option<&ComputedStyle> {
 /// column gave by its flex factors). Percentage padding, whose basis is a
 /// width layout has not given yet, counts 0 (DIVERGENCES).
 pub(super) fn declared_height(dom: &Dom<TuiExt>, container: Option<NodeId>) -> Option<u16> {
+    #[cfg(test)]
+    HEIGHTS_ASKED.with(|c| c.set(c.get() + 1));
     let Some((id, computed)) = container.and_then(|p| Some((p, box_style(dom, p)?))) else {
         // The initial containing block (CSS 2.1 §10.1).
         return Some(crate::style::cascade::document_viewport(dom).rows);
     };
-    let basis = match is_out_of_flow(computed) {
+    let placed = is_out_of_flow(computed);
+    if matches!(computed.height, Size::Auto) && !placed && !fills_row(dom, id, computed) {
+        return None;
+    }
+    // Asked for once: each container asks its own.
+    let basis = match placed {
         true => Some(placed_in_height(dom, id)),
         false => containing_height(dom, id),
     };
@@ -259,8 +272,9 @@ pub(super) fn declared_height(dom: &Dom<TuiExt>, container: Option<NodeId>) -> O
         Size::Fixed(_) | Size::Percent(_) | Size::Calc(_) => {
             sizer.outer(computed.height.cells(basis)?)
         }
-        Size::Auto if is_out_of_flow(computed) => between_insets(computed, basis?)?,
-        Size::Auto => stretched_row_height(dom, id, computed, 0)?,
+        Size::Auto if placed => between_insets(computed, basis?)?,
+        // Its containing block is the row.
+        Size::Auto => less_margins(computed, basis?, 0),
         _ => return None,
     };
     let height = clamp_size(
@@ -313,21 +327,35 @@ pub(super) fn stretched_row_height(
     computed: &ComputedStyle,
     cb_width: u16,
 ) -> Option<u16> {
-    let parent = crate::render::box_tree::box_parent(dom, id)?;
-    let container = dom.node(parent).computed()?;
-    if container.flow != Flow::Flex
-        || container.direction != Direction::Row
-        || container.flex_wrap != crate::layout::FlexWrap::NoWrap
-        || !matches!(computed.height, Size::Auto)
-        || !is_stretched(container, computed)
-    {
+    if !fills_row(dom, id, computed) {
         return None;
     }
+    let row = declared_height(dom, crate::render::box_tree::box_parent(dom, id))?;
+    Some(less_margins(computed, row, cb_width))
+}
+
+/// Whether the box `id` of `auto` height is an item stretched in a
+/// single-line row flex container.
+fn fills_row(dom: &Dom<TuiExt>, id: NodeId, computed: &ComputedStyle) -> bool {
+    let parent = crate::render::box_tree::box_parent(dom, id);
+    parent
+        .and_then(|p| dom.node(p).computed())
+        .is_some_and(|row| {
+            row.flow == Flow::Flex
+                && row.direction == Direction::Row
+                && row.flex_wrap == crate::layout::FlexWrap::NoWrap
+                && matches!(computed.height, Size::Auto)
+                && is_stretched(row, computed)
+        })
+}
+
+/// `height` less the vertical margins, percentages of `cb_width`.
+fn less_margins(computed: &ComputedStyle, height: u16, cb_width: u16) -> u16 {
     let margin = &computed.margin;
-    let fill = i32::from(declared_height(dom, Some(parent))?)
+    let fill = i32::from(height)
         - i32::from(margin.top.resolve(cb_width))
         - i32::from(margin.bottom.resolve(cb_width));
-    Some(fill.clamp(0, i32::from(u16::MAX)) as u16)
+    fill.clamp(0, i32::from(u16::MAX)) as u16
 }
 
 /// The border-box width the item `id` of a column flex container will

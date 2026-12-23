@@ -110,7 +110,7 @@ pub struct Buffer {
     /// step 10; `paint_pass::outline`).
     pub(crate) outlines: Vec<crate::render::paint_pass::outline::DeferredOutline>,
     /// Per cell, what the paints into this buffer wrote (`coverage`):
-    /// tracked by the layers of graphical effects only.
+    /// tracked by layers only.
     pub(crate) coverage: Option<Vec<u8>>,
     /// Whether this is the layer of a filter, a blend mode or an isolated
     /// group, or was copied from one: what it did not paint is not in the

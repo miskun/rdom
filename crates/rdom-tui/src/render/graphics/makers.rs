@@ -72,7 +72,8 @@ pub(super) type Done = (u64, Option<Made>);
 /// The threads. They end when this goes, and are not joined.
 pub(super) struct Makers {
     jobs: Sender<Job>,
-    done: Receiver<Done>,
+    /// In a lock for `Terminal` to be `Sync`; only this side takes it.
+    done: Mutex<Receiver<Done>>,
     /// How many there are.
     threads: usize,
     /// How many work.
@@ -114,7 +115,7 @@ impl Makers {
         }
         (threads > 0).then_some(Makers {
             jobs,
-            done,
+            done: Mutex::new(done),
             threads,
             busy: 0,
         })
@@ -146,7 +147,8 @@ impl Makers {
 
     /// The next finished job.
     pub(super) fn take(&mut self) -> Option<Done> {
-        let done = self.done.try_recv().ok()?;
+        let done = self.done.get_mut().unwrap_or_else(|e| e.into_inner());
+        let done = done.try_recv().ok()?;
         self.busy -= 1;
         Some(done)
     }
