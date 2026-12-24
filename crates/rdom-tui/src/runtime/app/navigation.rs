@@ -12,6 +12,7 @@ impl<B: Backend> App<B> {
     /// error for one that is not a location in an app (`https://…`).
     pub fn with_location(mut self, href: &str) -> Result<Self, NavigationError> {
         steps::start_at(&mut self.dom, href)?;
+        self.note_unreplayable("the location was given after the recorder");
         Ok(self)
     }
 

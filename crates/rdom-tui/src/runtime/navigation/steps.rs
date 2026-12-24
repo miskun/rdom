@@ -54,8 +54,16 @@ pub(crate) fn start_at(dom: &mut TuiDom, href: &str) -> Result<(), NavigationErr
     if state(dom).started {
         return go(dom, To::Location(to, NavigateOptions::new()), false);
     }
-    state(dom).here_mut().location = to;
+    let state = state(dom);
+    state.start = to.clone();
+    state.here_mut().location = to;
     Ok(())
+}
+
+/// Where the app was asked to start, whatever its listeners made of it.
+pub(crate) fn started_at(dom: &TuiDom) -> Location {
+    let state = dom.document_data::<State>();
+    state.map(|s| s.start.clone()).unwrap_or_default()
 }
 
 /// The first navigation, unless code of the app navigated before.

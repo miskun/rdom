@@ -1343,3 +1343,61 @@ fn a_link_in_the_app_is_not_sent_to_the_terminal() {
         .collect();
     assert_eq!(links, [None, None, Some("https://x.org/".into())]);
 }
+
+#[derive(Clone, Default)]
+struct Out(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+impl std::io::Write for Out {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+impl Out {
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+/// A replay opens the app where the recorded one was asked to start, also
+/// when a redirect led on from there.
+#[test]
+fn a_recording_says_where_it_started() {
+    use crate::runtime::record::{Record, Recorder, read};
+    let (mut dom, _) = page();
+    let root = dom.root();
+    dom.add_event_listener(root, "navigate", ListenerOptions::default(), |ctx| {
+        let to = &ctx.event.detail.as_navigate().unwrap().destination;
+        if to.pathname() != "/login" {
+            ctx.dom.navigation().navigate("/login").ok();
+        }
+    })
+    .unwrap();
+    let out = Out::default();
+    let mut app = app(dom)
+        .with_location("/notes?q=oat milk&n=2#a b")
+        .unwrap()
+        .with_recorder(Recorder::new(out.clone()));
+    app.draw_if_dirty().unwrap();
+    assert_eq!(app.dom().location().href(), "/login");
+    let there = ("location", "/notes?q=oat%20milk&n=2#a%20b".to_string());
+    assert!(app.recording_config().contains(&there));
+    let Record::Header { config, .. } = &read(&out.text()).unwrap()[0] else {
+        panic!("no header");
+    };
+    assert!(config.contains(&(there.0.to_string(), there.1)));
+}
+
+#[test]
+fn a_location_given_after_the_recorder_cannot_replay() {
+    use crate::runtime::record::Recorder;
+    let out = Out::default();
+    let mut app = app(page().0)
+        .with_recorder(Recorder::new(out.clone()))
+        .with_location("/notes")
+        .unwrap();
+    app.draw_if_dirty().unwrap();
+    assert!(out.text().contains("unreplayable"), "{}", out.text());
+}

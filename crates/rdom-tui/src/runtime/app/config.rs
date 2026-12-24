@@ -3,6 +3,7 @@
 //! option and its defaults is in the [`app`](super) module doc,
 //! C12G-APP-CONFIG).
 
+use crate::runtime::navigation::steps;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -194,6 +195,8 @@ impl<B: Backend> App<B> {
     /// included**: record only where the person running the app chose to
     /// (a flag of the app's own), and handle the log as a secret. A write
     /// that fails stops the recording; [`run`](App::run) returns it.
+    /// Give the recorder last: its header holds the configuration as it is
+    /// now.
     /// While it records, a frame waits for the `<img src>`s it asked for,
     /// as a replay does.
     pub fn with_recorder(mut self, mut recorder: crate::runtime::record::Recorder) -> Self {
@@ -206,8 +209,9 @@ impl<B: Backend> App<B> {
 
     /// The configuration a recording of this App holds and a replay must
     /// match: the caret blink (`caret`, its half-period in ms or `off`),
-    /// the animation frame (`frame`, ms), the tick rate (`tick`, ms) and
-    /// the color scheme (`scheme`).
+    /// the animation frame (`frame`, ms), the tick rate (`tick`, ms), the
+    /// color scheme (`scheme`) and where the App was asked to start
+    /// (`location`, [`with_location`](App::with_location)).
     pub fn recording_config(&self) -> Vec<(&'static str, String)> {
         let caret = self
             .prelude
@@ -223,6 +227,7 @@ impl<B: Backend> App<B> {
             ("frame", self.animation_frame_ms.to_string()),
             ("tick", self.tick_rate.as_millis().to_string()),
             ("scheme", scheme.to_string()),
+            ("location", steps::started_at(&self.dom).href()),
         ]
     }
 
