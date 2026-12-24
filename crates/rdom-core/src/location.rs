@@ -8,8 +8,8 @@
 use std::fmt;
 
 /// Where an app is, as `window.location` says it for a page: the path, the
-/// query and the fragment. Always absolute and normalized, so two that lead
-/// to the same place are equal.
+/// query and the fragment. Always absolute and normalized, so two with
+/// the same [`href`](Self::href) are equal (`/pods` and `/pods/` are two).
 ///
 /// ```
 /// use rdom_core::Location;
@@ -60,6 +60,18 @@ impl Location {
         Self::default().join(href)
     }
 
+    /// The scheme of `href`, as written: `https` of `https://x`, `None` of a
+    /// relative one (`/a:b`, `#a:b`).
+    pub fn scheme_of(href: &str) -> Option<&str> {
+        let href = trim(href);
+        let (scheme, _) = href.split_once(':')?;
+        let ok = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+        ok.then_some(scheme)
+    }
+
     /// Where a link with this `href` leads from here: `/a` from the top, `b`
     /// and `../b` beside and above the last segment, `?q` and `#id` on the
     /// same path. `None` for an `href` that is not in the app: one with a
@@ -69,7 +81,7 @@ impl Location {
             .chars()
             .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
             .collect();
-        if scheme(&href).is_some() {
+        if Self::scheme_of(&href).is_some() {
             return None;
         }
         let (rest, fragment) = split_once(&href, '#');
@@ -202,18 +214,6 @@ impl fmt::Display for Location {
         }
         Ok(())
     }
-}
-
-/// The scheme of `href`, as written: `https` of `https://x`, `None` of a
-/// relative one (`/a:b`, `#a:b`).
-pub fn scheme(href: &str) -> Option<&str> {
-    let href = trim(href);
-    let (scheme, _) = href.split_once(':')?;
-    let ok = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-        && scheme
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
-    ok.then_some(scheme)
 }
 
 /// `text` for one segment of a path or one value of a query, whatever is in

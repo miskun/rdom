@@ -92,6 +92,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - `ctx.intercept(handler)` says that this app shows the destination. The handler runs once the location has changed, and may wait.
 - `page.with(|ctx| …)` gives a `&mut TimerCtx<'_>`: the type for a function that you split out of it.
+- Some terminals keep Alt+arrows to themselves (Terminal.app on macOS sends Option+Left as another key), so give Back a key of your own too: [Keys](#keys).
 - `segments()` splits the path, so a `match` is the whole router. Always write the last arm: a location can come from the command line.
 - **Lead to screens with `<a href>`**, not with a button and a click listener. Tab reaches a link, Enter and a click follow it, and a relative `href` resolves as on the web. A button is for an action: save, delete.
 - Alt+Left and Alt+Right go back and forward. Back brings the scroll and the focus of the screen back. A new screen gets the focus on its `autofocus` element.

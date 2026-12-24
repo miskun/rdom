@@ -214,11 +214,13 @@ impl std::fmt::Debug for NavigationEntry {
     }
 }
 
-/// Why the app did not go there. Nothing changed then.
+/// Why the app did not go there. Nothing changed then, unless a listener
+/// redirected: that is `Canceled` too, and the app is where it led.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NavigationError {
-    /// A `navigate` listener prevented it, or went elsewhere.
+    /// A `navigate` listener prevented it, or went elsewhere. The location
+    /// tells which.
     Canceled,
     /// There is no such entry.
     NoEntry,

@@ -8,9 +8,9 @@ use super::restore::Before;
 use super::steps::To;
 use super::{Handler, NavigateOptions, NavigationEntry};
 use crate::TuiDom;
-use crate::runtime::builtins::a_href::SharedOpener;
 use crate::runtime::tasks::{self, TaskId};
 use crate::runtime::timers::{self, SharedScheduler};
+use crate::runtime::url_opener::SharedOpener;
 
 /// As in Chromium.
 const MAX_ENTRIES: usize = 50;

@@ -2,7 +2,7 @@
 //! web-platform-tests' `url/resources/urltestdata.json` with the base
 //! `http://example.org/foo/bar`, without the origin.
 
-use super::{Location, encode_uri_component, scheme};
+use super::{Location, encode_uri_component};
 
 /// `(href, pathname, search, hash)`, resolved at `/foo/bar`.
 const WPT: &[(&str, &str, &str, &str)] = &[
@@ -98,9 +98,9 @@ fn an_href_with_a_scheme_or_a_host_is_not_in_the_app() {
     ] {
         assert_eq!(Location::parse(href), None, "{href:?}");
     }
-    assert_eq!(scheme("HTTPS://x"), Some("HTTPS"));
+    assert_eq!(Location::scheme_of("HTTPS://x"), Some("HTTPS"));
     for relative in ["/a:b", "#a:b", "?a:b", "a/b:c", "1a:b", ":a", ""] {
-        assert_eq!(scheme(relative), None, "{relative:?}");
+        assert_eq!(Location::scheme_of(relative), None, "{relative:?}");
     }
 }
 

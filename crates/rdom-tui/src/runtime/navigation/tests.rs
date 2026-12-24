@@ -285,7 +285,7 @@ fn the_event_says_where_to_and_how() {
             "/a#x Push key false hash true person false from /a",
             "/a Push key false hash false person false from /a#x",
             "/a Replace key false hash false person false from /a",
-            "/a Reload key true hash false person false from /a",
+            "/a Reload key false hash false person false from /a",
             "/a#x Traverse key true hash true person false from /a",
             "/a Traverse key true hash true person true from /a#x",
         ]

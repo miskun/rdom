@@ -44,6 +44,8 @@ For the durable architectural divergences (web-platform departures shipped on pu
 - **`NAV-START-1` — a first screen that is never shown is said only by `navigateerror`.** A `navigate` listener that
   cancels the start, or redirects forever, leaves the page without a screen, and `App` has no call that says so:
   rdom-capture's `open` cannot name the reason. P2: the event is there, and nothing else is wrong.
+- **`NAV-COST-1` — what a navigation costs on a large page is not measured.** An intercepted one walks the tree about
+  four times (`navigation/restore.rs`). P2: add a case to `benches/runtime.rs`, and make it one walk if it shows.
 - **`NAV-LINK-1` — Back finds a rebuilt link by the first with its `href`.** Where a sidebar and a list both lead to one
   place and the link has no `id`, the focus comes back to the first. P2: give the link an `id`.
 - **`ABS-MARGIN-1` — a positioned box between two insets keeps its margins outside the sum** (found in IMAGES 0.7.1). With `top`, `bottom` and `height: auto` (or `left`, `right`, `width: auto`) the size should be the containing block's less the insets *and* the margins (CSS 2.1 §10.6.4, §10.3.7); `positioning::rect::resolve_size_axis` takes only the insets off, so a margin moves the box past its far inset. `replaced::between_insets` follows it.

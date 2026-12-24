@@ -23,21 +23,12 @@
 //! event model: one registration, handles every anchor the
 //! document will ever contain.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use rdom_core::{ListenerOptions, NodeId};
 
 use crate::TuiDom;
 use crate::runtime::navigation::{NavigateOptions, state, steps};
-use crate::runtime::url_opener::UrlOpener;
 
-/// Shareable "current url opener" handle. Double-`Rc` lets `App`
-/// keep one of these as a field while the click listener holds
-/// an independent clone; inner `RefCell` lets
-/// [`App::with_url_opener`](crate::App::with_url_opener) swap the backend at any time, with the
-/// swap visible to the listener on the next click.
-pub type SharedOpener = Rc<RefCell<Rc<dyn UrlOpener>>>;
+pub use crate::runtime::url_opener::SharedOpener;
 
 /// Install the anchor-click default action. Called once from
 /// `App::build`. The listener is registered at the document root

@@ -322,7 +322,7 @@ pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     /// document root. The inner `Rc<dyn UrlOpener>` is the
     /// swappable backend. Mutating through the `RefCell` makes
     /// swaps visible to the listener without re-install.
-    url_opener: crate::runtime::builtins::a_href::SharedOpener,
+    url_opener: crate::runtime::url_opener::SharedOpener,
 }
 
 impl App<CrosstermBackend<Stdout>> {
@@ -388,7 +388,7 @@ impl<B: Backend> App<B> {
         // is harmless; that call is also where its warnings surface.
         crate::cssom::seed_inline_styles(&mut dom);
         let default_opener: Rc<dyn UrlOpener> = Rc::new(SystemUrlOpener);
-        let url_opener: crate::runtime::builtins::a_href::SharedOpener =
+        let url_opener: crate::runtime::url_opener::SharedOpener =
             Rc::new(std::cell::RefCell::new(default_opener));
         // Install built-in element default actions. Each module
         // registers its own root-level listeners. Order of
