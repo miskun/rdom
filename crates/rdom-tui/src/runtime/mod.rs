@@ -51,6 +51,7 @@ mod inert_tests;
 pub(crate) mod input;
 pub mod layout_flush;
 pub mod media_query;
+pub mod navigation;
 pub mod pointer_shape;
 pub mod record;
 pub(crate) mod resize;

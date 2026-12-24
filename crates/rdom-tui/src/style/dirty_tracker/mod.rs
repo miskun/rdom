@@ -482,6 +482,7 @@ pub(crate) fn uses_root_state(sheet: &crate::style::Stylesheet) -> bool {
                     | PseudoClass::Focus
                     | PseudoClass::FocusVisible
                     | PseudoClass::FocusWithin
+                    | PseudoClass::TargetWithin
             )
         )
     };

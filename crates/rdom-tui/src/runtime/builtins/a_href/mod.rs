@@ -8,13 +8,10 @@
 //!    the enclosing anchor. If none, no-op.
 //! 2. If `event.default_prevented()` is set, no-op — an author
 //!    handler already handled the click.
-//! 3. Read `href`. If the scheme is in the external allowlist
-//!    (http, https, mailto, tel, sms, ftp, file, data, blob),
-//!    call `opener.open(href)`.
-//! 4. Internal schemes (relative paths, custom schemes, fragments)
-//!    → no-op. Apps implement their own router as a `click`
-//!    listener that filters `<a[href]>` targets and calls
-//!    `preventDefault` before this default runs.
+//! 3. Go where it leads (`runtime::navigation`): a scheme of the
+//!    external allowlist (http, https, mailto, tel, sms, ftp, file, data,
+//!    blob) goes to the opener; an `href` without a scheme is a location in
+//!    the app and fires `navigate`; any other scheme does nothing.
 //!
 //! Enter on a focused link is a click on it.
 //!
@@ -32,7 +29,8 @@ use std::rc::Rc;
 use rdom_core::{ListenerOptions, NodeId};
 
 use crate::TuiDom;
-use crate::runtime::url_opener::{UrlOpener, is_external_scheme, scheme_of};
+use crate::runtime::navigation::{NavigateOptions, state, steps};
+use crate::runtime::url_opener::UrlOpener;
 
 /// Shareable "current url opener" handle. Double-`Rc` lets `App`
 /// keep one of these as a field while the click listener holds
@@ -46,6 +44,7 @@ pub type SharedOpener = Rc<RefCell<Rc<dyn UrlOpener>>>;
 /// in the bubble phase, so it runs AFTER target + ancestor
 /// listeners and respects `event.preventDefault()`.
 pub fn install(dom: &mut TuiDom, opener: SharedOpener) {
+    dom.set_document_data(state::Opener(opener));
     let root = dom.root();
     dom.add_event_listener(root, "click", ListenerOptions::default(), move |ctx| {
         if ctx.event.default_prevented() {
@@ -65,15 +64,8 @@ pub fn install(dom: &mut TuiDom, opener: SharedOpener) {
         let Some(href) = href else {
             return;
         };
-        let scheme = scheme_of(&href);
-        if is_external_scheme(scheme) {
-            // Read the *current* opener from the shared cell
-            // so `App::with_url_opener` swaps propagate to
-            // already-installed listeners.
-            let opener_snapshot = opener.borrow().clone();
-            opener_snapshot.open(&href);
-        }
-        // Internal schemes: no-op. Apps route themselves.
+        // Canceled, or not for the app: a link has nobody to tell.
+        let _ = steps::to_href(ctx.dom, &href, NavigateOptions::new(), true);
     })
     .expect("root click listener install");
 

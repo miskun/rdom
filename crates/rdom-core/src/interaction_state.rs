@@ -28,6 +28,12 @@ impl<Ext> Dom<Ext> {
         self.active
     }
 
+    /// The element the location's fragment names (see `:target`); the
+    /// backend's navigation sets it.
+    pub fn target(&self) -> Option<NodeId> {
+        self.target
+    }
+
     /// Whether the focused element's focus should be made evident —
     /// the UA's judgement behind `:focus-visible` (Selectors 4 §13.2),
     /// which matches the focused element exactly while this is `true`.
@@ -90,6 +96,22 @@ impl<Ext: 'static> Dom<Ext> {
             prev,
             next: id,
             kind: InteractionKind::Hover,
+        });
+    }
+
+    /// Set or clear the element `:target` matches. Fires an
+    /// `InteractionChanged { kind: Target }` record when it changes; no-op
+    /// otherwise. Detaching the element clears it.
+    pub fn set_target(&mut self, id: Option<NodeId>) {
+        if self.target == id {
+            return;
+        }
+        let prev = self.target;
+        self.target = id;
+        self.fire_mutation(Mutation::InteractionChanged {
+            prev,
+            next: id,
+            kind: InteractionKind::Target,
         });
     }
 

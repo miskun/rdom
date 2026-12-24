@@ -172,6 +172,10 @@ pub use runtime::builtins::validation::ValidityState;
 /// `focus(options)` (HTML `FocusOptions`), `TuiAccessorsMut::focus_with`.
 pub use runtime::focus::FocusOptions;
 pub use runtime::image_loader::{ImageLoadError, ImageLoader, LoadedImage};
+/// Location, history and links: the web's Navigation API.
+pub use runtime::navigation::{
+    NavigateOptions, Navigation, NavigationEntry, NavigationError, TuiNavigate,
+};
 pub use runtime::pointer_shape::PointerShapes;
 /// What `window` offers a script, on event contexts: `set_timeout`,
 /// `request_animation_frame`, `spawn`, …
@@ -229,10 +233,10 @@ pub use rdom_core::{
     ContentEditableState, ControlState, Directionality, DocumentPosition, DomError, Event,
     EventDetail, EventPhase, FormEnctype, FormMethod, Highlight, HighlightRegistry, HighlightType,
     HighlightsMut, InputDetail, InputType, InputTypeState, InteractionKind, KeyboardDetail,
-    KeyboardModifiers, ListenerId, ListenerOptions, MouseButton, MouseDetail, Mutation,
-    MutationObserver, NodeData, NodeId, NodeType, ObserverId, Position, Range, Result, Selection,
-    SelectionSerial, SubmitDetail, ToggleDetail, ToggleState, TopLayerKind, TransitionDetail,
-    ValidityHook,
+    KeyboardModifiers, ListenerId, ListenerOptions, Location, MouseButton, MouseDetail, Mutation,
+    MutationObserver, NavigateDetail, NavigationKey, NavigationType, NodeData, NodeId, NodeType,
+    ObserverId, Position, Range, Result, Selection, SelectionSerial, SubmitDetail, ToggleDetail,
+    ToggleState, TopLayerKind, TransitionDetail, ValidityHook, encode_uri_component,
 };
 
 #[cfg(test)]

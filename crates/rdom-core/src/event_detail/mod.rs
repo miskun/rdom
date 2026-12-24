@@ -103,11 +103,13 @@ pub enum ToggleState {
 // ── EventDetail ─────────────────────────────────────────────────
 
 mod form;
+mod navigate;
 #[cfg(test)]
 mod tests;
 mod ui;
 
 pub use form::{FormEnctype, FormMethod, InputDetail, SubmitDetail};
+pub use navigate::{NavigateDetail, NavigationKey, NavigationType};
 pub use ui::{KeyboardDetail, MouseDetail, ToggleDetail};
 
 /// Typed payload carried on [`Event::detail`](crate::Event#structfield.detail).
@@ -170,6 +172,8 @@ pub enum EventDetail {
     /// `ContentVisibilityAutoStateChangeEvent`): whether the element now
     /// skips its contents.
     ContentVisibilityAutoStateChange { skipped: bool },
+    /// `navigate` payload — emitted by the backend's navigation.
+    Navigate(Box<NavigateDetail>),
 }
 
 /// Permanent regression guard for [`EventDetail`]'s size budget.
@@ -222,6 +226,15 @@ impl EventDetail {
     pub fn as_submit(&self) -> Option<&SubmitDetail> {
         match self {
             EventDetail::Submit(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Borrow the navigate payload iff this is
+    /// [`EventDetail::Navigate`].
+    pub fn as_navigate(&self) -> Option<&NavigateDetail> {
+        match self {
+            EventDetail::Navigate(n) => Some(n),
             _ => None,
         }
     }

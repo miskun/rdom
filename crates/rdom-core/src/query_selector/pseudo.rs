@@ -71,6 +71,9 @@ impl<Ext> Dom<Ext> {
                 self.forced_for(id, ForcedState::Active, cx)
                     || self.active().is_some_and(|h| self.is_ancestor(id, h))
             }
+            // Selectors 4 §8.4, §8.5.
+            PseudoClass::Target => self.target() == Some(id),
+            PseudoClass::TargetWithin => self.target().is_some_and(|t| self.is_ancestor(id, t)),
             PseudoClass::Focus => {
                 self.forced_for(id, ForcedState::Focus, cx) || self.focused() == Some(id)
             }

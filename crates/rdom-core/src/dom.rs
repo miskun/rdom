@@ -94,6 +94,9 @@ pub struct Dom<Ext: 'static = ()> {
     /// The element being activated (`:active`, Selectors 4 §9.4) —
     /// the backend sets it while the primary pointer button is held.
     pub(crate) active: Option<NodeId>,
+    /// The element the location's fragment names (`:target`, Selectors 4
+    /// §8.4) — see [`Dom::set_target`](Self::set_target).
+    pub(crate) target: Option<NodeId>,
     /// Whether the focused element's focus should be made evident
     /// (`:focus-visible`, Selectors 4 §13.2). The backend applies the
     /// UA heuristics (keyboard vs. pointer); `true` until it says
@@ -160,6 +163,7 @@ impl<Ext: Default> Dom<Ext> {
             hovered: None,
             focused: None,
             active: None,
+            target: None,
             focus_visible: true,
             forced: Vec::new(),
             pointer_capture: None,
@@ -292,6 +296,7 @@ impl<Ext: Default> Dom<Ext> {
             hovered: None,
             focused: None,
             active: None,
+            target: None,
             focus_visible: true,
             forced: Vec::new(),
             pointer_capture: None,

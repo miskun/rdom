@@ -142,6 +142,13 @@ impl<Ext: 'static> Dom<Ext> {
                 self.active = None;
             }
         }
+        if inside(self, self.target) {
+            if notify {
+                self.set_target(None);
+            } else {
+                self.target = None;
+            }
+        }
         if inside(self, self.pointer_capture) {
             self.pointer_capture = None;
         }

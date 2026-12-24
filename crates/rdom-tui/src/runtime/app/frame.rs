@@ -72,6 +72,7 @@ impl<B: Backend> App<B> {
     /// Cascade + layout + paint if anything is dirty. Pairs with
     /// [`Self::handle_event`] for apps running a custom event loop.
     pub fn draw_if_dirty(&mut self) -> io::Result<()> {
+        self.start();
         // Animation events (`transitionend`) fire from in here; their
         // listeners may schedule timers.
         let _current = crate::runtime::timers::SchedulerGuard::install(&self.scheduler);

@@ -11,8 +11,8 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | File | Lines |
   |---|---|
   | `render/virtual_screen/tests/terminal.rs` (test code the rule counts by name) | 565 |
-  | `runtime/app/mod.rs` | 575 |
-  | `runtime/app/frame.rs` | 571 |
+  | `runtime/app/mod.rs` | 570 |
+  | `runtime/app/frame.rs` | 572 |
   | `style/cascade/matching.rs` | 540 / 560 |
   | `render/layout_pass/grid/subgrid.rs` | 534 |
   | `style/cascade/walk.rs` | 532 |
@@ -20,13 +20,13 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | `rdom-style/src/stylesheet/mod.rs` | 526 |
   | `rdom-style/src/property_dispatch/logical.rs` | 525 |
   | `ext/mod.rs` | 524 |
-  | `rdom-core/src/selectors/mod.rs` | 523 |
+  | `rdom-core/src/selectors/mod.rs` | 528 |
   | `runtime/builtins/form/mod.rs` | 522 |
   | `rdom-core/src/dispatch.rs` | 522 / 1290 |
   | `runtime/editing/perform/mod.rs` | 520 |
   | `render/graphics/uploads.rs` | 516 / 549 |
   | `runtime/animation/mod.rs` | 515 |
-  | `style/dirty_tracker/mod.rs` | 509 |
+  | `style/dirty_tracker/mod.rs` | 510 |
   | `rdom-style/src/property_dispatch/set.rs` | 508 |
   | `runtime/router/mouse/mod.rs` | 506 |
   | `runtime/animation/custom.rs` | 505 |

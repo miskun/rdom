@@ -98,6 +98,7 @@ mod introspect;
 mod keyboard_defaults;
 mod live;
 mod media;
+mod navigation;
 mod paint_trace;
 mod pointer;
 mod prelude;
@@ -291,6 +292,8 @@ pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     /// etc.) asked the app to exit. `run` sees this at the top of
     /// the next iteration and breaks out.
     pub(super) should_quit: bool,
+    /// The first screen was asked for (`navigation`).
+    started: bool,
 
     /// Re-arm the mouse capture on stdout at each resize: on for the
     /// terminal `App::new` set up, opt-in for `with_backend`
@@ -436,9 +439,12 @@ impl<B: Backend> App<B> {
         crate::runtime::layout_flush::pending::laid_out_by_app(&mut dom);
         let mut scheduler = crate::runtime::timers::Scheduler::new(std::time::Instant::now());
         let shared = Arc::clone(&scheduler.shared);
+        let sheet = (scheduler.sheets.allocate(), Rc::new(stylesheet));
+        let scheduler = Rc::new(std::cell::RefCell::new(scheduler));
+        crate::runtime::navigation::steps::run_by_app(&mut dom, &scheduler);
         let mut app = Self {
             dom,
-            stylesheets: vec![(scheduler.sheets.allocate(), Rc::new(stylesheet))],
+            stylesheets: vec![sheet],
             prelude,
             terminal,
             tracker,
@@ -450,7 +456,8 @@ impl<B: Backend> App<B> {
             color_scheme_explicit: false,
             detected_background: None,
             on_tick: None,
-            scheduler: Rc::new(std::cell::RefCell::new(scheduler)),
+            scheduler,
+            started: false,
             animations: crate::runtime::animation::AnimationRegistry::new(),
             virtual_clock: false,
             next_tick: None,
@@ -473,18 +480,6 @@ impl<B: Backend> App<B> {
         // The color media features read the backend's depth.
         app.sync_color_depth();
         Ok(app)
-    }
-
-    /// When the caret blink next flips, on the scheduler clock.
-    #[cfg(test)]
-    pub(crate) fn caret_blink_deadline(&self) -> Option<std::time::Instant> {
-        self.prelude.caret_blink.next_deadline()
-    }
-
-    /// When the next smooth-scroll step is due, on the scheduler clock.
-    #[cfg(test)]
-    pub(crate) fn smooth_scroll_deadline(&self) -> Option<std::time::Instant> {
-        self.prelude.smooth_scroll_next
     }
 
     /// Produce a clone-able, `Send + Sync` handle to this App.

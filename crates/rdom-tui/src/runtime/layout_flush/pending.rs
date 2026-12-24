@@ -29,12 +29,14 @@ pub(crate) enum Scroll {
     Focus(NodeId),
     /// `Element.scrollIntoView(options)`.
     IntoView(NodeId, ScrollIntoViewOptions),
+    /// To these offsets, at once (`runtime::navigation`).
+    Offsets(NodeId, (i32, i32)),
 }
 
 impl Scroll {
     fn target(self) -> NodeId {
         match self {
-            Scroll::Focus(id) | Scroll::IntoView(id, _) => id,
+            Scroll::Focus(id) | Scroll::IntoView(id, _) | Scroll::Offsets(id, _) => id,
         }
     }
 }
@@ -99,13 +101,19 @@ fn run(dom: &mut TuiDom, scroll: Scroll) {
                 .inline(ScrollLogicalPosition::Nearest),
         ),
         Scroll::IntoView(id, options) => (id, options),
+        Scroll::Offsets(id, (x, y)) => {
+            use crate::ScrollBehaviorOption::Instant;
+            use crate::runtime::scroll_snap::Motion;
+            crate::runtime::smooth_scroll::perform_scroll(dom, id, x, y, Instant, Motion::To);
+            return;
+        }
     };
     crate::runtime::scrollbar::scroll_element_into_view(dom, id, options);
 }
 
-/// The scroll offsets of `id`'s ancestors.
+/// The scroll offsets of `id` and its ancestors.
 fn offsets(dom: &TuiDom, id: NodeId) -> Vec<(i32, i32)> {
-    std::iter::successors(dom.node(id).parent_node(), |n| n.parent_node())
+    std::iter::successors(Some(dom.node(id)), |n| n.parent_node())
         .filter_map(|n| n.tui_ext().map(|e| (e.scroll_x, e.scroll_y)))
         .collect()
 }

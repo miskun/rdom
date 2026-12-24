@@ -92,7 +92,7 @@ impl Drop for SchedulerGuard {
 }
 
 /// The currently-installed scheduler.
-fn current() -> Option<SharedScheduler> {
+pub(crate) fn current() -> Option<SharedScheduler> {
     CURRENT_SCHEDULER.with(|s| s.borrow().clone())
 }
 

@@ -73,6 +73,8 @@ impl<B: Backend> App<B> {
     /// integrating with an external runtime) can drive the App
     /// via this + [`Self::draw_if_dirty`] instead of [`Self::run`].
     pub fn handle_event(&mut self, event: CtEvent) {
+        self.start();
+        crate::runtime::navigation::steps::new_round(&mut self.dom);
         // Install the scheduler thread-local so listener callbacks
         // can call ctx.set_timeout(...) etc. through the `TuiTimers`
         // extension trait. Dropped at the end of this method,

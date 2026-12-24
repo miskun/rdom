@@ -151,12 +151,21 @@ pub use crate::{
     ListStylePosition,
     ListStyleType,
     ListenerOptions,
+    // Where the app is, its history, and one listener that shows the screens
+    // (`ctx.intercept`)
+    Location,
     Margin,
     MaxSize,
     MinSize,
     Modifier,
     Mutation,
     MutationObserver,
+    NavigateOptions,
+    Navigation,
+    NavigationEntry,
+    NavigationError,
+    NavigationKey,
+    NavigationType,
     NodeData,
     NodeId,
     NodeType,
@@ -214,6 +223,7 @@ pub use crate::{
     TuiEvent,
     TuiEventCtx,
     TuiExt,
+    TuiNavigate,
     // Extension traits (methods invisible without them)
     TuiNodeExt,
     TuiNodeMut,
@@ -229,4 +239,5 @@ pub use crate::{
     Viewport,
     Visibility,
     WhiteSpace,
+    encode_uri_component,
 };

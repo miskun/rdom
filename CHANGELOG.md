@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Location, history and links (`specs/NAVIGATION.md`): an app with more than one screen needs no history and no "current screen" of its own.
+
+### Added — `rdom-tui`
+
+- **`ctx.dom.location()` and `ctx.dom.navigation()`**: where the app is, and the web's Navigation API: `navigate`, `navigate_with` (`replace`, `state`), `reload`, `back`, `forward`, `traverse_to`, `entries`, `set_state`, `signal`.
+- **The `navigate` event and `ctx.intercept(async move |page| …)`**: one listener shows every screen, for a link, for code, for Back and at the start. Cancel it and nothing changes, so a form with unsaved changes can hold the person. When the app leaves a screen, its handler is dropped where it waits and `navigation().signal()` aborts.
+- **`App::with_location("/pods/web")`** starts there; **`App::navigate`** is for tests and headless drivers.
+- **Back brings a screen back as it was**: scroll offsets and focus, also when it was built anew. A fragment scrolls to its element and focuses it. A new `autofocus` gets the focus.
+- **Alt+Left and Alt+Right** go back and forward.
+- `currententrychange`, `navigatesuccess` and `navigateerror` at the root.
+
+### Changed — `rdom-tui`
+
+- **A link without a scheme leads into the app.** `<a href="/pods">` and `#id` did nothing on a click; now they change the location and fire `navigate`. An app that routes such links in a `click` listener without `prevent_default()` now has a history too: move that code into a `navigate` listener. `href="#"` on something that is a button scrolls to the top; use a `<button>`.
+- **Only a link with a scheme is an OSC 8 hyperlink**: a terminal cannot open `/pods` or `#a`.
+- Alt+Left and Alt+Right no longer scroll sideways where there is an entry to go to.
+
+### Added — `rdom-core`
+
+- **`Location`**, parsed and resolved as the URL Standard says; `encode_uri_component`; `scheme`.
+- **`:target` and `:target-within`**, `Dom::target()` and `set_target()`.
+- `EventDetail::Navigate`, `NavigateDetail`, `NavigationType`, `NavigationKey`. `AbortSignal` is `PartialEq`: the same signal or not.
+
 ## [0.8.1] - 2026-12-24
 
 `rdom-tui` 0.8.0 → **0.8.1**, `rdom-capture` 0.3.0 → **0.3.1**; the other crates are unchanged. Nothing breaks.

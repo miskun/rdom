@@ -229,6 +229,8 @@ pub(crate) fn reads_attributes(p: PseudoClass) -> bool {
             | PseudoClass::Focus
             | PseudoClass::FocusWithin
             | PseudoClass::FocusVisible
+            | PseudoClass::Target
+            | PseudoClass::TargetWithin
     )
 }
 

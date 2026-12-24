@@ -376,6 +376,22 @@ fn hover_matches_the_ancestors_of_the_hovered_element() {
     assert!(!dom.matches(div, ":hover").unwrap());
 }
 
+/// Selectors 4 §8.4, §8.5: `:target` matches the element the location
+/// names, `:target-within` that and its ancestors; both end with it.
+#[test]
+fn target_matches_the_element_and_target_within_its_ancestors() {
+    let (mut dom, [div, s1, _, p, em]) = build();
+    assert!(!dom.matches(em, ":target").unwrap());
+    dom.set_target(Some(em));
+    assert!(dom.matches(em, "em:target:target-within").unwrap());
+    assert!(dom.matches(div, "div:target-within").unwrap());
+    assert!(!dom.matches(p, ":target").unwrap());
+    assert!(!dom.matches(s1, ":target-within").unwrap());
+    let parent = dom.node(p).parent_node().unwrap().id();
+    dom.remove_child(parent, p).unwrap();
+    assert_eq!(dom.target(), None);
+}
+
 /// Selectors 4 §9.4: `:active` matches the activated element and,
 /// like `:hover`, its ancestors.
 #[test]
