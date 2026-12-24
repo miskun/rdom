@@ -6,6 +6,8 @@
 //!
 //! Self-contained on purpose: this file is the whole program. It draws the
 //! picture itself; `ImageData::new` takes any RGBA bytes.
+//!
+//! One screen. An app with several starts from `app.rs` and `docs/APPS.md`.
 
 use std::io;
 

@@ -13,9 +13,9 @@ Back returns to it as it was, an app starts at any location, and an agent that r
 - [x] rdom-core: `Location`, the `navigate` event's payload, `:target`
 - [x] rdom-tui: `navigation()`, `intercept`, links, Alt+arrows, scroll and focus
 - [ ] rdom-capture: a session's location, `navigate`
-- [ ] `docs/APPS.md`, "Building an app"; `examples/app.rs` and its tests
+- [x] `docs/APPS.md`, "Building an app"; `examples/app.rs` and its tests
 - [ ] The showcase's sidebar and the acid example's pager moved to it; every other example checked
-- [ ] The rule in `CLAUDE.md`, both READMEs, recipes
+- [x] The rule in `CLAUDE.md`, both READMEs, recipes
 - [ ] A fresh agent builds an app from the packaged crate alone
 - [ ] Milestone reviews, release
 

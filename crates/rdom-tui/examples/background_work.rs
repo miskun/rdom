@@ -13,6 +13,8 @@
 //! one anyway; rdom needs none.
 //!
 //! Run: `cargo run -p rdom-tui --example background_work`
+//!
+//! One screen. An app with several starts from `app.rs` and `docs/APPS.md`.
 
 use std::cell::RefCell;
 use std::io;

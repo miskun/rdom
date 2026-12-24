@@ -12,6 +12,8 @@
 //! Self-contained on purpose: this file is the whole program. The
 //! browsable version with a source tab lives in `rdom-showcase`
 //! ("Events → Counter Button").
+//!
+//! One screen. An app with several starts from `app.rs` and `docs/APPS.md`.
 
 use std::cell::Cell;
 use std::io;

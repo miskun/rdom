@@ -5,6 +5,8 @@
 //! `←` and `→` step through the pictures. Each loads in the background;
 //! the one before stays until it is there, and `alt` shows for a file that
 //! is no picture, the reason beside its name.
+//!
+//! One screen. An app with several starts from `app.rs` and `docs/APPS.md`.
 
 use std::cell::Cell;
 use std::io;

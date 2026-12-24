@@ -26,6 +26,14 @@
 //! assert_eq!(computed.padding, Padding::all(1));
 //! ```
 //!
+//! ## An app with several screens
+//!
+//! Each screen has a location (`/notes/2`), links lead to it, and one
+//! `navigate` listener shows it with [`ctx.intercept`](TuiNavigate::intercept),
+//! which has an example. There is no "current screen" variable and no history
+//! to write: [`Navigation`] has it. `docs/APPS.md`, in this crate's source,
+//! is the guide to a whole app, and `examples/app.rs` a finished one to copy.
+//!
 //! ## Work that takes time
 //!
 //! A listener that waits holds up the app. It starts the work and returns:
@@ -422,3 +430,8 @@ struct ReadmeDoctests;
 #[cfg(doctest)]
 #[doc = include_str!("../docs/RECIPES.md")]
 struct RecipesDoctests;
+
+/// `docs/APPS.md`, the guide to a whole app, likewise.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/APPS.md")]
+struct AppsDoctests;

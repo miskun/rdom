@@ -122,6 +122,11 @@ name = "inline_flow"
 path = "tests/inline_flow.rs"
 required-features = ["test-util"]
 
+# A whole app (`docs/APPS.md`), with its tests.
+[[example]]
+name = "app"
+test = true
+
 [[bench]]
 name = "runtime"
 harness = false
