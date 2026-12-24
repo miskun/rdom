@@ -16,6 +16,7 @@ Location, history and links (`specs/NAVIGATION.md`): an app with more than one s
 - **`App::with_location("/pods/web")`** starts there; **`App::navigate`** is for tests and headless drivers.
 - **Back brings a screen back as it was**: scroll offsets and focus, also when it was built anew. A fragment scrolls to its element and focuses it. A new `autofocus` gets the focus.
 - **Alt+Left and Alt+Right** go back and forward.
+- **`docs/APPS.md`, "Building an app"**, and `examples/app.rs`, a finished one with its tests: the pattern for people and AI agents to copy.
 - `currententrychange`, `navigatesuccess` and `navigateerror` at the root.
 
 ### Changed — `rdom-tui`

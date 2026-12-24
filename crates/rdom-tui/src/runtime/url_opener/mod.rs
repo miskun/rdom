@@ -18,8 +18,7 @@
 //! **external** scheme: `http`, `https`, `mailto`, `ftp`, `file`.
 //! (Plus `tel`, `sms`, `data`, `blob` — matching MDN's `<a href>`
 //! spec. `javascript:` is intentionally excluded for security.)
-//! Anything else is treated as internal — routing is the app's
-//! job.
+//! A link without a scheme leads into the app: `runtime::navigation`.
 
 use std::cell::RefCell;
 

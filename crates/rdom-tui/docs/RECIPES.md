@@ -2,6 +2,8 @@
 
 Worked examples of rdom-tui's CSS and runtime, each a complete program that is compiled and run as a doctest (`RecipesDoctests` in `src/lib.rs`), so it keeps working as the API moves. The [README](../README.md) has the overview, the quick start and the "CSS at a glance" table that links here; [`DIVERGENCES.md`](../../../specs/DIVERGENCES.md) lists every deliberate departure from the web platform.
 
+A whole app, with several screens, links and Back, is in [`APPS.md`](APPS.md).
+
 - [Grid layout](#grid-layout)
 - [Responsive layout: `@media` and container queries](#responsive-layout-media-and-container-queries)
 - [Tables](#tables)

@@ -136,6 +136,10 @@ At regular intervals, stop and inspect the codebase organization before adding m
 
 App developers and their agents copy what we ship. Every example, demo, README snippet, recipe and integration test that waits for something does it as the table in rdom-tui's README ("Work that takes time") says: `ctx.spawn`, a thread with `AppHandle::inject`, or a timer, with an `AbortSignal` where newer work replaces it. A test waits with `App::wait_until`, never a sleep. Unit tests of the loop, the timers and the wake use the parts directly, as those are what they test. Something with nothing to wait for stays plain.
 
+### Screens and Links
+
+The same holds for an app's shape. Every example, demo, README snippet and test with more than one screen does it as rdom-tui's `docs/APPS.md` says: each screen has a location, `<a href>` or `navigation().navigate()` leads to it, and one `navigate` listener shows it with `ctx.intercept`. No "current screen" variable, no stack of screens, no router. `examples/app.rs` is the reference; keep the guide and it in step. A program with one screen stays plain, and so does a switch inside a screen that nobody goes back to (a tab, a step through pictures). `specs/NAVIGATION.md` lists what uses it and what stayed plain.
+
 ### Browser-DOM Fidelity
 
 When in doubt, do what the browser does.
@@ -210,11 +214,12 @@ cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --features rdom-tui/test-util
 ```
 
-Every crate README, rdom-tui's `docs/RECIPES.md`, the root `README.md` and the root `UPGRADING-0.6.md` are doctests (`#[cfg(doctest)] #[doc = include_str!(…)]` in each crate's `lib.rs`; the two root files' in `rdom-showcase`, since they are outside every published crate), so `cargo test --workspace` compiles every ```` ```rust ```` block in them and runs it unless it is `no_run` (an `App::run`). rdom-style's README ends with the generated list of every property name, which `property_dispatch::readme_tests` keeps equal to `property_names()`. A README example must be a complete snippet — no hidden `#` lines, which GitHub would show.
+Every crate README, rdom-tui's `docs/RECIPES.md` and `docs/APPS.md`, the root `README.md` and the root `UPGRADING-0.6.md` are doctests (`#[cfg(doctest)] #[doc = include_str!(…)]` in each crate's `lib.rs`; the two root files' in `rdom-showcase`, since they are outside every published crate), so `cargo test --workspace` compiles every ```` ```rust ```` block in them and runs it unless it is `no_run` (an `App::run`). rdom-style's README ends with the generated list of every property name, which `property_dispatch::readme_tests` keeps equal to `property_names()`. A README example must be a complete snippet — no hidden `#` lines, which GitHub would show.
 
-Examples (smoke, when touching `rdom-tui`). The seven in `rdom-tui` are self-contained programs; the eleven in `rdom-showcase/examples/` are shims around `rdom_showcase::demos::*`, whose paint is pinned by the snapshot tests in `rdom-showcase/tests/` — `acid` (one page of the acid test, `-- <page>`) by the acid references in `tests/integration/acid/`, derived from the spec (`specs/ACID.md`):
+Examples (smoke, when touching `rdom-tui`). The eight in `rdom-tui` are self-contained programs (`app` has its own tests, `test = true`); the eleven in `rdom-showcase/examples/` are shims around `rdom_showcase::demos::*`, whose paint is pinned by the snapshot tests in `rdom-showcase/tests/` — `acid` (one page of the acid test, `-- <page>`) by the acid references in `tests/integration/acid/`, derived from the spec (`specs/ACID.md`):
 
 ```bash
+cargo run -p rdom-tui --example app
 cargo run -p rdom-tui --example counter_button
 cargo run -p rdom-tui --example tab_form
 cargo run -p rdom-tui --example parse_and_render
@@ -321,7 +326,7 @@ Do not start the next milestone until key findings are addressed or explicitly t
 - `crates/` — the six published crates (`rdom-core`, `rdom-style`, `rdom-css`, `rdom-parser`, `rdom-tui`, `rdom-capture`) plus `rdom-showcase`, an in-tree demo binary (`publish = false`) that owns the demo examples and their paint snapshots. Roles and durable rules in §Substrate First, Backend Second.
 - `UPGRADING-0.6.md` — the 0.5 → 0.6 upgrade guide (behaviour changes by area, compile breaks, API table); the CHANGELOG's `[0.6.0]` points at it.
 - `STATE.md` — two parts and nothing else. **Next release**: its scope and the whole todo list, ticked as items land, or "Nothing started." when no work has begun. **Releases**: one table line each, newest first; the details are the CHANGELOG's. When a release ships, its line moves to the table and its list goes. Debt, accepted risks and review findings that stay open go to `TECH_DEBT.md`, decisions to `DESIGN.md`, never here.
-- `specs/` — the three contract docs (`DESIGN.md`, `DIVERGENCES.md`, `TECH_DEBT.md`) plus per-initiative design and history files (`STABILIZE-2026-09.md`, `HARDENING-2026-09.md`, `BFC-1.md`, `DRAG-AUTOSCROLL.md`, `SHOWCASE.md`, `SUBSTRATE-0.3.0.md`, `HISTORY-2026-05.md`, `ACID.md`, `CSS-COVERAGE.md`, `CSS-COMPLETE-2026-10.md`, `CAPTURE.md`, `IMAGES.md`, `ASYNC.md`). Initiative files carry a status line at the top; only the three contract docs are load-bearing for agents.
+- `specs/` — the three contract docs (`DESIGN.md`, `DIVERGENCES.md`, `TECH_DEBT.md`) plus per-initiative design and history files (`STABILIZE-2026-09.md`, `HARDENING-2026-09.md`, `BFC-1.md`, `DRAG-AUTOSCROLL.md`, `SHOWCASE.md`, `SUBSTRATE-0.3.0.md`, `HISTORY-2026-05.md`, `ACID.md`, `CSS-COVERAGE.md`, `CSS-COMPLETE-2026-10.md`, `CAPTURE.md`, `IMAGES.md`, `ASYNC.md`, `NAVIGATION.md`). Initiative files carry a status line at the top; only the three contract docs are load-bearing for agents.
 - Versions: crates bump **independently** ("divergent bumps") — only a crate whose source changed bumps, plus every crate that pins it. Tags are per crate (`rdom-tui-vX.Y.Z`); a workspace-wide release uses a plain `vX.Y.Z` tag. The root `Cargo.toml` workspace version is a default for crates that have not diverged, not a shared release number.
 - `.claude/skills/` — operational checklists (`/commit`, `/push`, `/publish`).
 - `target/` — build output. Never commit.

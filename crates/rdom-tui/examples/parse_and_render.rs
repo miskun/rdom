@@ -7,6 +7,8 @@
 //! Self-contained on purpose: this file is the whole program. The
 //! browsable version lives in `rdom-showcase` ("Built-ins → Parse +
 //! render").
+//!
+//! One screen. An app with several starts from `app.rs` and `docs/APPS.md`.
 
 use std::io;
 

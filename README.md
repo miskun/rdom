@@ -45,7 +45,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-See [`crates/rdom-tui/examples/`](crates/rdom-tui/examples/) for three self-contained programs (counter button, tab form, parse + render) and [`crates/rdom-showcase/examples/`](crates/rdom-showcase/examples/) for the eleven showcase demos runnable standalone: scrollable lists, text selection, an ARIA tree with lazy children, sticky headers, border collapse, the naked-UA chrome tour, and the acid test's pages.
+**An app with several screens?** [Building an app](crates/rdom-tui/docs/APPS.md) shows how: screens with locations, links, Back, forms, loading and tests. [`examples/app.rs`](crates/rdom-tui/examples/app.rs) is the finished one, to copy.
+
+See [`crates/rdom-tui/examples/`](crates/rdom-tui/examples/) for self-contained programs (a whole app, a counter button, a tab form, parse + render, …) and [`crates/rdom-showcase/examples/`](crates/rdom-showcase/examples/) for the eleven showcase demos runnable standalone: scrollable lists, text selection, an ARIA tree with lazy children, sticky headers, border collapse, the naked-UA chrome tour, and the acid test's pages.
 
 ## Crates
 
@@ -75,6 +77,7 @@ Everything below ships in rdom-tui 0.8.1. Upgrading from 0.5: [`UPGRADING-0.6.md
 - **Transitions and animations.** `transition` with the keyword timing functions, `cubic-bezier()`, `steps()` and `linear()` — every animatable longhand interpolates by its spec's animation type, geometry included; `interpolate-size` and `calc-size()` animate `height: auto`; `@starting-style`; `@keyframes` animations with every `animation-*` property and their events; scroll-driven animations; `setTimeout` / `setInterval` and `requestAnimationFrame`.
 - **Runtime.** Event loop with the rendering-steps model (drain, tick, rAF, cascade + layout + paint, sleep). Hit testing, mouse routing (`click` synthesized on the nearest common ancestor, as in HTML), keyboard routing, focus navigation (`tabindex`, `Tab` / `Shift-Tab`, autofocus, focus scrolling into view), pointer capture, the terminal pointer's shape from `cursor`, text selection (mouse drag, `Shift+arrow`, `Ctrl-A`, double / triple click, `user-select`) and the system clipboard (`arboard`, OSC 52 fallback), panic safety (terminal state restored on panic).
 - **Work beside the app.** `ctx.spawn` waits for any future in a listener, as an `async` function does on the web, while the app answers input; a thread hands its result over with `AppHandle::inject`, and the loop wakes at once. `AbortSignal` with reasons, `any()`, time limits and abort steps ends work nobody wants. No async runtime is shipped or needed ([recipes](crates/rdom-tui/docs/RECIPES.md#background-work)).
+- **Location, history and links.** `<a href="/notes/2">` opens a screen of the app; one `navigate` listener shows them all with `intercept()`, as the web's Navigation API has it. Back and Forward (Alt+arrows) restore scroll and focus, an app starts at any location, `:target` matches, and a listener can hold a person with unsaved changes ([guide](crates/rdom-tui/docs/APPS.md)).
 - **Native HTML built-ins.** `<button>`, `<label>`, `<details>` / `<summary>`, the `<input>` family (text, password, number, checkbox, radio, range, submit, button, reset, hidden, color, search, email, tel, url, image), `<textarea>`, `<select>` / `<option>`, `<form>` with constraint validation, `<fieldset disabled>`, `<dialog>` (modal in the top layer, with an inert page), the `popover` attribute with `popovertarget` invokers and light dismiss, `<progress>`, `<meter>`, the `<table>` family, `<canvas>` + `RenderContext`, `<a href>` with scheme dispatch. Text fields have a field background and no border — a border costs a terminal row above and below — so mark a form state with the field's colours, or add `border` yourself (rdom-tui's [Form states](crates/rdom-tui/docs/RECIPES.md#form-states) recipe). Editable surfaces honor `caret-color` and the rdom-extension `caret-text-color`; `contenteditable` edits across inline boundaries; Blink-model undo.
 - **User-agent stylesheet.** HTML's UA rules (about 190) give naked HTML its look: bracketed `[ Label ]` buttons, rounded modal dialogs, `▸` / `▾` disclosure triangles, `•` / `◦` / `▪` list markers and numbered `<ol>`, `│` blockquote rail, `─` `<hr>`, `▾` select chevron, a background-tint `:focus-visible` indicator. Run `cargo run -p rdom-showcase --example ua_chrome` to see it.
 - **DOM API completeness.** Per-tag accessors (`input_value`, `select_options`, `details_open`, `form_elements`, …), CSSOM (`style.set_property`, `style_declaration`, camelCase aliases), scroll APIs (`scroll_top` / `scroll_into_view`), `element_from_point`, `bounding_rect` / `client_rects`, programmatic focus / blur / click.
@@ -86,7 +89,7 @@ Everything below ships in rdom-tui 0.8.1. Upgrading from 0.5: [`UPGRADING-0.6.md
 - **0.6.0** — CSS completeness: every CSS feature that means something in a terminal ([`specs/CSS-COMPLETE-2026-10.md`](specs/CSS-COMPLETE-2026-10.md)). What is still missing today is listed in [`specs/DIVERGENCES.md`](specs/DIVERGENCES.md) §3.
 - **0.7.0** — Images: `<img>` and `<canvas>` in real pixels ([`specs/IMAGES.md`](specs/IMAGES.md)).
 - **0.8.0** — Async tasks: a listener waits for something slow while the app goes on ([`specs/ASYNC.md`](specs/ASYNC.md)).
-- **0.9.0** — Location, history and links, as the web platform has them.
+- **0.9.0** — Location, history and links, as the web platform has them ([`specs/NAVIGATION.md`](specs/NAVIGATION.md)).
 
 Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 
@@ -101,6 +104,7 @@ Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 
 ```bash
 # Self-contained programs (each file is the whole example):
+cargo run -p rdom-tui --example app                     # a whole app: screens, links, Back, a form, loading
 cargo run -p rdom-tui --example counter_button          # button + state
 cargo run -p rdom-tui --example tab_form                # focus navigation + form controls
 cargo run -p rdom-tui --example parse_and_render        # rdom-parser + rdom-css + rdom-tui

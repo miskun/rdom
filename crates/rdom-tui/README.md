@@ -25,13 +25,16 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-See [`examples/`](examples/) for three self-contained programs; the in-tree `rdom-showcase` crate tours every primitive.
+**Building an app? Read [`docs/APPS.md`](docs/APPS.md) first**: several screens, links, Back, forms, loading and tests, step by step, with the finished app in [`examples/app.rs`](examples/app.rs) to copy. It is written for people and AI agents alike: the pattern is there, so there is none to invent.
+
+See [`examples/`](examples/) for the self-contained programs; the in-tree `rdom-showcase` crate tours every primitive.
 
 ## Contents
 
 - [Quick start](#quick-start)
 - [Stylesheets](#stylesheets)
 - [The document root and a full-screen app](#the-document-root-and-a-full-screen-app)
+- [An app with several screens](#an-app-with-several-screens)
 - [CSS at a glance](#css-at-a-glance) — every feature area, linked to its recipe in [`docs/RECIPES.md`](docs/RECIPES.md)
 - [Runtime](#runtime--app-event-loop-hit-test-routing) — [work that takes time](#work-that-takes-time) and [configuration](#configuration)
 - [Terminal notes](#terminal-notes), [features](#features), [examples](#examples)
@@ -152,6 +155,41 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 Give a padded or bordered shell `box-sizing: border-box`, so its `100%` includes them: block flow does not shrink a box to fit the viewport.
 
 The root is also the root element: `:root { color: …; background-color: … }` styles it, every top-level element inherits from it, and its background fills the whole screen (CSS Backgrounds 3 §2.11.2). Under a transparent root, a parsed `<html>` / `<body>` tree's background propagates as in a browser; any other top-level element paints only its own box. `:root` custom properties are ordinary declarations of the root, so one inside `@media (prefers-color-scheme: dark)` follows the query.
+
+## An app with several screens
+
+A screen has a **location** (`/notes/2`), as a page on the web has. Links lead from one to another, and one `navigate` listener shows them all: for a link, for code, for Back (Alt+Left) and at the start.
+
+```rust
+use rdom_tui::prelude::*;
+
+fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut dom = TuiDom::new();
+    let root = dom.root();
+    let main = dom.create_element("main");
+    dom.append_child(root, main)?;
+
+    dom.add_event_listener(root, "navigate", ListenerOptions::default(), move |ctx| {
+        ctx.intercept(async move |page| {
+            let at = page.with(|ctx| ctx.dom.location());
+            let text = match at.segments()[..] {
+                [] => "All notes".to_string(),
+                ["notes", id] => format!("Note {id}"), // or wait for it: `load(id).await`
+                _ => format!("There is nothing at {at}"),
+            };
+            page.with(|ctx| ctx.dom.set_text_content(main, &text).ok());
+        });
+    })?;
+
+    let terminal = Terminal::new(TestBackend::new(40, 4))?; // an app: `App::new(dom, sheet)?`
+    let mut app = App::with_backend(dom, Stylesheet::new(), terminal)?.with_location("/notes/2")?;
+    app.draw_if_dirty()?;
+    assert_eq!(app.dom().node(main).text_content(), "Note 2");
+    Ok(())
+}
+```
+
+Leaving a screen ends what it still loads, Back brings its scroll and focus back, and `prevent_default()` holds a person with unsaved changes. So keep no "current screen" variable and no stack of screens. [`docs/APPS.md`](docs/APPS.md) has the whole pattern.
 
 ## CSS at a glance
 
@@ -383,6 +421,7 @@ the `TuiEvent::keydown` / `keyup` / `keypress` / `click` / mouse /
 ## Examples
 
 ```text
+cargo run -p rdom-tui --example app               # a whole app: screens, links, Back, a form, settings, loading; with tests
 cargo run -p rdom-tui --example counter_button    # click listener + text-node mutation
 cargo run -p rdom-tui --example tab_form          # native form controls, focus navigation, submit
 cargo run -p rdom-tui --example parse_and_render  # rdom-parser + rdom-css + rdom-tui composing
@@ -419,6 +458,7 @@ to ratatui's criterion widget benches.
 ## Further reading
 
 - [`DESIGN.md`](../../specs/DESIGN.md) — architectural overview: crate map, non-negotiable invariants, roadmap.
+- [`docs/APPS.md`](docs/APPS.md) — building a whole app, doctested.
 - [`docs/RECIPES.md`](docs/RECIPES.md) — the worked examples, doctested.
 - [`DIVERGENCES.md`](../../specs/DIVERGENCES.md) — every deliberate departure from the web platform.
 - [`CSS-COVERAGE.md`](../../specs/CSS-COVERAGE.md) — every CSS property and its status.

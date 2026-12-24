@@ -5,6 +5,8 @@
 //! Run: `cargo run --release -p rdom-tui --example pixel_canvas`
 //!
 //! Self-contained on purpose: this file is the whole program.
+//!
+//! One screen. An app with several starts from `app.rs` and `docs/APPS.md`.
 
 use std::cell::Cell;
 use std::io;
