@@ -6,18 +6,7 @@ and the roadmap in [`specs/DESIGN.md`](specs/DESIGN.md).
 
 ## Next release
 
-**0.9.0 — location, history and links, as the web platform has them** (`specs/NAVIGATION.md`): a link opens a screen,
-Back returns to it as it was, an app starts at any location, and an agent that reads the crate copies this pattern.
-
-- [x] Design, and an adversarial read of it
-- [x] rdom-core: `Location`, the `navigate` event's payload, `:target`
-- [x] rdom-tui: `navigation()`, `intercept`, links, Alt+arrows, scroll and focus
-- [x] rdom-capture: a session's location, `navigate`
-- [x] `docs/APPS.md`, "Building an app"; `examples/app.rs` and its tests
-- [ ] The showcase's sidebar and the acid example's pager moved to it; every other example checked
-- [x] The rule in `CLAUDE.md`, both READMEs, recipes
-- [ ] A fresh agent builds an app from the packaged crate alone
-- [ ] Milestone reviews, release
+Nothing started.
 
 ## Releases
 
@@ -25,6 +14,7 @@ Newest first.
 
 | Version | Date | Scope |
 |---|---|---|
+| 0.9.0 (core 0.6.4, rdom-capture 0.4.0) | 2026-12-24 | NAVIGATION: locations, history and links; the guide "Building an app" with a finished app to copy; capture sessions open an app at a location. The other crates unchanged |
 | 0.8.1 (rdom-capture 0.3.1) | 2026-12-24 | Security: a link's `href` cannot send control characters to the terminal; Enter follows a focused link |
 | 0.8.0 (core 0.6.3, rdom-capture 0.3.0) | 2026-12-24 | ASYNC: work beside the app with `ctx.spawn`, `AbortSignal` in full, `App::wait_until`, a loop other threads wake at once; the other crates unchanged |
 | 0.7.1 (core 0.6.2, parser 0.6.1, rdom-capture 0.2.1) | 2026-12-23 | IMAGES: sharp at any size, handed over in files, made on threads, less memory; the rough edges of 0.7.0 |

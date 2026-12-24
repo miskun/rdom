@@ -3,7 +3,7 @@ name = "rdom-tui"
 # Pinned here rather than inherited so rdom-tui can diverge from the shared
 # workspace version (it did during the 0.3 series). At 0.6.0 every published
 # crate shipped together; rdom-core and rdom-parser stay behind where unchanged.
-version = "0.8.1"
+version = "0.9.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -34,7 +34,7 @@ test-util = []
 features = ["test-util"]
 
 [dependencies]
-rdom-core = { path = "../rdom-core", version = "0.6.3" }
+rdom-core = { path = "../rdom-core", version = "0.6.4" }
 rdom-css = { path = "../rdom-css", version = "0.7.0" }
 rdom-style = { path = "../rdom-style", version = "0.7.0" }
 

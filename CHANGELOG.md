@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
+`rdom-tui` 0.8.1 → **0.9.0**, `rdom-core` 0.6.3 → **0.6.4**, `rdom-capture` 0.3.1 → **0.4.0**; the other crates are unchanged.
+
 Location, history and links (`specs/NAVIGATION.md`): an app with more than one screen needs no history and no "current screen" of its own.
 
 ### Added — `rdom-tui`

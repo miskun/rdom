@@ -95,6 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - `segments()` splits the path, so a `match` is the whole router. Always write the last arm: a location can come from the command line.
 - **Lead to screens with `<a href>`**, not with a button and a click listener. Tab reaches a link, Enter and a click follow it, and a relative `href` resolves as on the web. A button is for an action: save, delete.
 - Alt+Left and Alt+Right go back and forward. Back brings the scroll and the focus of the screen back. A new screen gets the focus on its `autofocus` element.
+- To do something once the screen is there with its scroll and focus (scroll a selected row into view), listen to `navigatesuccess` on the root.
 - `App::with_location(href)` starts at any screen: `app notes/2` on the command line, or a test.
 - An `href` with another scheme (`https:`, `mailto:`) opens in the browser or its program, and no `navigate` listener needs to handle it.
 - An `href` built from someone's text needs `encode_uri_component(text)`. A name that may be `..` goes into the query.

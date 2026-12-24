@@ -128,7 +128,7 @@ The work that fed into 0.1.0 was organized in five internal milestones (M1 CSS p
 | **0.7.0** | **Images** ([`IMAGES.md`](IMAGES.md)): `<img>` and `<canvas>` in real pixels through kitty Unicode placeholders, half blocks elsewhere; `<img src>` loading; `opacity` and `filter` on the pixels; screenshots of them. rdom-style / rdom-css / rdom-tui 0.7.0, rdom-capture 0.2.0. | Shipped 2026-12-22 |
 | **0.7.1** | Images: tiles, files, background preparation, less memory ([`IMAGES.md`](IMAGES.md) §"Plan: 0.7.1"). rdom-core 0.6.2, rdom-parser 0.6.1, rdom-capture 0.2.1. | Shipped 2026-12-23 |
 | **0.8.0** | **Async tasks** ([`ASYNC.md`](ASYNC.md)): futures on the event loop, the rest of `AbortSignal`, a loop other threads wake at once. Before routing, whose screens load things and cancel them. | Shipped |
-| **0.9.0** | Location, history and links, as the platform has them. Matching patterns to screens stays a library's. | Planned |
+| **0.9.0** | **Location, history and links** ([`NAVIGATION.md`](NAVIGATION.md)), as the platform has them, and the guide to a whole app. Matching patterns to screens stays a library's. | Shipped |
 
 The work of the next release and the full list of releases are in [`../STATE.md`](../STATE.md).
 
