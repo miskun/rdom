@@ -101,6 +101,10 @@ mod sealed;
 #[allow(unsafe_code)]
 mod test_alloc;
 
+/// The crate of the key and mouse events that [`App::handle_event`] takes, in
+/// the version rdom-tui uses.
+pub use crossterm;
+
 pub use accessors::{
     GridTracks, ScrollBehaviorOption, ScrollIntoViewOptions, ScrollLogicalPosition, ScrollRange,
     ScrollToOptions, TableTracks, TuiAccessors, TuiAccessorsMut, TuiDocAccessors,

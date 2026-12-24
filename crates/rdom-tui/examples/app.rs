@@ -177,6 +177,7 @@ impl Screens {
             let form = find(ctx.dom, "form").expect("just made");
             let title = find(ctx.dom, "[name=title]").expect("just made");
             let text = find(ctx.dom, "[name=text]").expect("just made");
+            let save = find(ctx.dom, "form button").expect("just made");
             ctx.dom.node_mut(title).set_value(&note.title).ok();
             ctx.dom.node_mut(text).set_value(&note.text).ok();
 
@@ -193,16 +194,24 @@ impl Screens {
                     text: value(text),
                 };
                 let (notes, back) = (notes.clone(), back.clone());
+                // Sent once: a disabled button sends no form, nor does Enter.
+                ctx.dom.node_mut(save).set_disabled(true).ok();
+                // A save goes on when the person leaves, but leads nowhere.
+                let left = ctx.dom.navigation().signal();
                 ctx.spawn(async move |page| {
                     let saved = notes.save(changed).await;
+                    if left.is_aborted() {
+                        return;
+                    }
                     page.with(|ctx| match saved {
                         Ok(()) => {
                             ctx.dom.remove_attribute(form, "data-unsaved").ok();
-                            // In the form's place: Back is not to lead to it.
-                            let options = NavigateOptions::new().replace(true);
-                            ctx.dom.navigation().navigate_with(&back, options).ok();
+                            leave_form(ctx.dom, &back);
                         }
-                        Err(why) => write(ctx.dom, "form .error", &why),
+                        Err(why) => {
+                            ctx.dom.node_mut(save).set_disabled(false).ok();
+                            write(ctx.dom, "form .error", &why);
+                        }
                     });
                 });
             });
@@ -232,6 +241,18 @@ impl Screens {
     fn fill(&self, dom: &mut TuiDom, html: &str) {
         let filled = dom.node_mut(self.main).set_inner_html(html);
         filled.expect("the screen's markup parses");
+    }
+}
+
+/// Back to where the form was opened. When the app started at the form there
+/// is no way back: `to` takes its place.
+fn leave_form(dom: &mut TuiDom, to: &str) {
+    let mut navigation = dom.navigation();
+    if navigation.can_go_back() {
+        navigation.back().ok();
+    } else {
+        let options = NavigateOptions::new().replace(true);
+        navigation.navigate_with(to, options).ok();
     }
 }
 
@@ -388,8 +409,8 @@ fn listen(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use rdom_tui::TestBackend;
+    use rdom_tui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
     /// The app at `href`, headless, and a runtime for its service.
     struct Person {
@@ -498,8 +519,10 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_form_leaves_no_entry() {
-        let mut person = Person::at("/notes/2");
+    fn a_saved_form_leads_back_to_the_note() {
+        let mut person = Person::at("/");
+        person.opens("[href='/notes/2']");
+        person.waits();
         person.opens("main a");
         person.waits();
         assert_eq!(person.is_at(), "/notes/2/edit");
@@ -510,7 +533,38 @@ mod tests {
         assert!(person.sees("main h1").contains('!'));
         person.presses(KeyCode::Esc, KeyModifiers::NONE);
         person.waits();
-        assert_eq!(person.is_at(), "/notes/2", "not the form");
+        assert_eq!(person.is_at(), "/", "one Back, to the list");
+    }
+
+    #[test]
+    fn a_form_the_app_started_at_leads_to_the_note() {
+        let mut person = Person::at("/notes/2/edit");
+        person.opens("form button");
+        person.waits();
+        assert_eq!(person.is_at(), "/notes/2");
+        assert!(!person.app.dom_mut().navigation().can_go_back());
+    }
+
+    #[test]
+    fn a_save_does_not_call_back_a_person_who_left() {
+        let mut person = Person::at("/notes/2/edit");
+        person.types("!");
+        person.opens("form button");
+        person.opens("[href='/settings']");
+        person.opens("#leave");
+        person.waits();
+        assert_eq!(person.is_at(), "/settings");
+        assert_eq!(person.sees("main h1"), "Settings");
+    }
+
+    #[test]
+    fn a_form_is_sent_once() {
+        let mut person = Person::at("/notes/2/edit");
+        person.presses(KeyCode::Enter, KeyModifiers::NONE);
+        person.presses(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(person.app.pending_tasks(), 1);
+        person.waits();
+        assert_eq!(person.is_at(), "/notes/2");
     }
 
     #[test]
