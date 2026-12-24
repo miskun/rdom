@@ -401,10 +401,7 @@ fn recordings() -> (String, String) {
         .filter(|field| !field.starts_with("location="))
         .collect();
     let old = old.join(" ");
-    (
-        format!("{old} location=/notes/2\n{body}"),
-        format!("{old}\n{body}"),
-    )
+    (log.clone(), format!("{old}\n{body}"))
 }
 
 #[test]

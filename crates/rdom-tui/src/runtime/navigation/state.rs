@@ -25,6 +25,8 @@ pub(crate) struct State {
     pub(super) current: usize,
     /// For keys and navigations.
     pub(super) next: u64,
+    /// Where the app was asked to start.
+    pub(super) start: Location,
     /// The screen of the first entry was shown, or nobody shows it.
     pub(super) started: bool,
     /// The `navigate` event that has its listeners run.
@@ -68,6 +70,7 @@ impl Default for State {
             }],
             current: 0,
             next: 1,
+            start: Location::default(),
             started: true,
             asking: None,
             in_round: 0,

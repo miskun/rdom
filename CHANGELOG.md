@@ -20,6 +20,11 @@ Location, history and links (`specs/NAVIGATION.md`): an app with more than one s
 - **`rdom_tui::crossterm`**: the crate whose events `App::handle_event` takes, in the right version.
 - `currententrychange`, `navigatesuccess` and `navigateerror` at the root.
 
+### Added — `rdom-capture`
+
+- **A session opens an app at a location and goes to others**: `Environment::with_location("/notes/2")`, `Session::navigate`, the protocol's `navigate` and `open {env: {location}}`; `{"location": …}` is an axis of a `matrix`. A capture's `meta` says where it was taken.
+- A recording's header holds where the app was asked to start, and a replay checks it. Older recordings still replay.
+
 ### Changed — `rdom-tui`
 
 - **A link without a scheme leads into the app.** `<a href="/pods">` and `#id` did nothing on a click; now they change the location and fire `navigate`. An app that routes such links in a `click` listener without `prevent_default()` now has a history too: move that code into a `navigate` listener. `href="#"` on something that is a button scrolls to the top; use a `<button>`.
