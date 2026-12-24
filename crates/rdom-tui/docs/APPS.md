@@ -91,12 +91,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 - `ctx.intercept(handler)` says that this app shows the destination. The handler runs once the location has changed, and may wait.
+- `page.with(|ctx| …)` gives a `&mut TimerCtx<'_>`: the type for a function that you split out of it.
 - `segments()` splits the path, so a `match` is the whole router. Always write the last arm: a location can come from the command line.
 - **Lead to screens with `<a href>`**, not with a button and a click listener. Tab reaches a link, Enter and a click follow it, and a relative `href` resolves as on the web. A button is for an action: save, delete.
 - Alt+Left and Alt+Right go back and forward. Back brings the scroll and the focus of the screen back. A new screen gets the focus on its `autofocus` element.
 - `App::with_location(href)` starts at any screen: `app notes/2` on the command line, or a test.
 - An `href` with another scheme (`https:`, `mailto:`) opens in the browser or its program, and no `navigate` listener needs to handle it.
-- An `href` built from someone's text needs `encode_uri_component(text)`.
+- An `href` built from someone's text needs `encode_uri_component(text)`. A name that may be `..` goes into the query.
 
 ## A screen that loads
 
@@ -301,6 +302,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+Intercept each one, as here. A listener that leaves the screen as it is when only the query changes needs `navigate`'s `from`, which is `None` at the start, when nothing is shown yet.
+
 The field stays outside what the handler replaces, so it keeps the focus and the caret. A search that asks a service waits in the handler, and the next letter ends it.
 
 ## Keys
@@ -319,6 +322,10 @@ fn keys(dom: &mut TuiDom) -> Result<(), DomError> {
         // Not while the person types in a field.
         let tag = ctx.event.target.and_then(|n| ctx.dom.node(n).tag_name().map(str::to_owned));
         if matches!(tag.as_deref(), Some("input" | "textarea" | "select")) {
+            return;
+        }
+        // Nor under a dialog: Escape closes that.
+        if ctx.dom.query_selector("dialog[open]").is_some() {
             return;
         }
         let mut navigation = ctx.dom.navigation();

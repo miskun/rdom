@@ -98,6 +98,7 @@ impl<B: Backend> App<B> {
                 // A key may edit without moving the caret (Delete): the
                 // caret blink restarts visible on every key, as in browsers.
                 self.prelude.caret_blink.note_input();
+                crate::runtime::navigation::steps::note_typing(&mut self.dom);
                 self.handle_key_event(*key)
             }
             CtEvent::Mouse(m) => {

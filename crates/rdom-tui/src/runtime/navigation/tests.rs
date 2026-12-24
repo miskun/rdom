@@ -306,6 +306,7 @@ fn canceled_nothing_has_changed() {
     })
     .unwrap();
     let mut app = app(dom);
+    app.draw_if_dirty().unwrap();
     app.navigate("/list").unwrap();
     app.navigate("/form").unwrap();
     let screen = app.dom_mut().navigation().signal();
@@ -439,6 +440,7 @@ fn a_screen_that_was_left_never_writes() {
     let log = loads_slowly(&mut dom, &gate);
     logs_events(&mut dom, &log, &["navigatesuccess", "navigateerror"]);
     let mut app = app(dom);
+    app.draw_if_dirty().unwrap();
     app.navigate("/a").unwrap();
     app.navigate("/b").unwrap();
     gate.open();
@@ -1401,3 +1403,6 @@ fn a_location_given_after_the_recorder_cannot_replay() {
     app.draw_if_dirty().unwrap();
     assert!(out.text().contains("unreplayable"), "{}", out.text());
 }
+
+#[path = "review_tests.rs"]
+mod review;

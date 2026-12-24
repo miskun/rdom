@@ -32,6 +32,10 @@ pub(crate) struct State {
     /// The `navigate` event that has its listeners run.
     pub(super) asking: Option<Asking>,
     pub(super) in_round: u32,
+    /// How many navigations changed the location.
+    pub(super) committed: u64,
+    /// `click()` of the app has its listeners run.
+    pub(super) by_code: bool,
     /// The current screen's.
     pub(super) screen: AbortController,
     /// The last navigation's that nobody intercepted.
@@ -54,6 +58,7 @@ pub(super) struct Asking {
 /// A screen whose handlers have not all ended.
 pub(super) struct Loading {
     pub(super) id: u64,
+    /// None: it waits for the frame that styles it.
     pub(super) left: usize,
     pub(super) restores: bool,
     pub(super) before: Before,
@@ -74,6 +79,8 @@ impl Default for State {
             started: true,
             asking: None,
             in_round: 0,
+            committed: 0,
+            by_code: false,
             screen: AbortController::new(),
             visit: AbortController::new(),
             loading: None,
@@ -132,7 +139,16 @@ impl State {
         if kind == NavigationType::Replace {
             // The slot is the same, and so is its key (HTML §7.2.7.4).
             let key = self.here().key;
-            *self.here_mut() = NavigationEntry { key, ..entry };
+            // What Back is about to restore is still to come.
+            let saved = match self.loading {
+                Some(_) => self.here().saved.clone(),
+                None => None,
+            };
+            *self.here_mut() = NavigationEntry {
+                key,
+                saved,
+                ..entry
+            };
             return;
         }
         self.entries.truncate(self.current + 1);

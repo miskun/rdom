@@ -12,7 +12,7 @@ For the durable architectural divergences (web-platform departures shipped on pu
   |---|---|
   | `render/virtual_screen/tests/terminal.rs` (test code the rule counts by name) | 565 |
   | `runtime/app/mod.rs` | 570 |
-  | `runtime/app/frame.rs` | 572 |
+  | `runtime/app/frame.rs` | 573 |
   | `style/cascade/matching.rs` | 540 / 560 |
   | `render/layout_pass/grid/subgrid.rs` | 534 |
   | `style/cascade/walk.rs` | 532 |
@@ -44,6 +44,8 @@ For the durable architectural divergences (web-platform departures shipped on pu
 - **`NAV-START-1` — a first screen that is never shown is said only by `navigateerror`.** A `navigate` listener that
   cancels the start, or redirects forever, leaves the page without a screen, and `App` has no call that says so:
   rdom-capture's `open` cannot name the reason. P2: the event is there, and nothing else is wrong.
+- **`NAV-LINK-1` — Back finds a rebuilt link by the first with its `href`.** Where a sidebar and a list both lead to one
+  place and the link has no `id`, the focus comes back to the first. P2: give the link an `id`.
 - **`ABS-MARGIN-1` — a positioned box between two insets keeps its margins outside the sum** (found in IMAGES 0.7.1). With `top`, `bottom` and `height: auto` (or `left`, `right`, `width: auto`) the size should be the containing block's less the insets *and* the margins (CSS 2.1 §10.6.4, §10.3.7); `positioning::rect::resolve_size_axis` takes only the insets off, so a margin moves the box past its far inset. `replaced::between_insets` follows it.
 
 - **`HIT-OVERFLOW-1` — content overflowing a non-clipping box is hit only inside that box.** CSS hit-tests what paints where it paints (CSSOM View §5 `elementFromPoint`, CSS 2.1 Appendix E): text overflowing an `overflow: visible` block, or a child box overflowing its parent, is a target where it is drawn. rdom's hit test enters a box only when the point is inside its border box (`runtime::hit_test::descend::descend_plain`, `box_contains`), so a click on such overflow lands on what is beneath it (found while building acid part 1; recorded in DIVERGENCES §4 by ACID-TILES-B, 2026-10-10). The pay-down: descend into a box that does not clip its overflow wherever the point is, which needs the inline hit to tell "on the block's own text" from "on nothing" (`inline_hit::hit_lines` answers both with `false`) and loses the border-box prune a hit test leans on — a per-box ink-overflow rect, or the scrollable-overflow rect layout already computes for scroll containers, would restore it. Acid step I24 pins today's behaviour (tile 53's overflowing text over a float hits the float); paying this down turns that checkpoint over.

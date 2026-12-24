@@ -4,6 +4,7 @@
 
 use rdom_core::{Location, NodeId, NodeType};
 
+use super::state::state;
 use crate::TuiDom;
 use crate::runtime::focus::{self, FocusOptions, tabindex::is_focusable};
 use crate::runtime::layout_flush::flush_layout;
@@ -41,7 +42,7 @@ impl Place {
         }
         let alike = |n: &NodeId| dom.node(*n).tag_name() == Some(&self.tag);
         if let Some(id) = &self.id {
-            return dom.get_element_by_id(id).filter(alike);
+            return by_id(dom, id).filter(alike);
         }
         let href = self.href.as_deref()?;
         elements(dom).find(|n| alike(n) && dom.node(*n).get_attribute("href") == Some(href))
@@ -72,6 +73,7 @@ pub(crate) struct Before {
     /// What was scrolled, with its children.
     scrolled: Vec<(NodeId, Vec<NodeId>)>,
     moved: Vec<NodeId>,
+    typed: bool,
 }
 
 impl Before {
@@ -83,7 +85,12 @@ impl Before {
             autofocus: autofocus(dom).collect(),
             scrolled: scrolled.map(|n| (n, children(n))).collect(),
             moved: Vec::new(),
+            typed: false,
         }
+    }
+
+    pub(super) fn note_typing(&mut self) {
+        self.typed = true;
     }
 
     pub(super) fn note_scrolled(&mut self, element: NodeId) {
@@ -107,16 +114,20 @@ impl Before {
 }
 
 /// The screen at `at` is there: scroll and focus. `before` is `None` where
-/// nobody intercepted, so nothing was built.
+/// nobody intercepted, so nothing was built. `false` when a listener went
+/// elsewhere meanwhile.
 pub(super) fn finish(
     dom: &mut TuiDom,
     at: &Location,
     saved: Option<&Saved>,
     before: Option<Before>,
-) {
+) -> bool {
+    let this = state(dom).committed;
     let _ = flush_layout(dom);
-    let fragment = at.fragment_id();
-    let target = fragment.as_deref().and_then(|id| dom.get_element_by_id(id));
+    // As it is written, else decoded (HTML §7.4.6.4).
+    let written = at.hash();
+    let target =
+        by_id(dom, written.trim_start_matches('#')).or_else(|| by_id(dom, &at.fragment_id()?));
     dom.set_target(target);
 
     let moved = before.as_ref().map_or(&[][..], |b| &b.moved);
@@ -127,10 +138,6 @@ pub(super) fn finish(
     for (place, to) in saved.iter().flat_map(|s| &s.scrolled) {
         offsets.extend(place.find(dom).map(|n| (n, *to)));
     }
-    let top = matches!(fragment.as_deref(), Some("" | "top"));
-    if top && target.is_none() && saved.is_none() {
-        offsets.push((dom.root(), (0, 0)));
-    }
     offsets.retain(|(n, _)| !moved.contains(n));
     let reveal = target.filter(|_| saved.is_none() && moved.is_empty());
 
@@ -138,7 +145,7 @@ pub(super) fn finish(
     // and what they scroll is the navigation's to correct.
     let focus_moved = before
         .as_ref()
-        .is_some_and(|b| dom.focused().is_some() && dom.focused() != b.focus);
+        .is_some_and(|b| dom.focused().is_some() && (b.typed || dom.focused() != b.focus));
     if !focus_moved {
         let focusable = |n: &NodeId| is_focusable(dom, *n);
         let known = match saved {
@@ -156,6 +163,9 @@ pub(super) fn finish(
         } else if let Some(n) = new() {
             focus::focus_node(dom, Some(n));
         }
+        if state(dom).committed != this {
+            return false;
+        }
     }
     for (n, to) in offsets {
         scroll_now_or_at_layout(dom, Scroll::Offsets(n, to));
@@ -164,6 +174,15 @@ pub(super) fn finish(
         let options = ScrollIntoViewOptions::new().block(ScrollLogicalPosition::Start);
         scroll_now_or_at_layout(dom, Scroll::IntoView(n, options));
     }
+    true
+}
+
+/// The element of the page with this `id`. `get_element_by_id` also answers
+/// one that was taken out.
+fn by_id(dom: &TuiDom, id: &str) -> Option<NodeId> {
+    let named = Some(id).filter(|id| !id.is_empty());
+    let found = named.and_then(|id| dom.get_element_by_id(id));
+    found.filter(|&n| is_there(dom, n))
 }
 
 fn is_there(dom: &TuiDom, node: NodeId) -> bool {

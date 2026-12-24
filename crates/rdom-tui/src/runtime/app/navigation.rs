@@ -41,4 +41,18 @@ impl<B: Backend> App<B> {
         steps::start(&mut self.dom);
         self.checkpoint();
     }
+
+    /// A screen that came with styles of its own gets its scroll and its
+    /// focus once they are known, in the frame that shows it.
+    pub(super) fn settle_screen(&mut self) -> std::io::Result<()> {
+        while steps::unsettled(&self.dom) {
+            self.checkpoint();
+            self.terminal.autoresize()?;
+            let area = self.terminal.buffer().area;
+            self.cascade_and_layout(area);
+            steps::settle(&mut self.dom, None);
+            self.checkpoint();
+        }
+        Ok(())
+    }
 }

@@ -39,7 +39,8 @@ left out: a second way to do the same.
   `back()`, `forward()`, `traverse_to(key)`, `can_go_back()`, `can_go_forward()`, `entries()`, `current_entry()`,
   `set_state(value)`, and `signal()`, the current screen's. Those that navigate answer a `Result`: `Canceled`,
   `NoEntry`, `InvalidUrl`, `TooManyRedirects`.
-- **`navigate` event** at the root, cancelable: `event.detail.as_navigate()` has `destination`, `key` (of the entry a
+- **`navigate` event** at the root, cancelable: `event.detail.as_navigate()` has `destination`, `from` (`None` at the start, when no
+  screen is there yet), `key` (of the entry a
   traversal goes to), `navigation_type`, `hash_change`, `user_initiated`, `signal`.
 - **`ctx.intercept(async |page| …)`** in its listener: the handler that shows the screen, run once the location changed.
 - **Events after it**, at the root: `currententrychange`, `navigatesuccess`, `navigateerror`.
@@ -55,7 +56,8 @@ left out: a second way to do the same.
    the page; here nobody would, and an app would need a second place that shows a screen. (Divergence.) Whatever drives
    the `App` first runs it, once.
 3. **A navigation that nobody intercepts changes the location and nothing else.** The screen, its handler and its signal
-   stay. That is how `?q=` follows a search field: the listener returns where only the query differs.
+   stay. That is how `?q=` follows a search field: the listener returns where only the query differs from
+   `from`. Not from the current location: at the start the two are the same, and nothing would be shown.
 4. **An intercepted one is a new screen, and ends the work of the last**: it aborts its `signal` and drops its handler
    where it waits; the turn it has right now, if it is the one navigating, runs to its end. The signal lives as long as
    the screen, not only until the handler ends as on the web, so work `spawn`ed for a screen ends with it.
@@ -63,21 +65,23 @@ left out: a second way to do the same.
 5. **A handler ends when its screen is shown.** What goes on after that, a log or a watch, is `spawn`ed with
    `navigation().signal()`; a handler that never ends never gets to rule 9.
 6. **A change of the fragment alone is no new screen**, so `intercept` does nothing for it: it scrolls to the element,
-   and sets `:target`. An empty fragment is the top. (Divergence: on the web each listener has to check `hashChange`.)
+   and sets `:target`. An empty fragment, or `#top`, clears it and scrolls nothing: the page itself never scrolls here,
+   and of several scrollers none is "the page". (Divergence: on the web each listener has to check `hashChange`.)
 7. **What a navigation does to the history.** The same URL again replaces its entry, as on the web, so a link to where
    one is reloads it. `navigate` in a `navigate` listener is a redirect: it
    runs once all listeners have, since a listener that runs is not called again and an app has one; the first one answers
    `Canceled`, and the redirect replaces where that would have. One in a handler replaces the entry of the
    screen that was not shown yet, as on the web during a page's load; so Back never lands on a redirect.
-8. **Redirects end:** twenty from listener to listener, or a hundred navigations without a frame, is `TooManyRedirects`.
-9. **When the handlers have ended**, or at once without any:
+8. **Redirects end:** twenty from listener to listener, or a hundred navigations in one round of the loop, is `TooManyRedirects`.
+9. **When the handlers have ended**, or at once without any. A screen whose styles are not known yet (the first frame, a
+   new `<style>`, a stylesheet its handler pushed) waits for the next frame, which applies them first:
    - A traversal puts back the scroll offsets and the focus of when the entry was left: by element where it is still
      there, else by `id`, and a link by its `href`.
    - Anything else scrolls to the fragment's element, if there is one, and focuses it if it can have focus. An element
      that scrolls and had all its children replaced starts at its top.
    - A new `[autofocus]` element gets the focus. Without one, focus on an element that is still there stays.
      (Divergence: the web resets it to the body.)
-   - What the person or the handler scrolled or focused meanwhile stays. A screen left before this keeps what its entry
+   - What the person or the handler scrolled or focused meanwhile stays, and so does the focus of a field they type in. A screen left before this keeps what its entry
      had saved.
    - `navigatesuccess` fires. A navigation that was left before gets `navigateerror`.
 10. **Links.** An `href` without a scheme is in the app, resolved against the location. The schemes that open in the
@@ -110,7 +114,9 @@ while a screen loads; a handler that ends in its first turn; one that never ends
 `intercept`; two listeners that intercept; Back at the first entry; a traversal to an entry that was cut off; an entry's
 focused element gone, or its `id` taken by another kind of element; a scroll offset past the new end; navigating before
 the first frame; a DOM without an App; an `href` of control characters, `..`, `%2e%2e`, `//host`, `a:b`, invalid percent
-codes; sixty entries.
+codes; sixty entries; a focus listener that navigates while Back restores; a location written during that; typing
+meanwhile; an `autofocus` that is hidden; a scroller that a stylesheet of the screen makes one; a removed element's `id` as fragment; a burst of injections; a hundred navigations before there is an App; a
+document that outlives its App; junk hrefs.
 
 ## The pattern, everywhere
 
