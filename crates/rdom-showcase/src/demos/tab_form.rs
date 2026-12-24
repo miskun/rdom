@@ -1,10 +1,9 @@
 //! Tab-navigable form built from native `<form>` + `<input>` +
 //! `<textarea>` + `<button>` builtins.
 //!
-//! The Name field carries `autofocus`: the showcase runs the
-//! `[autofocus]` algorithm on every mounted demo, so switching here
-//! (including Enter on the sidebar entry) moves focus into the form and
-//! typing goes straight into Name.
+//! The Name field carries `autofocus`: the navigation that shows the demo
+//! focuses it, so switching here (including Enter on the sidebar entry)
+//! moves focus into the form and typing goes straight into Name.
 //!
 //! No keydown listeners — the runtime supplies caret, character
 //! insertion, Backspace, OS clipboard, `:focus` cascade, and form

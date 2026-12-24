@@ -51,6 +51,18 @@ The registry is a hardcoded `pub const DEMOS: &[&dyn Demo]` array — explicit, 
 
 Existing `crates/rdom-tui/examples/*.rs` are refactored to expose their demo via `pub fn build(...)` + `pub fn stylesheet()`. A thin `fn main()` shim wraps the exposed pieces for standalone `cargo run --example` use. Single source of truth per demo.
 
+## Screens
+
+Each demo is at `/<slug>`, and `/` shows the first one. The showcase has rdom's location for what is shown and no variable of its own ([`NAVIGATION.md`](NAVIGATION.md)):
+
+- **One `navigate` listener** on the root (`nav::wire_screens`) shows the demo of the location: its subtree and source, its stylesheet in the place of the last one's, and the sidebar's cursor on its row. Any other location says that there is nothing there.
+- **The sidebar only navigates.** Its rows stay ARIA treeitems, not links: the tree is one Tab stop with a cursor of its own. The row of the demo that is shown does nothing, so the demo stays as the person left it.
+- **Alt+Left and Alt+Right** go through the demos seen. The row comes into view, and the scroll and the focus come back where rdom finds the element again.
+- **`--demo <slug>`** is `App::with_location("/<slug>")`, and so is a capture fixture `demo:<slug>`.
+- **The acid example** does the same with its pages: page 3 is at `/3`, and Ctrl+N and Ctrl+P navigate.
+
+The demos themselves have one screen each and no location. The milestones below tell the history: the sidebar of M3 kept the current demo itself until 0.9.0.
+
 ## 0.2.0 milestone plan
 
 Nine internal milestones. Each ends with the two-pass review gate (grumpy chief architect + grumpy chief API) per [`../CLAUDE.md`](../CLAUDE.md). Do not start the next milestone until blocking findings are addressed or recorded as accepted risks in [`../STATE.md`](../STATE.md) and [`TECH_DEBT.md`](TECH_DEBT.md).
@@ -218,7 +230,7 @@ By design, things this release will not include:
 
 - **No component model.** No "args panel," no "controls," no "stories." rdom has elements; the showcase shows elements.
 - **No syntax highlighting in source view.** Plain `<pre>`. Can be added later as a separate concern.
-- **No URL routing.** Deep-linking is a CLI flag (`--demo path/to/demo`). Location and history come in 0.9.0.
+- **No URL routing.** Deep-linking is a CLI flag (`--demo path/to/demo`). Location and history came in 0.9.0: [Screens](#screens).
 - **No async demos** (until 0.8.0 ships async tasks, `ASYNC.md`).
 - **No drag-resizable splitter.** Sidebar width is fixed.
 - **No persistent demo state across nav.** Demos rebuild on every visit.

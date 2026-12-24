@@ -8,10 +8,11 @@
 //! scrollbar and Top / Bottom — whose `scrollIntoView()` scrolls every
 //! scroll container on the ancestor chain — moved the pane as well.
 
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet};
-use rdom_tui::render::{Terminal, TestBackend};
+use rdom_tui::render::TestBackend;
 use rdom_tui::runtime::app::App;
 use rdom_tui::{NodeId, TuiAccessors, TuiAccessorsMut, TuiDom};
+
+use crate::common::showcase_at;
 
 fn by_class(dom: &TuiDom, class: &str) -> NodeId {
     dom.node(dom.root())
@@ -22,21 +23,8 @@ fn by_class(dom: &TuiDom, class: &str) -> NodeId {
 
 /// The full showcase shell, switched to the Smooth scroll demo.
 fn shell_on_scroll_demo() -> App<TestBackend> {
-    let idx = DEMOS
-        .iter()
-        .position(|d| d.slug() == "animations/scroll-live-style")
-        .expect("scroll-live-style demo registered");
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
-    let terminal = Terminal::new(TestBackend::new(123, 26)).unwrap();
-    let mut app = App::with_backend(dom, base_stylesheet(), terminal).unwrap();
-    for demo in DEMOS {
-        app.push_stylesheet(demo.stylesheet());
-    }
-    app.draw_if_dirty().unwrap();
-    mount_demo(&mut state, app.dom_mut(), idx);
+    let (mut app, _) = showcase_at("/", 123, 26);
+    app.navigate("/animations/scroll-live-style").unwrap();
     app.advance(0).unwrap();
     app
 }

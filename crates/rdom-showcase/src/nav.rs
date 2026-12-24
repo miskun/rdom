@@ -1,163 +1,123 @@
-//! Navigation — mount/swap logic + sidebar click wiring.
+//! Navigation — the location says which demo is shown.
 //!
-//! The showcase mounts exactly one demo at a time into the shell's
-//! `<main>` element. Switching to another demo is a subtree swap:
-//! clear `<main>`'s children, build the new demo's subtree, append.
-//! Only the mounted demo's CSS is on the App's stylesheet stack:
-//! [`ShowcaseState::attach_sheet`] puts the first one there, and the
-//! sidebar's click listener swaps it as a script swaps an entry of
-//! `document.adoptedStyleSheets`, before the frame that shows the new demo.
+//! Each demo lives at `/<slug>`, and `/` shows the first one. One
+//! `navigate` listener on the root ([`wire_screens`]) shows the demo of the
+//! location: for a row of the sidebar, for Alt+Left and Alt+Right, for
+//! `--demo`, and at the start. The sidebar only navigates
+//! ([`wire_sidebar_click`]). There is no "current demo" variable:
+//! [`demo_at`] reads it from the location.
 //!
-//! The actual subtree replacement exercises M1 D2's substrate
-//! contract — focus / selection / hover / pointer-capture state
-//! that pointed into the old subtree gets cleaned up automatically
-//! by `detach_from_parent`'s purge step.
+//! Showing a demo is a subtree swap: clear `<main>`, build the demo's
+//! subtree, append it. Only the shown demo's CSS is on the App's stylesheet
+//! stack; it is swapped with the demo, before the frame that shows it.
+//!
+//! The focus, selection, hover and pointer capture that pointed into the old
+//! subtree are cleaned up by the DOM, and the navigation then focuses the
+//! demo's `[autofocus]` element, or brings back what Back returns to.
 
-use std::cell::RefCell;
+use std::cell::Cell;
 use std::rc::Rc;
 
-use rdom_tui::{ListenerOptions, NodeId, StylesheetId, TuiDom, TuiEventCtx, TuiTimers};
+use rdom_tui::prelude::{Location, NavigationType};
+use rdom_tui::runtime::timers::TimerCtx;
+use rdom_tui::{
+    ListenerOptions, NodeId, ScrollIntoViewOptions, ScrollLogicalPosition, StylesheetId,
+    TuiAccessorsMut, TuiDocAccessors, TuiDom, TuiNavigate,
+};
 
-use crate::{DEMOS, Demo};
+use crate::{DEMOS, Demo, ShellHandles};
 
-/// Shared mutable state the navigation owns: which demo is
-/// currently mounted, plus the handles needed to swap it.
-///
-/// Wrapped in `Rc<RefCell<...>>` so the sidebar's click listener
-/// (a `'static` closure) and the initial-mount path can both
-/// touch it.
-pub struct ShowcaseState {
-    /// Index into [`DEMOS`] of the currently-mounted demo. Set to
-    /// `usize::MAX` before any demo has been mounted so the first
-    /// call to [`mount_demo`] always proceeds.
-    pub current_idx: usize,
-    /// Where demos mount — `<main>`'s view-content from
-    /// [`crate::shell::ShellHandles`].
-    pub main_id: NodeId,
-    /// The `<details class="source-disclosure">` element below
-    /// the view-content mount. `mount_demo` rebuilds its body
-    /// (preserving the `<summary>`) with the active demo's
-    /// MARKUP + CSS on every demo switch. UA's native
-    /// `<details>` toggle handles open/close — no custom state.
-    pub source_disclosure_id: NodeId,
-    /// The status bar's **hints slot** — the left `<div>` inside
-    /// `<footer class="status-bar">`. Cleared on every demo switch
-    /// (the previous demo's scrollable element is gone; stale
-    /// scroll info would lie). The mouse-position slot (right side)
-    /// is OWNED by a separate listener and lives in its own div
-    /// sibling, so writes here don't disturb it.
-    pub status_bar_hints_id: NodeId,
-    /// The mounted demo's stylesheet, once [`Self::attach_sheet`] ran.
-    /// `None` for a bare-DOM state (tests that drive [`mount_demo`] without
-    /// an `App`): demo switches then leave the stylesheet stack alone.
-    pub sheet: Option<StylesheetId>,
-}
-
-impl ShowcaseState {
-    /// Construct from `ShellHandles`. Initial state: no demo
-    /// mounted (`current_idx = usize::MAX` so the first
-    /// `mount_demo` call always proceeds).
-    pub fn from_handles(handles: &crate::shell::ShellHandles) -> Self {
-        Self {
-            current_idx: usize::MAX,
-            main_id: handles.main,
-            source_disclosure_id: handles.source_disclosure,
-            status_bar_hints_id: handles.status_bar_hints,
-            sheet: None,
-        }
-    }
-
-    /// Put the mounted demo's stylesheet on `app`, in the place of the one
-    /// before, if any. Call it once the first demo is mounted and before the
-    /// first frame; the sidebar does the rest ([`wire_sidebar_click`]).
-    pub fn attach_sheet<B: rdom_tui::Backend>(&mut self, app: &mut rdom_tui::App<B>) {
-        assert!(
-            self.current_idx < DEMOS.len(),
-            "attach_sheet: mount a demo first"
-        );
-        if let Some(before) = self.sheet.take() {
-            app.remove_stylesheet(before);
-        }
-        self.sheet = Some(app.push_stylesheet(DEMOS[self.current_idx].stylesheet()));
-    }
-
-    /// The same from a listener, for an app that has one.
-    fn swap_sheet(&mut self, ctx: &mut TuiEventCtx<'_>) {
-        if let Some(before) = self.sheet {
-            ctx.remove_stylesheet(before);
-            self.sheet = Some(ctx.push_stylesheet(DEMOS[self.current_idx].stylesheet()));
-        }
+/// Which of [`DEMOS`] is at `location`: the one with its path as slug, or
+/// the first one at `/`.
+pub fn demo_at(location: &Location) -> Option<usize> {
+    match location.segments()[..] {
+        [] => Some(0),
+        ref path => DEMOS
+            .iter()
+            .position(|d| d.slug().split('/').eq(path.iter().copied())),
     }
 }
 
-/// Swap the mounted demo. No-op if `demo_idx` is already mounted.
-///
-/// Mechanics: clear `<main>`'s view-content, rebuild the source
-/// disclosure body, clear the scroll indicator (the previous
-/// demo's scrollable element is gone). The demo's stylesheet is the
-/// caller's to swap. `clear_children` fires a
-/// `ChildListChanged` record with every detached child + runs
-/// the purge step from `rdom-core::tree::detach_from_parent`.
-///
-/// **Infallibility.** Both DOM mutations here are infallible by
-/// construction: `main_id` / `source_disclosure_id` /
-/// `status_bar_id` came from [`crate::build_shell`] and
-/// stay alive for the App's lifetime; nodes created here have no
-/// parent before append. `expect()` is the correct error
-/// discipline.
-pub fn mount_demo(state: &mut ShowcaseState, dom: &mut TuiDom, demo_idx: usize) {
-    if state.current_idx == demo_idx {
+/// Where `DEMOS[demo_idx]` is.
+pub fn demo_href(demo_idx: usize) -> String {
+    format!("/{}", DEMOS[demo_idx].slug())
+}
+
+/// Install the one listener that shows a demo: the location's, with its
+/// stylesheet and its row of the sidebar.
+pub fn wire_screens(dom: &mut TuiDom, shell: ShellHandles) {
+    // The shown demo's, to take it off when the next one comes.
+    let sheet: Rc<Cell<Option<StylesheetId>>> = Rc::default();
+    let root = dom.root();
+    dom.add_event_listener(root, "navigate", ListenerOptions::default(), move |ctx| {
+        let to = ctx.event.detail.as_navigate().expect("a `navigate` event");
+        // The start keeps the sidebar at its top.
+        let reveals = to.navigation_type != NavigationType::Replace;
+        let sheet = Rc::clone(&sheet);
+        ctx.intercept(async move |page| {
+            page.with(|ctx| {
+                show(ctx, shell, &sheet);
+                if reveals {
+                    // After the navigation has put the scroll offsets back.
+                    ctx.request_animation_frame(move |ctx, _| {
+                        reveal_tree_cursor(ctx.dom, shell.sidebar);
+                    });
+                }
+            });
+        });
+    })
+    .expect("dom.root() is valid");
+}
+
+/// Show what is at the location.
+fn show(ctx: &mut TimerCtx<'_>, shell: ShellHandles, sheet: &Cell<Option<StylesheetId>>) {
+    if let Some(before) = sheet.take() {
+        ctx.remove_stylesheet(before);
+    }
+    let at = ctx.dom.location();
+    let Some(demo_idx) = demo_at(&at) else {
+        mount_nothing(shell, ctx.dom, &at);
         return;
-    }
-    assert!(
-        demo_idx < DEMOS.len(),
-        "mount_demo: idx {demo_idx} out of range (have {} demos)",
-        DEMOS.len()
-    );
-    state.current_idx = demo_idx;
-    let demo = DEMOS[demo_idx];
-
-    // 1. Mount the live demo subtree.
-    dom.clear_children(state.main_id)
-        .expect("main_id from build_shell stays valid for the App's lifetime");
-    let demo_root = demo.build(dom);
-    dom.append_child(state.main_id, demo_root)
-        .expect("demo_root was just created and has no parent");
-
-    // 1a. Run the `[autofocus]` algorithm scoped to the newly-
-    //     mounted demo subtree. Demo-switch is a consumer-level
-    //     lifecycle moment — the substrate provides
-    //     `focus_within(dom, root)` as the primitive; the
-    //     showcase glues it in here so a demo can opt into
-    //     initial focus by tagging an element with `autofocus`
-    //     (the canonical HTML idiom). `focus_within` walks the
-    //     subtree and focuses the first eligible `[autofocus]`
-    //     element, unconditionally moving focus off whatever
-    //     was previously focused (typically the sidebar `<li>`
-    //     the user clicked to switch demos). Demos without any
-    //     `[autofocus]` get no auto-focus — the user Tabs in.
-    rdom_tui::runtime::autofocus::focus_within(dom, demo_root);
-
-    // 2. Rebuild the source disclosure body. Keep the `<summary>`
-    //    that the shell put there; replace everything else with
-    //    the new demo's MARKUP + CSS.
-    rebuild_source_disclosure(dom, state.source_disclosure_id, demo);
-
-    // 3. Reset the status bar — the previous demo's scrollable
-    //    element is gone; stale "Row 7/50" text would lie about the
-    //    new demo's state. Re-seed with the global default hints so
-    //    the bar isn't empty between scroll events.
-    crate::status_bar::seed_default_hints(dom, state.status_bar_hints_id);
+    };
+    mount_demo(shell, ctx.dom, demo_idx);
+    seed_tree_cursor(ctx.dom, shell.sidebar, demo_idx);
+    sheet.set(Some(ctx.push_stylesheet(DEMOS[demo_idx].stylesheet())));
 }
 
-/// Replace the body of the `<details class="source-disclosure">`
-/// element with the new demo's MARKUP + CSS, preserving the
-/// `<summary>` that the shell installed. The summary stays put so
-/// the UA's open-state, focus, and click handler keep working
-/// across demo switches.
-fn rebuild_source_disclosure(dom: &mut TuiDom, disclosure: NodeId, demo: &dyn Demo) {
-    // Collect non-summary children to remove. We can't
-    // `clear_children` because that would drop the summary too.
+/// Put `DEMOS[demo_idx]` in the place of what `<main>` shows: its subtree,
+/// its source below, and the default hints, as the scroll position in the
+/// status bar was the last demo's. The stylesheet and the focus are the
+/// navigation's ([`wire_screens`]).
+///
+/// The `expect`s hold because the handles are [`crate::build_shell`]'s,
+/// which live as long as the App, and a new node has no parent.
+pub fn mount_demo(shell: ShellHandles, dom: &mut TuiDom, demo_idx: usize) {
+    let demo = DEMOS[demo_idx];
+    dom.clear_children(shell.main).expect("in the shell");
+    let demo_root = demo.build(dom);
+    dom.append_child(shell.main, demo_root).expect("just made");
+    clear_source_disclosure(dom, shell.source_disclosure);
+    fill_source_disclosure(dom, shell.source_disclosure, demo);
+    crate::status_bar::seed_default_hints(dom, shell.status_bar_hints);
+}
+
+/// The page of a location without a demo.
+fn mount_nothing(shell: ShellHandles, dom: &mut TuiDom, at: &Location) {
+    dom.clear_children(shell.main).expect("in the shell");
+    let note = dom.create_element("p");
+    let text = dom.create_text_node(&format!("There is nothing at {at}."));
+    dom.append_child(note, text).expect("just made");
+    dom.append_child(shell.main, note).expect("just made");
+    clear_source_disclosure(dom, shell.source_disclosure);
+    crate::status_bar::seed_default_hints(dom, shell.status_bar_hints);
+    if let Some(row) = find_active(dom, shell.sidebar) {
+        let _ = dom.remove_attribute(row, ACTIVE_ATTR);
+    }
+}
+
+/// Empty the `<details class="source-disclosure">`, all but the `<summary>`
+/// that the shell put there: its open state, focus and click handler stay.
+fn clear_source_disclosure(dom: &mut TuiDom, disclosure: NodeId) {
     let to_remove: Vec<NodeId> = dom
         .node(disclosure)
         .child_nodes()
@@ -167,7 +127,10 @@ fn rebuild_source_disclosure(dom: &mut TuiDom, disclosure: NodeId, demo: &dyn De
     for child in to_remove {
         let _ = dom.remove_child(disclosure, child);
     }
+}
 
+/// Add `demo`'s markup and CSS below the `<summary>`.
+fn fill_source_disclosure(dom: &mut TuiDom, disclosure: NodeId, demo: &dyn Demo) {
     let source = demo.source();
     append_labeled_pre(dom, disclosure, "Markup", source.markup);
     append_labeled_pre(dom, disclosure, "CSS", source.css);
@@ -187,12 +150,6 @@ fn append_labeled_pre(dom: &mut TuiDom, parent: NodeId, label: &str, body: &str)
     dom.append_child(parent, pre).unwrap();
 }
 
-/// Install the sidebar's click handler. Walks up from the click
-/// target until it finds a `<li>` carrying `data-demo-slug`, then
-/// looks up the demo by slug and calls [`mount_demo`].
-///
-/// Single listener on the sidebar — the click event bubbles up
-/// from whichever `<li>` or descendant was clicked.
 /// Install the scroll-indicator listener. Fires on every `scroll`
 /// event bubbling up from any element in the document; only
 /// updates the indicator when the event target is a descendant
@@ -319,18 +276,22 @@ pub fn wire_mouse_position_indicator(dom: &mut TuiDom, indicator: NodeId) {
     .expect("dom.root() is valid");
 }
 
-pub fn wire_sidebar_click(dom: &mut TuiDom, sidebar: NodeId, state: Rc<RefCell<ShowcaseState>>) {
+/// Install the sidebar's click listener: a demo's row leads to its demo.
+///
+/// The row is an ARIA treeitem, not a link, as a tree is one Tab stop with a
+/// cursor of its own. The tree dispatches a `click` for the pointer and for
+/// Enter and Space, so this one listener has them all.
+///
+/// The row of the demo that is shown does nothing: the demo stays as the
+/// person left it. (A navigation to where one is would build it anew.)
+pub fn wire_sidebar_click(dom: &mut TuiDom, sidebar: NodeId) {
     dom.add_event_listener(sidebar, "click", ListenerOptions::default(), move |ctx| {
-        let Some(target) = ctx.event.target else {
+        let row = ctx.event.target;
+        let Some(idx) = row.and_then(|n| find_demo_idx_from_target(ctx.dom, n)) else {
             return;
         };
-        let Some(idx) = find_demo_idx_from_target(ctx.dom, target) else {
-            return;
-        };
-        let mut state = state.borrow_mut();
-        if state.current_idx != idx {
-            mount_demo(&mut state, ctx.dom, idx);
-            state.swap_sheet(ctx);
+        if demo_at(&ctx.dom.location()) != Some(idx) {
+            ctx.dom.navigation().navigate(&demo_href(idx)).ok();
         }
     })
     .expect("sidebar is a valid node");
@@ -364,28 +325,16 @@ fn find_demo_idx_from_target(dom: &TuiDom, start: NodeId) -> Option<usize> {
 }
 
 /// The active-descendant cursor attribute used by the ARIA tree
-/// built-in (`runtime::builtins::tree`). The showcase only seeds it
-/// once at boot; the built-in owns it thereafter.
+/// built-in (`runtime::builtins::tree`), which moves it on every arrow and
+/// click. The showcase puts it on the shown demo's row.
 const ACTIVE_ATTR: &str = "data-rdom-active";
 
-/// Seed the sidebar tree's active-descendant cursor onto the leaf
-/// for `demo_idx`, expanding any collapsed ancestor branches so the
-/// row is visible.
+/// Put the sidebar tree's cursor on the row of `demo_idx`, and expand the
+/// branches it is in, so that the sidebar says where the person is.
 ///
-/// The ARIA tree built-in moves the `data-rdom-active` cursor on
-/// every arrow / click and highlights it while the `[role=tree]`
-/// container holds focus. But on a cold boot (and after a CLI
-/// `--demo <slug>` deep-link) no interaction has happened yet, so
-/// nothing is marked and the highlight wouldn't show until the
-/// first arrow press. This seeds the cursor on the mounted demo so
-/// the navigator boots already pointing at "where you are" — and so
-/// the first ArrowDown advances to the *next* row rather than
-/// snapping to the top.
-///
-/// Called once from `main::run` after the initial mount. The
-/// built-in takes over from there; we don't re-seed on every
-/// `mount_demo`, because runtime mounts come *from* a tree
-/// activation that already moved the cursor.
+/// Every navigation does it. After a click or Enter on the row the cursor
+/// is there already; at the start (`--demo <slug>`) and for Back and Forward
+/// it is not. The next ArrowDown goes on from here.
 pub fn seed_tree_cursor(dom: &mut TuiDom, sidebar: NodeId, demo_idx: usize) {
     let slug = DEMOS[demo_idx].slug();
     let Some(leaf) = find_leaf_by_slug(dom, sidebar, slug) else {
@@ -412,6 +361,14 @@ pub fn seed_tree_cursor(dom: &mut TuiDom, sidebar: NodeId, demo_idx: usize) {
             break;
         }
         cur = dom.node(id).parent_node().map(|p| p.id());
+    }
+}
+
+/// Scroll the sidebar as little as shows its cursor.
+fn reveal_tree_cursor(dom: &mut TuiDom, sidebar: NodeId) {
+    if let Some(row) = find_active(dom, sidebar) {
+        let options = ScrollIntoViewOptions::new().block(ScrollLogicalPosition::Nearest);
+        dom.node_mut(row).scroll_into_view_with(options).ok();
     }
 }
 

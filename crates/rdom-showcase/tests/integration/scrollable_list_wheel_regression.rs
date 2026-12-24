@@ -12,7 +12,7 @@
 use crossterm::event::{
     Event as CtEvent, KeyModifiers, MouseEvent as CtMouseEvent, MouseEventKind,
 };
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet};
+use rdom_showcase::{DEMOS, build_shell, mount_demo, shell::base_stylesheet};
 use rdom_tui::node::TuiNodeExt;
 use rdom_tui::render::{Terminal, TestBackend};
 use rdom_tui::runtime::app::App;
@@ -49,8 +49,7 @@ fn wheel_inside_scrollable_list_advances_scroll_y() {
     let idx = scrollable_list_demo_idx();
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, idx);
+    mount_demo(handles, &mut dom, idx);
 
     let backend = TestBackend::new(123, 26);
     let terminal = Terminal::new(backend).unwrap();

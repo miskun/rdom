@@ -15,6 +15,7 @@
 pub(crate) mod compare;
 mod coverage;
 mod interactive;
+mod pager;
 mod reference;
 mod refs;
 
@@ -200,15 +201,12 @@ fn the_example_pages_through_every_page() {
     use rdom_tui::runtime::app::App;
 
     let mut dom: TuiDom = TuiDom::new();
-    let root = dom.root();
-    let page_root = acid::build_page(&mut dom, 1);
-    dom.append_child(root, page_root).unwrap();
+    acid::page_through(&mut dom);
     let terminal = Terminal::new(TestBackend::new(acid::PAGE_WIDTH, acid::PAGE_HEIGHT)).unwrap();
     let mut app = App::with_backend(dom, acid::stylesheet(), terminal)
         .unwrap()
         .with_import_loader(acid::import_loader());
     app.push_stylesheet(acid::late_stylesheet());
-    acid::page_through(&mut app, 1);
     let shown = |app: &App<TestBackend>| -> Vec<u8> {
         (1..=acid::page_count())
             .filter(|p| {
@@ -257,17 +255,14 @@ fn the_example_shows_the_page_and_the_keys_below_the_page() {
 
     let run = |w: u16, h: u16, next: bool| -> Vec<String> {
         let mut dom: TuiDom = TuiDom::new();
-        let root = dom.root();
-        let page_root = acid::build_page(&mut dom, 1);
-        dom.append_child(root, page_root).unwrap();
-        acid::add_pager_footer(&mut dom, 1);
+        acid::add_pager_footer(&mut dom);
+        acid::page_through(&mut dom);
         let terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
         let mut app = App::with_backend(dom, acid::stylesheet(), terminal)
             .unwrap()
             .with_import_loader(acid::import_loader());
         app.push_stylesheet(acid::late_stylesheet());
         app.push_stylesheet(acid::pager_stylesheet());
-        acid::page_through(&mut app, 1);
         for _ in 0..3 {
             app.advance(0).unwrap();
         }

@@ -218,9 +218,9 @@ Decided while building its harness (ACID-INTERACTIVE-HARNESS, 2026-10-10):
   failure (C16G-ACID-RIGOUR).
 - **The whole run.** `acid::summary` lists every static tile (page by page) and every step with its result — the
   list printed with `--nocapture` — then every failure's report; `acid::report` and `acid::interactive::report` are its
-  two halves. The example (`--example acid -- <page>`) is a pager over the same pages: Ctrl+N / Ctrl+P show the next
-  and previous page, built afresh with their setup and load scripts (`acid::page_through`, which
-  `the_example_pages_through_every_page` drives headless); the stage-2 tiles are live there, to hover, click, type and
+  two halves. The example (`--example acid -- <page>`) is a pager over the same pages: page 3 is at the location
+  `/3`, Ctrl+N / Ctrl+P go to the next and previous page and Alt+Left back, each built afresh with its setup and load
+  scripts by one `navigate` listener (`acid::page_through`, which `the_example_pages_through_every_page` drives headless); the stage-2 tiles are live there, to hover, click, type and
   scroll as the steps do. A footer on the row below the page (`acid::add_pager_footer`, outside the page, so no
   frame changes) gives the page number and the keys, and says when the terminal is smaller than 120 × 51
   (`the_example_shows_the_page_and_the_keys_below_the_page`; C16G-ACID-PAGER).

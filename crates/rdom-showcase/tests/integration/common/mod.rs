@@ -37,7 +37,7 @@ use std::fs;
 use std::path::Path;
 
 use rdom_tui::prelude::*;
-use rdom_tui::render::Buffer;
+use rdom_tui::render::{Buffer, TestBackend};
 
 /// Run the full pipeline against `viewport` and return the painted
 /// `Buffer`. Equivalent to what `App::draw_if_dirty` does for one
@@ -128,4 +128,33 @@ fn unified_diff(expected: &str, actual: &str) -> String {
         }
     }
     out
+}
+
+/// The showcase as the binary runs it, at `href`, after its first frame.
+pub fn showcase_at(href: &str, w: u16, h: u16) -> (App<TestBackend>, rdom_showcase::ShellHandles) {
+    let mut dom = TuiDom::new();
+    let shell = rdom_showcase::assemble(&mut dom);
+    let terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let mut app = App::with_backend(dom, rdom_showcase::shell::base_stylesheet(), terminal)
+        .unwrap()
+        .with_location(href)
+        .unwrap();
+    app.draw_if_dirty().unwrap();
+    (app, shell)
+}
+
+/// Which demo is on the page, by the source shown below it: what a person
+/// sees, whatever the location says. `None` for a page without a demo.
+pub fn shown_demo(dom: &TuiDom, shell: rdom_showcase::ShellHandles) -> Option<usize> {
+    let shown: Vec<String> = dom
+        .node(shell.source_disclosure)
+        .child_nodes()
+        .filter(|n| n.tag_name() == Some("pre"))
+        .map(|n| n.text_content())
+        .collect();
+    let same = |d: &&dyn rdom_showcase::Demo| shown == [d.source().markup, d.source().css];
+    let mut found = (0..rdom_showcase::DEMOS.len()).filter(|&i| same(&rdom_showcase::DEMOS[i]));
+    let first = found.next();
+    assert_eq!(found.next(), None, "two demos with the same source");
+    first
 }

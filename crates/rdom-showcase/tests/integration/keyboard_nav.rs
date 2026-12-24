@@ -14,20 +14,18 @@
 //!    document order (the built-in's job — pinned end-to-end through
 //!    the App's keyboard router here).
 //! 3. Enter on a demo leaf mounts that demo (the built-in dispatches
-//!    a bubbling `click`; `wire_sidebar_click` turns it into a mount).
+//!    a bubbling `click`; `wire_sidebar_click` turns it into a
+//!    navigation, which mounts the demo).
 //! 4. Every visible sidebar treeitem paints at a UNIQUE y row — no
 //!    zero-height squish, no overlap (the original "highlight
 //!    disappears" regression, re-pinned for the tree structure).
 
 use crossterm::event::{Event as CtEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use rdom_showcase::{
-    DEMOS, ShellHandles, ShowcaseState, build_shell, mount_demo, seed_tree_cursor,
-    shell::base_stylesheet, wire_sidebar_click,
-};
-use rdom_tui::render::{Buffer, PaintExt, Rect, Terminal, TestBackend};
+use rdom_showcase::{DEMOS, ShellHandles, shell::base_stylesheet};
+use rdom_tui::render::{Buffer, PaintExt, Rect, TestBackend};
 use rdom_tui::{App, CascadeExt, LayoutExt, NodeId, TuiDom};
-use std::cell::RefCell;
-use std::rc::Rc;
+
+use crate::common::{showcase_at, shown_demo};
 
 fn key_press(code: KeyCode) -> CtEvent {
     CtEvent::Key(KeyEvent {
@@ -38,26 +36,9 @@ fn key_press(code: KeyCode) -> CtEvent {
     })
 }
 
-/// Build the showcase app exactly as `main::run` does: mount demo 0,
-/// seed the tree cursor, wire the single click handler, register the
-/// mounted demo's stylesheet (only that one). Returns the
-/// App, the shared nav state (for asserting which demo is mounted),
-/// and the shell handles.
-fn build_app(viewport: Rect) -> (App<TestBackend>, Rc<RefCell<ShowcaseState>>, ShellHandles) {
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-
-    let state = Rc::new(RefCell::new(ShowcaseState::from_handles(&handles)));
-    mount_demo(&mut state.borrow_mut(), &mut dom, 0);
-    seed_tree_cursor(&mut dom, handles.sidebar, 0);
-    wire_sidebar_click(&mut dom, handles.sidebar, Rc::clone(&state));
-
-    let backend = TestBackend::new(viewport.width, viewport.height);
-    let terminal = Terminal::new(backend).unwrap();
-    let mut app = App::with_backend(dom, base_stylesheet(), terminal).unwrap();
-    state.borrow_mut().attach_sheet(&mut app);
-    app.draw_if_dirty().unwrap();
-    (app, state, handles)
+/// The showcase as the binary runs it, at `/`, and the shell handles.
+fn build_app(viewport: Rect) -> (App<TestBackend>, ShellHandles) {
+    showcase_at("/", viewport.width, viewport.height)
 }
 
 /// The `<ul role=tree>` navigator under `sidebar`.
@@ -122,7 +103,7 @@ fn visible_items(dom: &TuiDom, tree: NodeId) -> Vec<NodeId> {
 
 #[test]
 fn boot_focuses_the_tree_and_seeds_cursor_on_mounted_demo() {
-    let (app, _state, handles) = build_app(Rect::new(0, 0, 80, 24));
+    let (app, handles) = build_app(Rect::new(0, 0, 80, 24));
     let dom = app.dom();
 
     let focused = dom.focused().expect("something is focused on boot");
@@ -149,7 +130,7 @@ fn arrowing_past_the_fold_keeps_the_cursor_in_view() {
     // overflows; arrowing the cursor down past the fold must scroll
     // the sidebar so the cursor row stays within the scrollport
     // instead of disappearing below it.
-    let (mut app, _state, handles) = build_app(Rect::new(0, 0, 80, 12));
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 12));
     let tree = nav_tree(app.dom(), handles.sidebar);
     let total = visible_items(app.dom(), tree).len();
 
@@ -189,7 +170,7 @@ fn arrowing_past_the_fold_keeps_the_cursor_in_view() {
 fn end_then_home_scrolls_the_cursor_into_view_both_directions() {
     // End jumps to the last item (scrolls down); Home jumps back to
     // the first (scrolls up). Both must land the cursor in view.
-    let (mut app, _state, handles) = build_app(Rect::new(0, 0, 80, 12));
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 12));
     let tree = nav_tree(app.dom(), handles.sidebar);
 
     let in_view = |app: &App<TestBackend>| {
@@ -223,7 +204,7 @@ fn end_then_home_scrolls_the_cursor_into_view_both_directions() {
 
 #[test]
 fn arrow_down_advances_the_cursor_one_visible_item_at_a_time() {
-    let (mut app, _state, handles) = build_app(Rect::new(0, 0, 80, 24));
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 24));
 
     let tree = nav_tree(app.dom(), handles.sidebar);
     let order = visible_items(app.dom(), tree);
@@ -248,8 +229,8 @@ fn arrow_down_advances_the_cursor_one_visible_item_at_a_time() {
 
 #[test]
 fn enter_on_a_demo_leaf_mounts_that_demo() {
-    let (mut app, state, handles) = build_app(Rect::new(0, 0, 80, 24));
-    assert_eq!(state.borrow().current_idx, 0, "boots on demo 0");
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 24));
+    assert_eq!(shown_demo(app.dom(), handles), Some(0), "boots on demo 0");
 
     // From the seeded cursor (demo 0's leaf), ArrowDown lands on the
     // next visible item. The first category (Layout) has several
@@ -274,16 +255,16 @@ fn enter_on_a_demo_leaf_mounts_that_demo() {
     app.handle_event(key_press(KeyCode::Enter));
     app.draw_if_dirty().unwrap();
     assert_eq!(
-        state.borrow().current_idx,
-        expected_idx,
+        shown_demo(app.dom(), handles),
+        Some(expected_idx),
         "Enter on a demo leaf mounts that demo"
     );
 }
 
 #[test]
 fn enter_on_a_category_branch_toggles_it_without_mounting() {
-    let (mut app, state, handles) = build_app(Rect::new(0, 0, 80, 24));
-    assert_eq!(state.borrow().current_idx, 0);
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 24));
+    assert_eq!(shown_demo(app.dom(), handles), Some(0));
 
     // ArrowUp from the seeded leaf lands on its branch parent; Enter
     // there must collapse the branch, NOT mount a demo (branches
@@ -309,8 +290,8 @@ fn enter_on_a_category_branch_toggles_it_without_mounting() {
     app.draw_if_dirty().unwrap();
 
     assert_eq!(
-        state.borrow().current_idx,
-        0,
+        shown_demo(app.dom(), handles),
+        Some(0),
         "Enter on a category branch must not change the mounted demo"
     );
     let now_expanded = app.dom().node(cur).get_attribute("aria-expanded") == Some("true");
@@ -328,7 +309,7 @@ fn cursor_row_highlight_fills_the_cell_left_of_the_content() {
     // selection bar. The 1-cell inset rides on the tree's padding
     // (`.sidebar-tree`), and the highlight fills the tree's padding
     // box, so that cell carries the bg while content stays put.
-    let (mut app, _state, handles) = build_app(Rect::new(0, 0, 80, 24));
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 24));
     let viewport = Rect::new(0, 0, 80, 24);
     let mut buf = Buffer::empty(viewport);
     let sheet = base_stylesheet();
@@ -380,7 +361,7 @@ fn every_visible_sidebar_treeitem_paints_at_a_unique_row() {
     // flex-shrink (default 1) used to drop some entries to zero
     // height, stacking them under siblings at the same y. Every
     // visible treeitem (branch + leaf) must own its own row.
-    let (mut app, _state, handles) = build_app(Rect::new(0, 0, 80, 24));
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 24));
     let viewport = Rect::new(0, 0, 80, 24);
     let mut buf = Buffer::empty(viewport);
     let sheet = base_stylesheet();
@@ -450,12 +431,11 @@ fn rule_sources(sheet: &rdom_tui::Stylesheet) -> Vec<String> {
 
 /// P6G-SHOWCASE-INTENTS-1: the App's stylesheet stack holds the shell's
 /// base sheet plus the mounted demo's sheet only. Switching demos from
-/// the sidebar (an event listener) swaps that sheet through the
-/// `AppContext` intents (`AppHandle::inject`), applied before the next
-/// frame.
+/// the sidebar swaps that sheet in the navigation's handler, before the
+/// next frame.
 #[test]
 fn switching_demos_swaps_the_mounted_demos_stylesheet() {
-    let (mut app, state, handles) = build_app(Rect::new(0, 0, 80, 24));
+    let (mut app, handles) = build_app(Rect::new(0, 0, 80, 24));
     let sheets = |app: &App<TestBackend>| -> Vec<Vec<String>> {
         app.style_sheets().into_iter().map(rule_sources).collect()
     };
@@ -470,7 +450,7 @@ fn switching_demos_swaps_the_mounted_demos_stylesheet() {
     app.handle_event(key_press(KeyCode::Down));
     app.handle_event(key_press(KeyCode::Enter));
     app.advance(0).unwrap();
-    let next = state.borrow().current_idx;
+    let next = shown_demo(app.dom(), handles).expect("a demo is shown");
     assert_ne!(next, 0, "Enter mounted another demo");
     assert!(active_descendant(app.dom(), tree).is_some());
     assert_eq!(

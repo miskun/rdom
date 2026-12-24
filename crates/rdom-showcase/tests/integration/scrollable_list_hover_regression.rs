@@ -14,23 +14,12 @@
 use crossterm::event::{
     Event as CtEvent, KeyModifiers, MouseButton, MouseEvent as CtMouseEvent, MouseEventKind,
 };
-use rdom_showcase::{
-    DEMOS, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet, wire_focus_hints,
-    wire_scroll_indicator, wire_sidebar_click,
-};
 use rdom_tui::node::TuiNodeExt;
-use rdom_tui::render::{Terminal, TestBackend};
+use rdom_tui::render::TestBackend;
 use rdom_tui::runtime::app::App;
 use rdom_tui::{NodeId, TuiDom};
-use std::cell::RefCell;
-use std::rc::Rc;
 
-fn scrollable_list_demo_idx() -> usize {
-    DEMOS
-        .iter()
-        .position(|d| d.slug() == "layout/scrollable-list")
-        .expect("scrollable-list demo registered")
-}
+use crate::common::showcase_at;
 
 fn find_by_class(dom: &TuiDom, id: NodeId, class: &str) -> Option<NodeId> {
     let n = dom.node(id);
@@ -58,23 +47,7 @@ fn mouse_event(kind: MouseEventKind, x: u16, y: u16) -> CtEvent {
 }
 
 fn build_app() -> (App<TestBackend>, rdom_showcase::ShellHandles) {
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let state = Rc::new(RefCell::new(ShowcaseState::from_handles(&handles)));
-    mount_demo(&mut state.borrow_mut(), &mut dom, 0); // HelloWorld initially
-
-    wire_sidebar_click(&mut dom, handles.sidebar, Rc::clone(&state));
-    wire_scroll_indicator(&mut dom, handles.main, handles.status_bar);
-    wire_focus_hints(&mut dom, handles.status_bar);
-
-    let backend = TestBackend::new(123, 26);
-    let terminal = Terminal::new(backend).unwrap();
-    let mut app = App::with_backend(dom, base_stylesheet(), terminal).unwrap();
-    for demo in DEMOS {
-        app.push_stylesheet(demo.stylesheet());
-    }
-    app.draw_if_dirty().unwrap();
-    (app, handles)
+    showcase_at("/", 123, 26)
 }
 
 fn find_sidebar_li_for(app: &App<TestBackend>, slug: &str) -> NodeId {

@@ -32,10 +32,8 @@
 //! </div>
 //! ```
 //!
-//! M2 mounts the demo at `DEMOS[0]` into `<main>` statically. M3
-//! makes the sidebar interactive (click/keyboard to switch demos)
-//! and swaps the mounted demo's stylesheet on every switch
-//! (`crate::nav`).
+//! The shell has no demo in it. `crate::nav` shows the one of the location,
+//! with its stylesheet, and turns a click on a sidebar row into a navigation.
 
 use rdom_tui::{NodeId, Stylesheet, TuiDom};
 
@@ -45,8 +43,8 @@ mod base_css;
 use base_css::BASE_CSS;
 
 /// References to load-bearing nodes the App needs to interact with
-/// after the shell is built — e.g., M3 will use `main` to swap
-/// demo subtrees on nav clicks.
+/// after the shell is built: `crate::nav` fills `main` with the demo of
+/// the location.
 #[derive(Copy, Clone, Debug)]
 pub struct ShellHandles {
     /// The root `<div class="app">` — sits inside the outer
@@ -58,7 +56,7 @@ pub struct ShellHandles {
     /// result (Demo mode) or a `<pre>` block carrying MARKUP + CSS
     /// strings (Source mode) here.
     pub main: NodeId,
-    /// The sidebar `<aside>` — M3 attaches click listeners here.
+    /// The sidebar `<aside>`; `crate::nav` listens for clicks here.
     pub sidebar: NodeId,
     /// The `<details class="source-disclosure">` element below
     /// the view-content mount. Its `<summary>` is "Source"; the
@@ -160,7 +158,7 @@ pub fn build_shell(dom: &mut TuiDom) -> ShellHandles {
     // `role=tree`), and it carries `autofocus` so arrow keys work on
     // the first paint without a Tab press. Activation (pointer or
     // Enter/Space) dispatches a bubbling `click` on the active
-    // treeitem, which `wire_sidebar_click` turns into a demo mount.
+    // treeitem, which `wire_sidebar_click` turns into a navigation.
     let sidebar = dom.create_element("aside");
     dom.set_attribute(sidebar, "class", "sidebar").unwrap();
     let nav = dom.create_element("nav");

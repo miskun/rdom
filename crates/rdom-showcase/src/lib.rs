@@ -18,8 +18,10 @@
 //! - [`shell`] — `build_shell` constructs the sidebar + main view +
 //!   header and returns the `NodeId` consumers mount the active
 //!   demo into.
-//! - [`mod@assemble`] — the shell wired up with a demo mounted: what the
-//!   binary runs and what a capture session opens.
+//! - [`nav`] — each demo at its location, `/<slug>`, and the one `navigate`
+//!   listener that shows it.
+//! - [`mod@assemble`] — the shell wired up: what the binary runs and what a
+//!   capture session opens.
 //! - [`capture`] — the showcase as an `rdom-capture` app: every demo and
 //!   acid page as a fixture; `rdom-showcase-capture` serves it.
 
@@ -35,7 +37,7 @@ pub mod status_bar;
 pub use assemble::assemble;
 pub use demo::{Category, Demo, Source};
 pub use nav::{
-    ShowcaseState, mount_demo, seed_tree_cursor, wire_mouse_position_indicator,
+    demo_at, demo_href, mount_demo, seed_tree_cursor, wire_mouse_position_indicator, wire_screens,
     wire_scroll_indicator, wire_sidebar_click,
 };
 pub use registry::DEMOS;

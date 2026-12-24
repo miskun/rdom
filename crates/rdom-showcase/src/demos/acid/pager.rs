@@ -27,8 +27,9 @@ pub fn pager_stylesheet() -> Stylesheet {
     rdom_css::parse(&css).stylesheet
 }
 
-/// Append the footer for `page` to the document's root.
-pub fn add_pager_footer(dom: &mut TuiDom, page: u8) {
+/// Append the footer to the document's root. The page number is written when
+/// a page is shown ([`super::page_through`]).
+pub fn add_pager_footer(dom: &mut TuiDom) {
     let root = dom.root();
     let footer = dom.create_element("div");
     dom.set_attribute(footer, "class", "acid-pager").unwrap();
@@ -40,7 +41,7 @@ pub fn add_pager_footer(dom: &mut TuiDom, page: u8) {
         dom.append_child(s, t).unwrap();
         dom.append_child(footer, s).unwrap();
     };
-    span(dom, "acid-pager-page", &page_label(page));
+    span(dom, "acid-pager-page", "");
     span(
         dom,
         "acid-pager-keys",
@@ -55,17 +56,15 @@ pub fn add_pager_footer(dom: &mut TuiDom, page: u8) {
     );
 }
 
-/// Show `page` in the footer, when there is one.
-pub(super) fn show_page(dom: &mut TuiDom, page: u8) {
+/// Write the number of the `page` shown into the footer, when there is one.
+pub(super) fn show_label(dom: &mut TuiDom, page: Option<u8>) {
     let root = dom.root();
     let label: Option<NodeId> = dom
         .query_selector_in(root, ".acid-pager-page")
         .expect("a valid selector");
     if let Some(label) = label {
-        dom.set_text_content(label, &page_label(page)).unwrap();
+        let page = page.map_or("–".to_string(), |p| p.to_string());
+        let text = format!("acid page {page}/{}", page_count());
+        dom.set_text_content(label, &text).unwrap();
     }
-}
-
-fn page_label(page: u8) -> String {
-    format!("acid page {page}/{}", page_count())
 }

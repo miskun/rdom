@@ -17,7 +17,7 @@
 //! produce" so the next bug of the same shape fails loudly.
 
 use rdom_showcase::shell::base_stylesheet;
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo};
+use rdom_showcase::{DEMOS, build_shell, mount_demo};
 use rdom_tui::prelude::*;
 use rdom_tui::render::Buffer;
 use rdom_tui::{Color, NodeId, NodeType, TuiDom};
@@ -28,8 +28,7 @@ use rdom_tui::{Color, NodeId, NodeType, TuiDom};
 fn shell_at(width: u16, height: u16) -> (TuiDom, rdom_showcase::ShellHandles) {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0); // Hello World
+    mount_demo(handles, &mut dom, 0); // Hello World
 
     let base = base_stylesheet();
     let mut sheets = vec![base];
@@ -60,7 +59,6 @@ fn swapping_from_a_scrolled_tall_demo_to_a_short_one_clamps_the_page_to_top() {
     // swap path (no showcase reset).
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
     let base = base_stylesheet();
     let mut sheets = vec![base];
     for d in DEMOS {
@@ -70,7 +68,7 @@ fn swapping_from_a_scrolled_tall_demo_to_a_short_one_clamps_the_page_to_top() {
     let vp = Rect::new(0, 0, 80, 16);
 
     // Mount the tall demo and scroll the page near its bottom.
-    mount_demo(&mut state, &mut dom, demo_idx("builtins/dom-api"));
+    mount_demo(handles, &mut dom, demo_idx("builtins/dom-api"));
     dom.cascade_all(&refs);
     dom.layout_dom(vp);
     if let Some(ext) = dom.node_mut(handles.main).ext_mut() {
@@ -84,7 +82,7 @@ fn swapping_from_a_scrolled_tall_demo_to_a_short_one_clamps_the_page_to_top() {
     );
 
     // Switch to a short demo that fits the pane.
-    mount_demo(&mut state, &mut dom, demo_idx("layout/hello-world"));
+    mount_demo(handles, &mut dom, demo_idx("layout/hello-world"));
     dom.cascade_all(&refs);
     dom.layout_dom(vp);
 
@@ -268,8 +266,7 @@ fn source_disclosure_when_open_has_fixed_height_12() {
     // for any demo always takes the same 12 rows.
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0); // Hello World
+    mount_demo(handles, &mut dom, 0); // Hello World
 
     // Open the disclosure (substrate's UA cascade gates content
     // visibility on `[open]`).
@@ -380,8 +377,7 @@ fn source_disclosure_block_children_share_content_box_left() {
     // align without a per-element rule.
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0); // Hello World
+    mount_demo(handles, &mut dom, 0); // Hello World
 
     // Open the disclosure so h3/pre are laid out.
     dom.set_attribute(handles.source_disclosure, "open", "")
@@ -822,8 +818,7 @@ fn shell_with_demo(
 ) -> (TuiDom, rdom_showcase::ShellHandles) {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, demo_idx);
+    mount_demo(handles, &mut dom, demo_idx);
 
     let base = base_stylesheet();
     let mut sheets = vec![base];

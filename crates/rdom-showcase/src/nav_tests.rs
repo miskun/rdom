@@ -1,17 +1,38 @@
 //! `nav` tests: mounting, swapping and the sidebar wiring.
 
 use super::*;
-use crate::build_shell;
+use crate::{assemble, build_shell, shell::base_stylesheet};
+use rdom_tui::render::{Terminal, TestBackend};
+use rdom_tui::{App, Event};
+
+/// The showcase as the binary runs it, at `href`.
+fn app_at(href: &str) -> (App<TestBackend>, ShellHandles) {
+    let mut dom = TuiDom::new();
+    let handles = assemble(&mut dom);
+    let terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    let app = App::with_backend(dom, base_stylesheet(), terminal).unwrap();
+    let mut app = app.with_location(href).unwrap();
+    app.draw_if_dirty().unwrap();
+    (app, handles)
+}
+
+/// The markup in the source disclosure: the shown demo's.
+fn shown_markup(dom: &TuiDom, handles: ShellHandles) -> String {
+    let disclosure = dom.node(handles.source_disclosure);
+    let pre = disclosure
+        .child_nodes()
+        .find(|n| n.tag_name() == Some("pre"));
+    pre.expect("a demo is shown").text_content()
+}
 
 #[test]
 fn mount_demo_initial_attaches_first_demo() {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
 
-    mount_demo(&mut state, &mut dom, 0);
+    mount_demo(handles, &mut dom, 0);
 
-    assert_eq!(state.current_idx, 0);
+    assert_eq!(shown_markup(&dom, handles), DEMOS[0].source().markup);
     let main_children: Vec<_> = dom.node(handles.main).child_nodes().collect();
     assert_eq!(
         main_children.len(),
@@ -22,22 +43,18 @@ fn mount_demo_initial_attaches_first_demo() {
 
 #[test]
 fn mount_demo_runs_autofocus_on_demo_subtree() {
-    // The showcase glues the substrate's autofocus primitive
-    // to its mount lifecycle: when a demo carrying an
-    // `[autofocus]` element is mounted (or swapped in), focus
-    // should land on that element. The permission_dialog demo
-    // marks its first radio with `autofocus`; verify by
-    // mounting it and checking the focused node.
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
+    // A demo with an `[autofocus]` element has the focus on it when it
+    // is shown, at the start and when it is switched to: the navigation
+    // does it. The permission_dialog demo marks its first radio.
+    let (start, _) = app_at("/forms/permission-dialog");
+    let (mut switched, _) = app_at("/");
+    switched.navigate("/forms/permission-dialog").unwrap();
+    for app in [start, switched] {
+        assert_first_radio_focused(app.dom());
+    }
+}
 
-    let permission_idx = crate::DEMOS
-        .iter()
-        .position(|d| d.slug() == "forms/permission-dialog")
-        .expect("permission-dialog demo registered");
-    mount_demo(&mut state, &mut dom, permission_idx);
-
+fn assert_first_radio_focused(dom: &TuiDom) {
     let focused = dom.focused().expect("autofocus moved focus into demo");
     let node = dom.node(focused);
     assert_eq!(node.tag_name(), Some("input"));
@@ -53,9 +70,8 @@ fn mount_demo_runs_autofocus_on_demo_subtree() {
 fn mount_demo_swap_replaces_subtree() {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
 
-    mount_demo(&mut state, &mut dom, 0);
+    mount_demo(handles, &mut dom, 0);
     let first_demo_root = dom
         .node(handles.main)
         .child_nodes()
@@ -63,9 +79,9 @@ fn mount_demo_swap_replaces_subtree() {
         .expect("first demo mounted")
         .id();
 
-    mount_demo(&mut state, &mut dom, 1);
+    mount_demo(handles, &mut dom, 1);
 
-    assert_eq!(state.current_idx, 1);
+    assert_eq!(shown_markup(&dom, handles), DEMOS[1].source().markup);
     let main_children: Vec<_> = dom.node(handles.main).child_nodes().collect();
     assert_eq!(
         main_children.len(),
@@ -167,28 +183,40 @@ fn seed_tree_cursor_moves_a_stale_cursor() {
 
 #[test]
 fn mount_demo_same_index_is_noop() {
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
+    // The row of the shown demo leaves it as it is, also where `/` shows it.
+    for href in ["/", "/layout/hello-world"] {
+        let (mut app, handles) = app_at(href);
+        let shown = |app: &App<TestBackend>| {
+            let mut children = app.dom().node(handles.main).child_nodes();
+            children.next().expect("demo mounted").id()
+        };
+        let root_a = shown(&app);
 
-    mount_demo(&mut state, &mut dom, 0);
-    let root_a = dom
-        .node(handles.main)
-        .child_nodes()
-        .next()
-        .expect("demo mounted")
-        .id();
+        let row = find_leaf_by_slug(app.dom(), handles.sidebar, DEMOS[0].slug()).unwrap();
+        app.dom_mut()
+            .dispatch_event(row, &mut Event::new("click"))
+            .unwrap();
+        app.advance(0).unwrap();
 
-    mount_demo(&mut state, &mut dom, 0);
-    let root_b = dom
-        .node(handles.main)
-        .child_nodes()
-        .next()
-        .expect("demo still mounted")
-        .id();
+        assert_eq!(
+            root_a,
+            shown(&app),
+            "re-mounting the same demo doesn't rebuild the subtree"
+        );
+        assert_eq!(app.dom().location().pathname(), href);
+    }
+}
 
-    assert_eq!(
-        root_a, root_b,
-        "re-mounting the same demo doesn't rebuild the subtree"
-    );
+#[test]
+fn every_demo_has_its_own_location() {
+    for (idx, demo) in DEMOS.iter().enumerate() {
+        let at = Location::parse(&demo_href(idx)).unwrap();
+        assert_eq!(demo_at(&at), Some(idx), "{}", demo.slug());
+    }
+    let demo_at = |href| demo_at(&Location::parse(href).unwrap());
+    assert_eq!(demo_at("/"), Some(0));
+    assert_eq!(demo_at("/layout/hello-world/?q=1#top"), Some(0));
+    for nowhere in ["/layout", "/layout/hello", "/layout/hello-world/x"] {
+        assert_eq!(demo_at(nowhere), None, "{nowhere}");
+    }
 }

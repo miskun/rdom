@@ -31,12 +31,13 @@
 //! win the same contests). A `<style>` element in a tile's markup is a
 //! live document sheet; its `@import`s load through [`import_loader`].
 
-use std::io;
+use std::error::Error;
 use std::sync::LazyLock;
 
 use rdom_parser::parse_into;
-use rdom_tui::render::Backend;
-use rdom_tui::{App, ListenerOptions, NodeId, Stylesheet, TuiDom, TuiTimers};
+use rdom_tui::prelude::Location;
+use rdom_tui::runtime::timers::TimerCtx;
+use rdom_tui::{App, ListenerOptions, NodeId, Stylesheet, TuiDocAccessors, TuiDom, TuiNavigate};
 
 use crate::{Category, Demo, Source};
 
@@ -196,73 +197,106 @@ pub fn late_stylesheet() -> Stylesheet {
     rdom_css::parse(late_css()).stylesheet
 }
 
-/// Run `page` full screen (`cargo run -p rdom-showcase --example acid --
-/// <page>`), with both sheets as the tests push them, paging as
-/// [`page_through`] describes, with the footer ([`add_pager_footer`])
-/// on the row below the page; Ctrl+C quits.
-pub fn run_standalone(page: u8) -> io::Result<()> {
+/// Run the pages full screen (`cargo run -p rdom-showcase --example acid --
+/// <page>`), starting at `page`, with both sheets as the tests push them:
+/// [`page_through`], with the footer ([`add_pager_footer`]) on the row below
+/// the page. Ctrl+C quits.
+pub fn run_standalone(page: u8) -> Result<(), Box<dyn Error>> {
     let page = page.clamp(1, page_count());
     let mut dom: TuiDom = TuiDom::new();
-    let root = dom.root();
-    let page_root = build_page(&mut dom, page);
-    dom.append_child(root, page_root).unwrap();
-    add_pager_footer(&mut dom, page);
-    let mut app = App::new(dom, stylesheet())?.with_import_loader(import_loader());
+    add_pager_footer(&mut dom);
+    page_through(&mut dom);
+    let mut app = App::new(dom, stylesheet())?
+        .with_import_loader(import_loader())
+        .with_location(&format!("/{page}"))?;
     app.push_stylesheet(late_stylesheet());
     app.push_stylesheet(pager_stylesheet());
-    page_through(&mut app, page);
-    app.run()
+    app.run()?;
+    Ok(())
 }
 
-/// Make `app`, showing `page`, a pager: Ctrl+N and Ctrl+P show the next
-/// and the previous page (wrapping), each built afresh with its tiles'
-/// setup and — after its first frame — load scripts, the static tiles' and
-/// the stage-2 tiles', which take the pointer and the keys as the steps
-/// drive them. Queues `page`'s own load scripts too.
-pub fn page_through<B: Backend>(app: &mut App<B>, page: u8) {
-    app.handle().inject(move |ctx| queue_scripts(ctx, page));
-    let mut current = page;
-    let root = app.dom().root();
-    app.dom_mut()
-        .add_event_listener(root, "keydown", ListenerOptions::default(), move |ctx| {
-            let Some(key) = ctx.event.detail.as_keyboard() else {
-                return;
-            };
-            let step: i16 = match key.key.as_str() {
-                "n" if key.modifiers.ctrl => 1,
-                "p" if key.modifiers.ctrl => -1,
-                _ => return,
-            };
-            let count = i16::from(page_count());
-            let next = u8::try_from((i16::from(current) - 1 + step).rem_euclid(count) + 1)
-                .expect("a page number");
-            current = next;
-            swap_page(ctx.dom, next);
-            pager::show_page(ctx.dom, next);
-            queue_scripts(ctx, next);
-            ctx.event.prevent_default();
-        })
-        .unwrap();
-}
-
-/// Replace the page under the document's root with `page`, built afresh.
-fn swap_page(dom: &mut TuiDom, page: u8) {
+/// Make the app that runs `dom` a pager: page 3 is at `/3`, and `/` shows
+/// the first one. One `navigate` listener shows the page of the location,
+/// built afresh with its tiles' setup and — after its first frame — load
+/// scripts, the static tiles' and the stage-2 tiles', which take the pointer
+/// and the keys as the steps drive them. Ctrl+N and Ctrl+P go to the next
+/// and the previous page (wrapping), Alt+Left goes back.
+pub fn page_through(dom: &mut TuiDom) {
     let root = dom.root();
-    if let Some(old) = dom
-        .query_selector_in(root, ".acid")
-        .expect("a valid selector")
-    {
-        dom.remove_child_dropping(root, old).unwrap();
+    let options = ListenerOptions::default;
+    dom.add_event_listener(root, "navigate", options(), |ctx| {
+        ctx.intercept(async |page| page.with(show_page));
+    })
+    .expect("the root is there");
+    dom.add_event_listener(root, "keydown", options(), |ctx| {
+        let Some(key) = ctx.event.detail.as_keyboard() else {
+            return;
+        };
+        let step: i16 = match key.key.as_str() {
+            "n" if key.modifiers.ctrl => 1,
+            "p" if key.modifiers.ctrl => -1,
+            _ => return,
+        };
+        // From a location without a page, to the first one.
+        let next = page_at(&ctx.dom.location()).map_or(1, |here| {
+            (i16::from(here) - 1 + step).rem_euclid(i16::from(page_count())) + 1
+        });
+        ctx.dom.navigation().navigate(&format!("/{next}")).ok();
+        ctx.event.prevent_default();
+    })
+    .expect("the root is there");
+}
+
+/// The page at `location`.
+fn page_at(location: &Location) -> Option<u8> {
+    match location.segments()[..] {
+        [] => Some(1),
+        [page] => page.parse().ok().filter(|p| (1..=page_count()).contains(p)),
+        _ => None,
     }
-    let page_root = build_page(dom, page);
-    dom.append_child(root, page_root).unwrap();
+}
+
+/// Show the page of the location in the place of the last one.
+fn show_page(ctx: &mut TimerCtx<'_>) {
+    let root = ctx.dom.root();
+    let old = ctx.dom.query_selector_in(root, ".acid");
+    if let Some(old) = old.expect("a valid selector") {
+        ctx.dom.remove_child_dropping(root, old).unwrap();
+    }
+    let at = ctx.dom.location();
+    let page = page_at(&at);
+    let shown = match page {
+        Some(page) => build_page(ctx.dom, page),
+        None => nothing_at(ctx.dom, &at),
+    };
+    // Before the footer, which paints over the page in a small terminal.
+    let footer = ctx.dom.node(root).first_child().map(|n| n.id());
+    ctx.dom.insert_before(root, shown, footer).unwrap();
+    pager::show_label(ctx.dom, page);
+    if let Some(page) = page {
+        queue_scripts(ctx, page);
+    }
+}
+
+fn nothing_at(dom: &mut TuiDom, at: &Location) -> NodeId {
+    let note = dom.create_element("div");
+    dom.set_attribute(note, "class", "acid").unwrap();
+    dom.set_text_content(note, &format!("There is nothing at {at}."))
+        .unwrap();
+    note
 }
 
 /// Run `page`'s load scripts once it has been drawn, as they need its
 /// layout: the first callback runs before that frame, the second after it.
-fn queue_scripts(ctx: &mut impl TuiTimers, page: u8) {
+/// Not when the person has left the page by then.
+fn queue_scripts(ctx: &mut TimerCtx<'_>, page: u8) {
+    let left = ctx.dom.navigation().signal();
     ctx.request_animation_frame(move |ctx, _| {
-        ctx.request_animation_frame(move |ctx, _| run_scripts(ctx.dom, page));
+        ctx.request_animation_frame(move |ctx, _| {
+            if !left.is_aborted() {
+                run_scripts(ctx.dom, page);
+            }
+        });
     });
 }
 

@@ -2,7 +2,7 @@
 //! a short terminal. It fills the view pane (`height: 100%`) so it scrolls
 //! itself and never overflows the pane — the pane stays un-scrolled.
 
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet};
+use rdom_showcase::{DEMOS, build_shell, mount_demo, shell::base_stylesheet};
 use rdom_tui::node::TuiNodeExt;
 use rdom_tui::render::{Terminal, TestBackend};
 use rdom_tui::runtime::app::App;
@@ -39,8 +39,7 @@ fn sticky_demo_shows_one_scrollbar_on_a_short_terminal() {
         .expect("sticky demo registered");
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, idx);
+    mount_demo(handles, &mut dom, idx);
 
     // Short terminal: fewer rows than the demo's 21 items.
     let terminal = Terminal::new(TestBackend::new(70, 12)).unwrap();

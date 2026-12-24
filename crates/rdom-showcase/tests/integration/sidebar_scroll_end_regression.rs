@@ -6,7 +6,7 @@
 //! `scroll_content_height` by 1, which inflated `max_scroll` by 1,
 //! which let the user scroll past the last content row.
 
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet};
+use rdom_showcase::{DEMOS, build_shell, mount_demo, shell::base_stylesheet};
 use rdom_tui::node::TuiNodeExt;
 use rdom_tui::render::{Buffer, Rect};
 use rdom_tui::{CascadeExt, LayoutExt, PaintExt, TuiDom};
@@ -22,8 +22,7 @@ fn scrolled_off_category_label_does_not_bleed_onto_first_visible_row() {
     // showcase symptom end-to-end.
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
+    mount_demo(handles, &mut dom, 0);
     let base = base_stylesheet();
     let mut sheets = vec![base];
     for d in DEMOS {
@@ -81,8 +80,7 @@ fn scrolled_off_category_label_does_not_bleed_onto_first_visible_row() {
 fn sidebar_scrolled_to_end_has_no_gap_before_bottom_border() {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
+    mount_demo(handles, &mut dom, 0);
 
     let base = base_stylesheet();
     let mut sheets = vec![base];
