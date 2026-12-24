@@ -217,7 +217,7 @@ fn anchor_href_for(dom: &Dom<TuiExt>, id: NodeId) -> Option<String> {
         if node.tag_name() == Some("a")
             && let Some(href) = node.get_attribute("href")
         {
-            return rdom_core::scheme(href).map(|_| href.to_string());
+            return rdom_core::Location::scheme_of(href).map(|_| href.to_string());
         }
         cur = node.parent_node().map(|p| p.id());
     }

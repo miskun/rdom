@@ -21,6 +21,7 @@
 //! A link without a scheme leads into the app: `runtime::navigation`.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Open `url` in the system's default handler. Implementations are
 /// interior-mutable so a single `Rc<dyn UrlOpener>` can be shared
@@ -31,6 +32,13 @@ pub trait UrlOpener: 'static {
     /// can do about a missing platform handler.
     fn open(&self, url: &str);
 }
+
+/// Shareable "current url opener" handle. Double-`Rc` lets `App`
+/// keep one of these as a field while the click listener holds
+/// an independent clone; inner `RefCell` lets
+/// [`App::with_url_opener`](crate::App::with_url_opener) swap the backend at any time, with the
+/// swap visible to the listener on the next click.
+pub type SharedOpener = Rc<RefCell<Rc<dyn UrlOpener>>>;
 
 /// Production opener. Wraps the `open` crate which probes for the
 /// right platform invocation (`xdg-open` on Linux, `open` on macOS,
@@ -70,17 +78,10 @@ impl UrlOpener for MemoryUrlOpener {
     }
 }
 
-/// Scheme of `url` — the substring before the first colon, or
-/// empty when there's no colon (relative path / fragment).
-///
-/// Not a full RFC 3986 scheme parse — we just need a lowercase
-/// token to match against the external allowlist. Case-insensitive:
-/// `HTTP://Example.com` → `"http"`.
+/// The scheme of `url` as written, or empty when it has none (a path, a
+/// fragment): [`Location::scheme_of`](rdom_core::Location::scheme_of).
 pub fn scheme_of(url: &str) -> &str {
-    match url.find(':') {
-        Some(i) => &url[..i],
-        None => "",
-    }
+    rdom_core::Location::scheme_of(url).unwrap_or_default()
 }
 
 /// Is `scheme` one the runtime will hand off to the OS?

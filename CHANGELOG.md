@@ -39,7 +39,7 @@ Location, history and links (`specs/NAVIGATION.md`): an app with more than one s
 
 ### Added — `rdom-core`
 
-- **`Location`**, parsed and resolved as the URL Standard says; `encode_uri_component`; `scheme`.
+- **`Location`**, parsed and resolved as the URL Standard says; `Location::scheme_of`; `encode_uri_component`.
 - **`:target` and `:target-within`**, `Dom::target()` and `set_target()`.
 - `EventDetail::Navigate`, `NavigateDetail`, `NavigationType`, `NavigationKey`. `AbortSignal` is `PartialEq`: the same signal or not.
 

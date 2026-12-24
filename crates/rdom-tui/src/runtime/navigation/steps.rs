@@ -93,7 +93,7 @@ pub(crate) fn to_href(
     // As the URL parser strips it.
     let href = href.trim_matches(|c: char| c <= ' ');
     let href = &*href.replace(['\t', '\n', '\r'], "");
-    if let Some(scheme) = rdom_core::scheme(href)
+    if let Some(scheme) = Location::scheme_of(href)
         && is_external_scheme(scheme)
     {
         let opener = dom.document_data::<Opener>().map(|o| o.0.borrow().clone());
@@ -174,10 +174,7 @@ fn ask_and_commit(dom: &mut TuiDom, next: Redirect) -> Result<Option<Redirect>, 
     let from = s.here().location.clone();
     let (destination, kind, key, options) = match to {
         To::Start => (from.clone(), NavigationType::Replace, None, None),
-        To::Again => {
-            let key = Some(s.here().key);
-            (from.clone(), NavigationType::Reload, key, None)
-        }
+        To::Again => (from.clone(), NavigationType::Reload, None, None),
         To::Entry(key) => {
             let at = s.index(key).ok_or(NavigationError::NoEntry)?;
             let location = s.entries[at].location.clone();
@@ -420,6 +417,10 @@ pub(crate) fn note_scrolled(dom: &mut TuiDom, element: rdom_core::NodeId) {
 
 /// The person types: the focus is where they want it.
 pub(crate) fn note_typing(dom: &mut TuiDom) {
+    let loading = |s: &State| s.loading.is_some();
+    if !dom.document_data::<State>().is_some_and(loading) {
+        return;
+    }
     let typing = dom
         .focused()
         .is_some_and(|n| crate::node::nearest_editable_ancestor(dom, n).is_some());

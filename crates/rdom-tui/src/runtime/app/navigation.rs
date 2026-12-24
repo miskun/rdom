@@ -18,7 +18,8 @@ impl<B: Backend> App<B> {
 
     /// Go to `href` as [`Navigation::navigate`] does, for **headless drivers
     /// and tests**; a listener has `ctx.dom.navigation()`. The screen's
-    /// handler has had its first turn when it returns.
+    /// handler has had its first turn when it returns. A redirect answers
+    /// `Canceled`, as the app did not go to `href`.
     ///
     /// [`Navigation::navigate`]: crate::Navigation::navigate
     pub fn navigate(&mut self, href: &str) -> Result<(), NavigationError> {

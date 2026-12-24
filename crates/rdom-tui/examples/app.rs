@@ -280,6 +280,7 @@ fn holds_unsaved(ctx: &mut TuiEventCtx<'_>) -> bool {
     };
     let to = ctx.event.detail.as_navigate().expect("a `navigate` event");
     let (href, key) = (to.destination.href(), to.key);
+    let replaces = to.navigation_type == NavigationType::Replace;
     ctx.event.prevent_default();
 
     let ask = find(ctx.dom, "#unsaved").expect("in the shell");
@@ -296,7 +297,10 @@ fn holds_unsaved(ctx: &mut TuiEventCtx<'_>) -> bool {
             // An entry of the history again, or a new one.
             match key {
                 Some(key) => navigation.traverse_to(key),
-                None => navigation.navigate(&href),
+                None => {
+                    let options = NavigateOptions::new().replace(replaces);
+                    navigation.navigate_with(&href, options)
+                }
             }
             .ok();
         });
@@ -588,6 +592,29 @@ mod tests {
         assert_eq!(person.sees("main h1"), "Note 2");
         // Back took it there, so the form is ahead.
         assert!(person.app.dom_mut().navigation().can_go_forward());
+    }
+
+    /// What was held goes on as it was: a reload, a `replace`.
+    #[test]
+    fn leaving_repeats_what_was_held() {
+        let mut person = Person::at("/notes/2/edit");
+        person.types("draft ");
+        assert!(person.app.dom_mut().navigation().reload().is_err());
+        person.opens("#leave");
+        person.waits();
+        assert!(find(person.app.dom(), "form[data-unsaved]").is_none());
+        let title = find(person.app.dom(), "[name=title]").unwrap();
+        let title = person.app.dom().node(title).value();
+        assert_eq!(title.as_deref(), Some("Note 2"));
+
+        person.types("draft ");
+        let options = NavigateOptions::new().replace(true);
+        let mut navigation = person.app.dom_mut().navigation();
+        assert!(navigation.navigate_with("/settings", options).is_err());
+        person.opens("#leave");
+        person.waits();
+        assert_eq!(person.is_at(), "/settings");
+        assert!(!person.app.dom_mut().navigation().can_go_back());
     }
 
     #[test]
