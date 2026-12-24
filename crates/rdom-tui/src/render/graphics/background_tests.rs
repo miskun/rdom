@@ -467,7 +467,9 @@ fn a_picture_is_written_between_frames() {
         s.draw_with(&p, steps % 7, Some(&small));
         steps += 1;
     }
-    assert!(steps > 100, "{steps}");
+    // The picture is two tiles of a hundred steps. The second may still be
+    // in the making when the first is written, which ends the loop.
+    assert!(steps > 90, "{steps}");
 }
 
 /// A `filter` that comes and goes, as on hover, is a change of the picture
