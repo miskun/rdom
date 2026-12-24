@@ -76,8 +76,12 @@ pub struct Meta {
     pub rdom_tui: String,
     /// The virtual clock, in milliseconds since the session opened.
     pub time_ms: u64,
-    /// The environment the app ran in.
+    /// The environment the app ran in; its `location` is where the app was
+    /// asked to start.
     pub env: Environment,
+    /// Where the app is: the screen shown. `/` in an app without locations.
+    #[serde(default = "top")]
+    pub location: String,
     /// The fixture the app was opened with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixture: Option<String>,
@@ -87,6 +91,11 @@ pub struct Meta {
     /// repaint that differs from the frame).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+}
+
+/// Where an app was before there were locations.
+fn top() -> String {
+    "/".to_string()
 }
 
 /// A layer a capture can include.

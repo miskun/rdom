@@ -133,7 +133,7 @@ let pinned = null;
 
 $("title").textContent = D.title;
 const m = D.meta;
-$("meta").textContent = `${m.env.viewport.width}×${m.env.viewport.height} cells · t=${m.time_ms}ms · ${m.grid_hash} · profile ${D.profile} ×${D.scale} · rdom-capture ${m.rdom_capture} · rdom-tui ${m.rdom_tui}`;
+$("meta").textContent = `${m.env.viewport.width}×${m.env.viewport.height} cells · ${m.location} · t=${m.time_ms}ms · ${m.grid_hash} · profile ${D.profile} ×${D.scale} · rdom-capture ${m.rdom_capture} · rdom-tui ${m.rdom_tui}`;
 const warns = (m.warnings || []).slice();
 if (D.missing.length) warns.push(`glyphs the font lacks (drawn as boxes): ${D.missing.join(" ")}`);
 $("warn").textContent = warns.join(" · ");
@@ -270,6 +270,7 @@ mod tests {
             "n.parent",
             "n.classes",
             "D.palette",
+            "m.location",
         ] {
             assert!(super::TEMPLATE.contains(name), "{name}");
         }

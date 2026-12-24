@@ -493,6 +493,29 @@ fn describe_lists_methods_fixtures_and_the_default_environment() {
     assert_eq!(result["default_env"]["viewport"]["width"], 120);
 }
 
+/// The protocol's surface. A change here is a change for every client: say it
+/// in the CHANGELOG.
+#[test]
+fn the_methods_and_the_environment_are_pinned() {
+    let names: Vec<&str> = METHODS.iter().map(|m| m.name).collect();
+    assert_eq!(
+        names.join(" "),
+        "describe open input advance navigate settle capture report mark diff whatif matrix \
+         stress mockup audit film replay follow outline explain query edit force reset patch \
+         reload close"
+    );
+    assert_eq!(
+        serde_json::to_string(&Environment::default()).unwrap(),
+        concat!(
+            r#"{"viewport":{"width":120,"height":40},"color_depth":"truecolor","#,
+            r#""color_scheme":"dark","sgr":"extended","images":"half-blocks","#,
+            r#""reduced_motion":false,"reduced_transparency":false,"#,
+            r#""contrast":"no-preference","forced_colors":false,"animation_fps":60,"#,
+            r#""location":null}"#
+        )
+    );
+}
+
 #[test]
 fn a_session_runs_end_to_end_over_the_protocol() {
     let mut s = Session::new(Page);

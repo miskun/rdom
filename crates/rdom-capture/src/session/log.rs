@@ -31,6 +31,8 @@ pub enum Step {
     Advance { ms: u64 },
     /// [`Session::settle`].
     Settle { limit_ms: u64 },
+    /// [`Session::navigate`].
+    Navigate { href: String },
     /// [`Session::edit`].
     Edit {
         target: EditTarget,
@@ -145,8 +147,12 @@ impl<A: CaptureApp> Session<A> {
             marks: Vec::new(),
         };
         fork.open(env, o.fixture.as_deref())?;
-        for step in &o.log {
-            fork.apply(step)?;
+        for (i, step) in o.log.iter().enumerate() {
+            match fork.apply(step) {
+                // The app refused it here too.
+                Err(SessionError::NotNavigated { .. }) if o.refused.contains(&i) => {}
+                taken => taken?,
+            }
         }
         Ok(fork)
     }
@@ -157,6 +163,7 @@ impl<A: CaptureApp> Session<A> {
             Step::Input { inputs } => self.input(inputs).map(drop),
             Step::Advance { ms } => self.advance(*ms).map(drop),
             Step::Settle { limit_ms } => self.settle(*limit_ms).map(drop),
+            Step::Navigate { href } => self.navigate(href).map(drop),
             Step::Edit {
                 target,
                 property,

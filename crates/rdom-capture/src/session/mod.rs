@@ -24,6 +24,7 @@ mod error;
 mod frame;
 mod inspect;
 mod log;
+mod navigate;
 mod replay;
 mod report;
 mod settle;
@@ -32,8 +33,8 @@ mod write_back;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use rdom_tui::App;
 use rdom_tui::render::TestBackend;
+use rdom_tui::{App, TuiDocAccessors};
 use serde::{Deserialize, Serialize};
 
 pub use error::SessionError;
@@ -74,8 +75,12 @@ struct Opened {
     /// The environment it was opened in (a resize changes `env`).
     opened_env: Environment,
     fixture: Option<String>,
+    /// Where it started, before any redirect.
+    start: String,
     /// The steps since it opened (`log`).
     log: Vec<Step>,
+    /// The places in `log` of the navigations the app refused.
+    refused: Vec<usize>,
     /// Why it can no longer be rebuilt from its log, once it can't.
     unreplayable: Option<String>,
     /// What the last step emitted to the terminal.
@@ -277,17 +282,19 @@ impl<A: CaptureApp> Session<A> {
             });
         }
         let def = &*self.def;
-        let app = guarded(|| {
+        let (app, start) = guarded(|| {
             let app = def
                 .build(&env, fixture)
                 .map_err(|e| SessionError::Build(e.to_string()))?;
             env.check_viewport(&app).map_err(SessionError::Build)?;
-            let mut app = env.enforce(app);
+            let app = env.enforce(app);
+            let mut app = env.locate(app).map_err(SessionError::Build)?;
+            let start = app.dom().location().href();
             app.advance(0)?;
             def.after_first_frame(&mut app, fixture);
             app.advance(0)?;
             app.terminal_mut().backend_mut().clear_bytes();
-            Ok(app)
+            Ok((app, start))
         })?;
         let before = rdom_tui::Buffer::empty(app.terminal().buffer().area);
         let frame = Frame::of(&app);
@@ -297,7 +304,9 @@ impl<A: CaptureApp> Session<A> {
             opened_env: env.clone(),
             env,
             fixture: fixture.map(str::to_string),
+            start,
             log: Vec::new(),
+            refused: Vec::new(),
             unreplayable: None,
             files,
             emitted: Vec::new(),
@@ -382,6 +391,7 @@ impl<A: CaptureApp> Session<A> {
             rdom_tui: rdom_tui::VERSION.to_string(),
             time_ms: o.time_ms,
             env: o.env.clone(),
+            location: o.app.dom().location().href(),
             fixture: o.fixture.clone(),
             grid_hash: o.frame.hash.clone(),
             warnings: Vec::new(),

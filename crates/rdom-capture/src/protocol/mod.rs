@@ -95,6 +95,8 @@ pub mod code {
     pub const UNREPLAYABLE: i64 = -32007;
     /// A rebuilt session shows another frame: the app is not deterministic.
     pub const DIVERGED: i64 = -32008;
+    /// The app did not go to the location; `data.location` says where it is.
+    pub const NOT_NAVIGATED: i64 = -32009;
 }
 
 impl RpcError {
@@ -120,10 +122,14 @@ impl From<SessionError> for RpcError {
             SessionError::InvalidInput(_) => code::INVALID_INPUT,
             SessionError::Unreplayable(_) => code::UNREPLAYABLE,
             SessionError::Diverged { .. } => code::DIVERGED,
+            SessionError::NotNavigated { .. } => code::NOT_NAVIGATED,
         };
         let data = match &e {
             SessionError::UnknownFixture { known, .. } => {
                 Some(serde_json::json!({ "known": known }))
+            }
+            SessionError::NotNavigated { location, .. } => {
+                Some(serde_json::json!({ "location": location }))
             }
             _ => None,
         };

@@ -20,8 +20,8 @@ use rdom_tui::render::{Terminal, TestBackend};
 use rdom_tui::runtime::selection::clipboard::MemoryClipboard;
 use rdom_tui::runtime::url_opener::MemoryUrlOpener;
 use rdom_tui::{
-    App, ColorDepth, ColorScheme, Contrast, ImageSupport, MediaPreferences, SgrCapabilities,
-    Stylesheet, TuiDom,
+    App, ColorDepth, ColorScheme, Contrast, ImageSupport, Location, MediaPreferences,
+    SgrCapabilities, Stylesheet, TuiDocAccessors, TuiDom,
 };
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +51,9 @@ pub struct Environment {
     pub forced_colors: bool,
     /// Frames per second while anything animates.
     pub animation_fps: u16,
+    /// Where the app starts, which says the screen it shows:
+    /// `/notes/2/edit`. `None`: where the app starts by itself, mostly `/`.
+    pub location: Option<String>,
 }
 
 impl Default for Environment {
@@ -69,6 +72,7 @@ impl Default for Environment {
             contrast: ContrastPreference::NoPreference,
             forced_colors: false,
             animation_fps: 60,
+            location: None,
         }
     }
 }
@@ -198,8 +202,15 @@ impl Environment {
         self
     }
 
+    /// This environment with the app started at `href`.
+    pub fn with_location(mut self, href: impl Into<String>) -> Self {
+        self.location = Some(href.into());
+        self
+    }
+
     /// Whether every value is one a session can run: a viewport of at
-    /// least one cell each way and a frame rate above zero.
+    /// least one cell each way, a frame rate above zero, and a location in an
+    /// app (no `https://…`).
     pub fn validate(&self) -> Result<(), String> {
         if self.viewport.width == 0 || self.viewport.height == 0 {
             return Err(format!(
@@ -209,6 +220,11 @@ impl Environment {
         }
         if self.animation_fps == 0 {
             return Err("animation_fps must be above 0".to_string());
+        }
+        if let Some(href) = &self.location
+            && Location::parse(href).is_none()
+        {
+            return Err(format!("location {href:?} is not a location in an app"));
         }
         Ok(())
     }
@@ -227,7 +243,23 @@ impl Environment {
     pub fn app(&self, dom: TuiDom, stylesheet: Stylesheet) -> io::Result<App<TestBackend>> {
         let backend = TestBackend::new(self.viewport.width, self.viewport.height);
         let app = App::with_backend(dom, stylesheet, Terminal::new(backend)?)?;
-        Ok(self.enforce(app))
+        self.locate(self.enforce(app))
+            .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))
+    }
+
+    /// `app` started at this environment's location, if it is not there. One
+    /// that drew while it was built has started, so it goes there. An error
+    /// names the `href` that it did not go to.
+    pub(crate) fn locate(&self, app: App<TestBackend>) -> Result<App<TestBackend>, String> {
+        let Some(href) = &self.location else {
+            return Ok(app);
+        };
+        let at = app.dom().location();
+        if Location::parse(href).as_ref() == Some(&at) {
+            return Ok(app);
+        }
+        app.with_location(href)
+            .map_err(|why| format!("the app does not start at {href:?}: {why}"))
     }
 
     /// `app` with every setting of this environment applied, whatever the
@@ -235,8 +267,9 @@ impl Environment {
     /// scheme, the media preferences, the frame rate, a steady caret, the
     /// virtual clock (no frame reads the wall clock), no mouse re-arm on
     /// stdout (which carries the protocol), an in-memory clipboard and URL
-    /// opener. The viewport is checked, not
-    /// set: see [`Environment::check_viewport`].
+    /// opener. The viewport is checked, not set: see
+    /// [`Environment::check_viewport`]. The location is
+    /// [`app`](Self::app)'s and the session's to set, as an app may refuse it.
     pub fn enforce(&self, app: App<TestBackend>) -> App<TestBackend> {
         let mut app = app
             .with_sgr_capabilities(self.sgr.capabilities())

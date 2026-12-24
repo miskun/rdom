@@ -36,7 +36,8 @@ pub struct Variant {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// The session's steps that mean something else in this environment:
-    /// a logged resize that overrides its viewport, mouse inputs replayed
+    /// a logged resize that overrides its viewport, a logged navigation that
+    /// leaves its location, mouse inputs replayed
     /// at their logged cells in another viewport.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
@@ -86,6 +87,16 @@ fn notes(log: &[Step], opened: &Environment, env: &Environment) -> Vec<String> {
         _ => &[],
     });
     let mut out = Vec::new();
+    if env.location != opened.location
+        && let Some(href) = log.iter().rev().find_map(|s| match s {
+            Step::Navigate { href } => Some(href),
+            _ => None,
+        })
+    {
+        out.push(format!(
+            "the session's log navigates to {href}: replayed, it leaves this variant's location"
+        ));
+    }
     let other_size = env.viewport != opened.viewport;
     if other_size
         && let Some(Input::Resize { width, height }) =

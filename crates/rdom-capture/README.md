@@ -2,7 +2,7 @@
 
 Headless capture sessions for [rdom-tui](https://crates.io/crates/rdom-tui) apps: open an app without a terminal, drive it with keys, text, the mouse and a virtual clock, and capture any moment as a versioned JSON document — for agents and people improving how an app looks and behaves.
 
-- **Deterministic.** The environment (size, color depth, color scheme, SGR extensions, media preferences) is set, never probed, and time moves only when the session advances it. The same steps give the same captures, byte for byte.
+- **Deterministic.** The environment (size, color depth, color scheme, SGR extensions, media preferences, start location) is set, never probed, and time moves only when the session advances it. The same steps give the same captures, byte for byte.
 - **One contract.** A `Capture` (schema `rdom-capture/1`) is the single source of truth; the text view is derived from it.
 - **A session, not a script.** The app is built once and driven step by step, in Rust or over a JSON-RPC session on stdio that any tool can talk to.
 
@@ -59,6 +59,16 @@ One JSON-RPC 2.0 request per line on stdin, one response per line on stdout:
 
 `describe` lists every method with its parameters. Every step answers with what changed on screen — how many cells, where, and the new grid hash — so a client can tell whether a step did anything without fetching a capture.
 
+An app whose screens have [locations](https://docs.rs/rdom-tui) (`/notes/2/edit`) opens at any of them, and `navigate` goes to another, as a link there would:
+
+```text
+{"jsonrpc":"2.0","id":2,"method":"open","params":{"env":{"location":"/notes/2/edit"}}}
+{"jsonrpc":"2.0","id":3,"method":"navigate","params":{"href":"/settings"}}
+{"jsonrpc":"2.0","id":4,"method":"capture","params":{"text":{}}}
+```
+
+A capture says where it was taken in `meta.location` (`/` in an app without locations). When the app cancels the navigation or goes elsewhere, `navigate` is an error that says why, with the app's location in its `data`; the session goes on from there. The app needs nothing for this but to be built with `env.app(…)`. To see several screens at once, make them an axis of `matrix`: `{"axes":[[{"location":"/notes"},{"location":"/settings"}]]}`.
+
 An app that loads things answers late: `pending_tasks` in a step's answer counts the async tasks (`ctx.spawn`) still at work, and `settle` waits for them, in real time, up to a limit:
 
 ```text
@@ -113,13 +123,13 @@ Then look at it, try alternatives, and check it:
 ```
 
 - `png` — the frame drawn by rdom-capture's own rasterizer through a terminal profile (`xterm-dark`, `xterm-light`, `console-16`, `solarized-light`, or the app's own), with the bundled unscii-16 font (plus the TUI symbols it lacks, drawn for rdom-capture); the same capture is the same bytes on every OS, and a glyph the font lacks is an explicit box, listed. An `<img>` or a `<canvas>` is drawn as half blocks, or in real pixels when the session was opened with `"env":{"images":"pixels"}` (`report` too).
-- `report` — the frame as one self-contained HTML page with an inspector over the image: hover a cell for its colors, the element whose paint it is, its boxes and each style's winning declaration.
+- `report` — the frame as one self-contained HTML page, with its location and an inspector over the image: hover a cell for its colors, the element whose paint it is, its boxes and each style's winning declaration.
 - `diff` — two moments: changed cells, elements added, removed, moved or resized, and declared style changes, matched by identity (`id`, then `data-key`, then tag, classes and place).
 - `whatif`, `matrix`, `stress`, `mockup` — candidate changes tried from the same moment, the session's steps across environments with a contact sheet, text rewritten to stress the layout, and the frame compared with a screen written as a text view. Each runs in a fork of the session, which is left as it was.
 - `audit` — contrast (WCAG 2, APCA), truncation, occlusion, alignment, palette, depth loss, profile breakage, rhythm, focus visibility, Tab reachability, target sizes, landmarks and tokens; every finding names the elements, the cells, what was measured and the threshold, and a check that cannot run says why.
 - `film` — the app stepped on the virtual clock: timelines of cells and elements, spinners, flicker, the bytes each frame sends against a link, motion under `prefers-reduced-motion`, a filmstrip and an asciicast.
 
-An app that records itself (`App::with_recorder`, behind a flag of its own — a recording holds every key typed) can be replayed in a session frame by frame (`replay`), or followed while it runs (`follow`), so every method above reads the running app's state. A replay refuses an App configured otherwise than the session's and stops, saying why, where it cannot follow; `specs/CAPTURE.md` §Record and replay lists its limits.
+An app that records itself (`App::with_recorder`, behind a flag of its own — a recording holds every key typed) can be replayed in a session frame by frame (`replay`), or followed while it runs (`follow`), so every method above reads the running app's state. A replay refuses an App configured otherwise than the session's, or started at another location, and stops, saying why, where it cannot follow; `specs/CAPTURE.md` §Record and replay lists its limits.
 
 ## In Rust
 
@@ -147,11 +157,14 @@ impl CaptureApp for Hello {
 }
 
 let mut session = Session::new(Hello);
-session.open(Environment::default(), None).unwrap();
+session.open(Environment::default().with_location("/notes/2"), None).unwrap();
+assert_eq!(session.capture(&CaptureRequest::default()).unwrap().meta.location, "/notes/2");
+session.navigate("/settings").unwrap();
 session.input(&[Input::Key { key: "tab".into() }]).unwrap();
 session.advance(100).unwrap();
 let capture = session.capture(&CaptureRequest::with_layers([Layer::Grid])).unwrap();
 assert_eq!(capture.meta.time_ms, 100);
+assert_eq!(capture.meta.location, "/settings");
 assert_eq!(capture.grid.unwrap().row_text(0).trim_end(), "hello");
 ```
 
