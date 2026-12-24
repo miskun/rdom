@@ -4,20 +4,9 @@ What the next release is made of, and what was released. Nothing else lives here
 [`CHANGELOG.md`](CHANGELOG.md), open debt and accepted risks in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md), decisions
 and the roadmap in [`specs/DESIGN.md`](specs/DESIGN.md).
 
-## Next release: 0.8.0, work beside the app
+## Next release
 
-**Scope** ([`specs/ASYNC.md`](specs/ASYNC.md)): a listener starts something slow, the app stays alive, and the result
-reaches the DOM. rdom-tui 0.8.0, rdom-core 0.6.3, rdom-capture 0.3.0; the other crates are unchanged.
-
-- [x] The rest of `AbortSignal` in rdom-core
-- [x] The loop wakes at once for another thread (Unix; Windows: `ASYNC-WAKE-1`)
-- [x] `ctx.spawn` and `DomHandle`; timers and stylesheets from every context; `App::wait_until`
-- [x] `settle` and `pending_tasks` in rdom-capture
-- [x] The recipes' "Background work", the `background_work` example, the showcase's search demo; tests and demos use it
-- [x] A fresh agent with only the packaged crate writes a cancelled search with it
-- [x] Independent review, its findings fixed; the two milestone reviews
-- [ ] Mutation proofs, speed and end-to-end checks in a real terminal
-- [ ] Publish, tag, smoke test from crates.io
+Nothing started. On the roadmap: 0.9.0, location, history and links, as the web platform has them.
 
 ## Releases
 
@@ -25,6 +14,7 @@ Newest first.
 
 | Version | Date | Scope |
 |---|---|---|
+| 0.8.0 (core 0.6.3, rdom-capture 0.3.0) | 2026-12-24 | ASYNC: work beside the app with `ctx.spawn`, `AbortSignal` in full, `App::wait_until`, a loop other threads wake at once; the other crates unchanged |
 | 0.7.1 (core 0.6.2, parser 0.6.1, rdom-capture 0.2.1) | 2026-12-23 | IMAGES: sharp at any size, handed over in files, made on threads, less memory; the rough edges of 0.7.0 |
 | 0.7.0 (style / css / tui; rdom-capture 0.2.0) | 2026-12-22 | IMAGES: `<img>` and pixel `<canvas>`; rdom-core 0.6.1 and rdom-parser 0.6.0 unchanged. Breaking: `ComputedStyle` / `TuiStyle` gained `image` |
 | rdom-capture 0.1.1 | 2026-11-24 | Images draw the 17 TUI symbols unscii lacks (`✗ › ‹ ∙ ⏎ …`, #1); only rdom-capture bumps |
