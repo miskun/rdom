@@ -95,6 +95,31 @@ the handles share, and a guard swaps it back, also on a panic. Tried 2026-12-23 
 tokio future and a plain thread each changed the DOM after a wait, a panic gave the DOM back, and dropping a task dropped
 what it waited for. The swap cost 41 ns a turn on a busy machine.
 
+## Making it the way people write it
+
+App developers, and the agents that write for them, copy the first pattern they find. Today they find none: neither README
+nor the recipes mention background work, and only the doc comment of `AppHandle::inject` does. So each phase ships its
+docs in the same commit, inside the published crate, where an agent reading the dependency's source finds them.
+
+- **One rule for choosing**, in the same words in rdom-tui's README, the crate docs and the recipe:
+
+  | The work | Use |
+  |---|---|
+  | is `async` (a request, a query, a channel) | `ctx.spawn` |
+  | blocks (a big file, heavy computing) | a thread, then `inject` |
+  | sends results for as long as the app runs | one `spawn` that loops over a channel |
+  | is only "later" or "every so often" | `set_timeout`, `set_interval` |
+  | is replaced by newer work | the above, with an `AbortSignal` |
+
+- **A recipe chapter, "Background work"**, with a complete snippet for each row, compiled as a doctest: loading and error
+  states included, as that is where hand-written code gets messy.
+- **"Instead of this, write this"**, in that chapter: a sleep or `block_on` in a listener (the app freezes); polling a
+  `Mutex` or a channel from the tick handler or an interval (late, and busy when idle); an own runtime loop around the `App`; a
+  "cancelled" flag checked by hand; a `NodeId` used after a wait without handling that it is gone.
+- **The item's own docs lead there**: `spawn`, `inject`, `app_handle`, `with_tick_handler`, `set_interval` and `AbortSignal` each say
+  when to use another one, and link the chapter. An agent often sees only these.
+- **One runnable example** in rdom-tui, `background_work`: a search with loading, error and cancel, on threads only.
+
 ## Invariants, and what must not break them
 
 1. The App has its DOM whenever none of its tasks has a turn.
@@ -113,11 +138,13 @@ always yields, while keys arrive; two Apps on one thread; a suspend during a wai
 1. **The loop**: wake at once, checkpoint after each input event, `app_handle()`.
 2. **`AbortSignal`**, in rdom-core.
 3. **`spawn`**, with a tokio test as a dev-dependency only.
-4. **Around it**: a recipe each for a request, a thread, a delay and a cancelled search; a showcase page; `rdom-capture`
-   waits for tasks up to a limit and reports those that did not end.
+4. **Around it**: the rest of the recipe chapter, the example, a showcase page; `rdom-capture` waits for tasks up to a
+   limit and reports those that did not end.
 
 **Done when:** a thread's result is on screen in under 10 ms with the default tick rate; keys are answered while a
-hundred tasks wait; an app without tasks allocates and wakes no more than today; every attack above has a test.
+hundred tasks wait; an app without tasks allocates and wakes no more than today; every attack above has a test;
+and a fresh agent, given only the published crate and "search an API as the user types", writes it with `spawn` and an
+`AbortSignal`, without a loop, flag or poll of its own.
 `AppHandle`, timers and existing listeners keep their signatures.
 
 **To confirm in review:** `spawn` as the name, over `spawn_local`; and `with` that panics on misuse, with `try_with` beside
