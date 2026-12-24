@@ -241,6 +241,10 @@ The Navigation API of HTML §7.2.7 (`specs/NAVIGATION.md`), but:
 - **`intercept` does nothing for a change of the fragment alone**: the page scrolls to the element. On the web each listener checks `hashChange`. Such a link followed again is still one, not a reload.
 - **`navigate` in a `navigate` listener runs once all listeners have**, and takes the place of the entry the first would have replaced. A listener that runs is not called again (`dispatch`), so at once it would miss the redirect.
 - **After a navigation the focus stays on an element that is still there**; the web resets it to the body, unless a new `autofocus` takes it. An element that scrolls and had all its children replaced starts at its top.
+- **`#` and `#top` scroll nothing**: the document root never scrolls, and an app may have several scrollers. They change the location and clear `:target`. Name an element at the top instead.
+- **A link is followed whatever modifier a click has.** In a browser Ctrl, Shift or Meta opens a tab or a window; there is none here.
+- **`navigate` has a `from`**, where the app is, `None` for the first screen. On the web that is `navigation.transition.from`.
+- **A link's default runs in a listener at the root**, so `preventDefault()` in a listener added to the root itself after the `App` was made comes too late. In any element below the root it works.
 - **Alt+Left and Alt+Right go back and forward on every platform**, after the app's listeners and text editing.
 - **The calls answer a `Result`**, not promises: `Ok` once the location changed; `navigatesuccess` tells when the screen is there. The answers are for code that calls from outside a `navigate` listener.
 - **Not implemented:** `history.pushState()`, `popstate` and `hashchange` (a second way to do the same), `navigate`'s `info`, `precommitHandler`, `navigation.transition`, `scroll()` and the `scroll` / `focusReset` options, `dispose`, form submission as a navigation, `download` and `target` on links.

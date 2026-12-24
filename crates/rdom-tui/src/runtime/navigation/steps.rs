@@ -16,6 +16,7 @@ use super::restore::{self, Before};
 use super::state::{Asking, Loading, Opener, State, state};
 use super::{Handler, NavigateOptions, NavigationError};
 use crate::TuiDom;
+use crate::runtime::layout_flush::flush_layout;
 use crate::runtime::tasks;
 use crate::runtime::timers::{self, SchedulerGuard, SharedScheduler};
 use crate::runtime::url_opener::is_external_scheme;
@@ -46,6 +47,7 @@ pub(crate) fn run_by_app(dom: &mut TuiDom, scheduler: &SharedScheduler) {
     let state = state(dom);
     state.scheduler = Some(Rc::downgrade(scheduler));
     state.started = false;
+    state.in_round = 0;
 }
 
 /// Start at `href`.
@@ -88,6 +90,9 @@ pub(crate) fn to_href(
     options: NavigateOptions,
     by_person: bool,
 ) -> Result<(), NavigationError> {
+    // As the URL parser strips it.
+    let href = href.trim_matches(|c: char| c <= ' ');
+    let href = &*href.replace(['\t', '\n', '\r'], "");
     if let Some(scheme) = rdom_core::scheme(href)
         && is_external_scheme(scheme)
     {
@@ -113,6 +118,10 @@ pub(crate) fn go(dom: &mut TuiDom, to: To, by_person: bool) -> Result<(), Naviga
         && state(dom).index(key).is_none()
     {
         return Err(NavigationError::NoEntry);
+    }
+    if matches!(to, To::Entry(key) if key == state(dom).here().key) {
+        // Is there already.
+        return Ok(());
     }
     if let Some(asking) = &mut state(dom).asking {
         asking.redirect = Some((to, by_person));
@@ -157,7 +166,7 @@ struct Redirect {
 fn ask_and_commit(dom: &mut TuiDom, next: Redirect) -> Result<Option<Redirect>, NavigationError> {
     let (to, by_person) = (next.to, next.by_person);
     let s = state(dom);
-    if s.scheduler.is_some() && s.in_round >= MAX_IN_ROUND {
+    if s.scheduler().is_some() && s.in_round >= MAX_IN_ROUND {
         return Err(NavigationError::TooManyRedirects);
     }
     s.in_round += 1;
@@ -198,7 +207,9 @@ fn ask_and_commit(dom: &mut TuiDom, next: Redirect) -> Result<Option<Redirect>, 
 
     let controller = AbortController::new();
     let mut detail = NavigateDetail::new(destination.clone(), kind, controller.signal());
-    (detail.key, detail.hash_change, detail.user_initiated) = (key, hash_change, by_person);
+    detail.from = s.started.then_some(from);
+    (detail.key, detail.hash_change) = (key, hash_change);
+    detail.user_initiated = by_person && !s.by_code;
     s.asking = Some(Asking {
         signal: controller.signal(),
         handlers: Vec::new(),
@@ -270,6 +281,8 @@ fn commit(
         _ => s.enter(kind, location, options.unwrap_or_default()),
     }
     s.started = true;
+    s.committed += 1;
+    let this = s.committed;
     let mut left = Vec::new();
     let mut dropped = None;
     let old_handlers = s.handlers.clone();
@@ -302,7 +315,10 @@ fn commit(
     }
     fire(dom, "currententrychange");
     if !intercepted {
-        finish(dom, restores, None);
+        // Unless one of those went on.
+        if state(dom).committed == this {
+            finish(dom, restores, None);
+        }
         return Ok(());
     }
     // Unless one of those went on to another screen.
@@ -337,8 +353,32 @@ fn ended(dom: &mut TuiDom, id: u64) {
         return;
     };
     loading.left -= 1;
-    if loading.left == 0 {
-        let loading = s.loading.take().expect("just seen");
+    if loading.left > 0 {
+        return;
+    }
+    let sheets_wait = state(dom)
+        .scheduler()
+        .is_some_and(|s| !s.borrow().sheets.is_empty());
+    // Else it is put in place in the next frame, once the styles of the
+    // screen are known: `App::settle_screen`.
+    if !sheets_wait && flush_layout(dom).is_current() {
+        settle(dom, Some(id));
+    }
+}
+
+/// Whether a screen is all there but for its scroll and its focus.
+pub(crate) fn unsettled(dom: &TuiDom) -> bool {
+    let state = dom.document_data::<State>();
+    let loading = state.and_then(|s| s.loading.as_ref());
+    loading.is_some_and(|l| l.left == 0)
+}
+
+/// Put the scroll and the focus of the screen in place, of the navigation
+/// `only` if given.
+pub(crate) fn settle(dom: &mut TuiDom, only: Option<u64>) {
+    let loading = &mut state(dom).loading;
+    let there = loading.take_if(|l| l.left == 0 && only.is_none_or(|id| l.id == id));
+    if let Some(loading) = there {
         finish(dom, loading.restores, Some(loading.before));
     }
 }
@@ -347,8 +387,11 @@ fn finish(dom: &mut TuiDom, restores: bool, before: Option<Before>) {
     let here = state(dom).here();
     let at = here.location.clone();
     let saved = here.saved.clone().filter(|_| restores);
-    restore::finish(dom, &at, saved.as_deref(), before);
-    fire(dom, "navigatesuccess");
+    let there = restore::finish(dom, &at, saved.as_deref(), before);
+    fire(
+        dom,
+        ["navigateerror", "navigatesuccess"][usize::from(there)],
+    );
 }
 
 /// See [`TuiNavigate::intercept`](super::TuiNavigate::intercept).
@@ -372,6 +415,29 @@ pub(crate) fn note_scrolled(dom: &mut TuiDom, element: rdom_core::NodeId) {
         && let Some(loading) = &mut state.loading
     {
         loading.before.note_scrolled(element);
+    }
+}
+
+/// The person types: the focus is where they want it.
+pub(crate) fn note_typing(dom: &mut TuiDom) {
+    let typing = dom
+        .focused()
+        .is_some_and(|n| crate::node::nearest_editable_ancestor(dom, n).is_some());
+    if typing
+        && let Some(state) = dom.document_data_mut::<State>()
+        && let Some(loading) = &mut state.loading
+    {
+        loading.before.note_typing();
+    }
+}
+
+/// Run `click`, the app's own, not the person's.
+pub(crate) fn clicked_by_code(dom: &mut TuiDom, click: impl FnOnce(&mut TuiDom)) {
+    let outer = std::mem::replace(&mut state(dom).by_code, true);
+    let clicked = catch_unwind(AssertUnwindSafe(|| click(dom)));
+    state(dom).by_code = outer;
+    if let Err(panic) = clicked {
+        resume_unwind(panic);
     }
 }
 

@@ -65,6 +65,7 @@ mod implicit_detach_events;
 mod input_render_integration;
 mod m5_abortsignal;
 mod migration_hints;
+mod navigation_styles;
 mod nested_collapse_content_inset;
 mod nested_collapse_root_opacity;
 mod nested_scroll_overflow;

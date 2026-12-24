@@ -9,6 +9,9 @@ use crate::{AbortSignal, Location};
 pub struct NavigateDetail {
     /// Where to.
     pub destination: Location,
+    /// Where the app is, once it shows a screen: `None` for the first one,
+    /// at the start.
+    pub from: Option<Location>,
     /// How the history changes.
     pub navigation_type: NavigationType,
     /// The entry a traversal goes to (`destination.key`); `None` for an
@@ -33,6 +36,7 @@ impl NavigateDetail {
     ) -> Self {
         Self {
             destination,
+            from: None,
             navigation_type,
             key: None,
             hash_change: false,

@@ -217,7 +217,9 @@ pub fn scheme(href: &str) -> Option<&str> {
 }
 
 /// `text` for one segment of a path or one value of a query, whatever is in
-/// it: JavaScript's `encodeURIComponent`.
+/// it: JavaScript's `encodeURIComponent`. Two texts are no segment of a path
+/// even so: `.` and `..` are its dots in every spelling. Put a name that may
+/// be one of them into the query.
 ///
 /// ```
 /// use rdom_core::{Location, encode_uri_component};

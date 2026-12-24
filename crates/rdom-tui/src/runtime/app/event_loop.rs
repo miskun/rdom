@@ -237,6 +237,7 @@ impl<B: Backend> App<B> {
         let _current = crate::runtime::timers::SchedulerGuard::install(&self.scheduler);
         let mut queued = Vec::new();
         for f in injections {
+            crate::runtime::navigation::steps::new_round(&mut self.dom);
             let mut ctx = AppContext::new(&mut self.dom, &self.scheduler);
             f(&mut ctx);
             self.redraw.note_if(ctx.redraw_requested, Redraw::Cascade);

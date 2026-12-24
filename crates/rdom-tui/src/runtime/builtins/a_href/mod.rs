@@ -56,6 +56,10 @@ pub fn install(dom: &mut TuiDom, opener: SharedOpener) {
         let Some(anchor) = anchor_with_href(ctx.dom, target) else {
             return;
         };
+        // In an editing host a click puts the caret there.
+        if crate::node::nearest_editable_ancestor(ctx.dom, anchor).is_some() {
+            return;
+        }
         let href = ctx
             .dom
             .node(anchor)

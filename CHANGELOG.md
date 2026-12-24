@@ -17,6 +17,7 @@ Location, history and links (`specs/NAVIGATION.md`): an app with more than one s
 - **Back brings a screen back as it was**: scroll offsets and focus, also when it was built anew. A fragment scrolls to its element and focuses it. A new `autofocus` gets the focus.
 - **Alt+Left and Alt+Right** go back and forward.
 - **`docs/APPS.md`, "Building an app"**, and `examples/app.rs`, a finished one with its tests: the pattern for people and AI agents to copy.
+- `TimerCtx`, what `page.with(|ctx| …)` gives, is in the prelude.
 - **`rdom_tui::crossterm`**: the crate whose events `App::handle_event` takes, in the right version.
 - `currententrychange`, `navigatesuccess` and `navigateerror` at the root.
 
@@ -27,7 +28,8 @@ Location, history and links (`specs/NAVIGATION.md`): an app with more than one s
 
 ### Changed — `rdom-tui`
 
-- **A link without a scheme leads into the app.** `<a href="/pods">` and `#id` did nothing on a click; now they change the location and fire `navigate`. An app that routes such links in a `click` listener without `prevent_default()` now has a history too: move that code into a `navigate` listener. `href="#"` on something that is a button scrolls to the top; use a `<button>`.
+- **A link without a scheme leads into the app.** `<a href="/pods">` and `#id` did nothing on a click; now they change the location and fire `navigate`. An app that routes such links in a `click` listener without `prevent_default()` now has a history too: move that code into a `navigate` listener. `href="#"` on something that is a button changes the location; use a `<button>`. `prevent_default()` works from any element below the root; a `click` listener added to the root itself after `App::new` runs after the link was followed.
+- **An event named `navigate` of the app's own** at the root now meets rdom's, which also fires at the start: `event.detail.as_navigate()` is `None` for yours. Rename it.
 - **Only a link with a scheme is an OSC 8 hyperlink**: a terminal cannot open `/pods` or `#a`.
 - Alt+Left and Alt+Right no longer scroll sideways where there is an entry to go to.
 

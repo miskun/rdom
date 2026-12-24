@@ -191,7 +191,7 @@ pub use runtime::navigation::{
 pub use runtime::pointer_shape::PointerShapes;
 /// What `window` offers a script, on event contexts: `set_timeout`,
 /// `request_animation_frame`, `spawn`, …
-pub use runtime::timers::TuiTimers;
+pub use runtime::timers::{TimerCtx, TuiTimers};
 pub use runtime::{
     App, AppContext, AppHandle, ControlFlow, DomHandle, DomHandleError, HitTestExt,
     MediaListenerId, MediaQueryList, MediaQueryListEvent, RouteOutcome, Router, StylesheetId,
