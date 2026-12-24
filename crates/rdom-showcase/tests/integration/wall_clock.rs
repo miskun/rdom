@@ -30,9 +30,19 @@ const ALLOWED: &[(&str, usize, &str)] = &[
         "frame_now: the wall clock only when no virtual clock drives the App — App::run; a headless driver sets with_virtual_clock or calls advance",
     ),
     (
+        "rdom-tui/src/runtime/app/live.rs",
+        3,
+        "App::run's live loop: the wait for input, the per-event clock sync, when a tick is due",
+    ),
+    (
         "rdom-tui/src/runtime/app/event_loop.rs",
-        5,
-        "App::run's live loop: the wait for input, the per-event clock sync, the poll timeout, the scheduler pump",
+        2,
+        "the live loop's poll timeout and scheduler pump",
+    ),
+    (
+        "rdom-tui/src/runtime/app/tasks.rs",
+        2,
+        "wait_until: how long a headless driver waits for other threads, whose timing no clock of ours sets",
     ),
     (
         "rdom-tui/src/runtime/input/reader.rs",

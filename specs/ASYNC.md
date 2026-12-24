@@ -1,6 +1,6 @@
 # ASYNC — waiting without stopping the app
 
-**Status:** proposed (2026-12-23), for review. No code yet. Target: 0.8.0.
+**Status:** all phases built (2026-12-24); ships in 0.8.0.
 
 **Goal:** a listener starts something slow, the app stays alive, and the result reaches the DOM, as an `async` function
 does in a browser.

@@ -26,6 +26,7 @@ mod inspect;
 mod log;
 mod replay;
 mod report;
+mod settle;
 mod snapshot;
 mod write_back;
 
@@ -54,6 +55,8 @@ use frame::{Frame, diff};
 /// step is almost certainly a mistake, and a big enough one would
 /// overflow the runtime's clock.
 pub const MAX_ADVANCE_MS: u64 = 24 * 60 * 60 * 1000;
+
+pub use settle::MAX_SETTLE_MS;
 
 /// A session over the app `A` describes.
 pub struct Session<A: CaptureApp> {
@@ -108,6 +111,10 @@ pub struct Change {
     /// have exited.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quit_requested: bool,
+    /// How many tasks of the app (`TuiTimers::spawn`) have not ended: work
+    /// whose result is still to come, or that runs as long as the app does.
+    #[serde(default, skip_serializing_if = "none")]
+    pub pending_tasks: usize,
     /// How many bytes the step's frames sent the terminal: what a link
     /// carries.
     pub bytes_emitted: usize,
@@ -116,6 +123,10 @@ pub struct Change {
     /// inspector).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppressed_events: Vec<Suppressed>,
+}
+
+fn none(count: &usize) -> bool {
+    *count == 0
 }
 
 /// An event withheld from app code: an inspector-caused animation's.
@@ -464,6 +475,7 @@ impl<A: CaptureApp> Session<A> {
             bounds,
             grid_hash: o.frame.hash.clone(),
             quit_requested: o.app.quit_requested(),
+            pending_tasks: o.app.pending_tasks(),
             bytes_emitted: o.emitted.len(),
             suppressed_events,
         }

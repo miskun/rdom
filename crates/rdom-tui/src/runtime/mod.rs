@@ -25,8 +25,10 @@
 //!   (OSC 11).
 //! - `input` — the terminal input reader and escape-sequence parser
 //!   (Unix; crossterm's reader elsewhere).
-//! - `AbortController` / `AbortSignal` (listener lifetime
-//!   cancellation) live in `rdom-core` (`rdom_core::AbortSignal`).
+//! - `tasks` — async tasks on the loop ([`TuiTimers::spawn`](timers::TuiTimers::spawn),
+//!   [`DomHandle`]).
+//! - `AbortController` / `AbortSignal` (ending listeners and work)
+//!   live in `rdom-core` (`rdom_core::AbortSignal`).
 //!
 //! Every sub-module is independently testable and usable. `App`
 //! composes them; apps can alternatively drive `Router::route`
@@ -59,6 +61,7 @@ pub mod selection;
 pub mod smooth_scroll;
 pub(crate) mod state_writes;
 pub mod style_flush;
+pub(crate) mod tasks;
 pub mod timers;
 pub(crate) mod top_layer;
 pub mod trace;
@@ -70,3 +73,4 @@ pub use app::{App, AppContext, AppHandle, ControlFlow, StylesheetId};
 pub use hit_test::HitTestExt;
 pub use media_query::{MediaListenerId, MediaQueryList, MediaQueryListEvent};
 pub use router::{RouteOutcome, Router};
+pub use tasks::{DomHandle, DomHandleError};

@@ -204,7 +204,7 @@ fn swap_renders_clean_at_full_viewport() {
     state.attach_sheet(&mut app);
     for idx in [1usize, 2, 0, 2, 1] {
         mount_demo(&mut state, app.dom_mut(), idx);
-        // `advance` applies the queued sheet swap, then draws.
+        state.attach_sheet(&mut app);
         app.advance(0).unwrap();
         assert_eq!(
             app.style_sheets().len(),

@@ -77,6 +77,7 @@ mod select_render_integration;
 mod style_tags;
 mod subtree_replacement_contract;
 mod tab_form_integration;
+mod tasks;
 mod textarea_integration;
 mod transparent_collapse_propagation;
 mod ua_focus_overridable;

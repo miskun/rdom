@@ -13,13 +13,13 @@
 //!   task completes but before the next event (browser
 //!   microtask-queue semantics).
 //!
-//! Deferred to a later commit:
-//! - `request_animation_frame(cb)` — pre-paint hook.
-//! - `set_pointer_capture(id)` — drag routing (Phase 6).
+//! The timers, `spawn`, `app_handle` and the rest of
+//! [`TuiTimers`](crate::TuiTimers) work on it too.
 
 use rdom_core::{Event, NodeId};
 
 use crate::TuiDom;
+use crate::runtime::timers::SharedScheduler;
 
 /// Control flow returned from a tick handler callback: keep running
 /// or exit the loop after the current task completes.
@@ -32,20 +32,21 @@ pub enum ControlFlow {
     Quit,
 }
 
-/// Per-tick handle exposed to tick handlers ([`App::with_tick_handler`](crate::App::with_tick_handler)). Not
-/// cross-thread (`!Send`, `!Sync`) — it borrows the DOM
-/// exclusively. For cross-thread poking, use `AppHandle` (shipped
-/// in a follow-up commit).
 /// A change to the App's stylesheet stack requested through an
-/// [`AppContext`]; the App applies it right after the handler returns.
+/// context (an [`AppContext`]'s or a listener's); the App applies it right
+/// after the handler returns.
 /// `Set` / `Push` carry the id already allocated for the sheet — the
 /// App registers the sheet under it and allocates nothing.
-pub(super) enum StylesheetIntent {
+pub(crate) enum StylesheetIntent {
     Set(super::StylesheetId, crate::style::Stylesheet),
     Push(super::StylesheetId, crate::style::Stylesheet),
     Remove(super::StylesheetId),
 }
 
+/// What a tick handler ([`App::with_tick_handler`](crate::App::with_tick_handler))
+/// and an injected closure ([`AppHandle::inject`](crate::AppHandle::inject))
+/// get. It borrows the DOM, so it stays on its thread; an
+/// [`AppHandle`](crate::AppHandle) goes to others.
 pub struct AppContext<'a> {
     /// Mutable DOM access. Mutations flow through the
     /// `DirtyTracker` automatically; the runtime invalidates the
@@ -60,52 +61,39 @@ pub struct AppContext<'a> {
     /// after the tick/handler returns, before the next
     /// crossterm-event poll.
     pub(super) queued_dispatches: Vec<(NodeId, Event)>,
-    /// Stylesheet-stack changes requested through this context; the
-    /// App applies them after the handler returns (`SHOWCASE-EVT-1`).
-    pub(super) stylesheet_intents: Vec<StylesheetIntent>,
-    /// The App's id allocator, borrowed: a handler gets the id its
-    /// intent will be registered under synchronously.
-    stylesheet_ids: &'a mut super::stylesheets::StylesheetIdAllocator,
+    /// Where its stylesheet changes and ids come together with those of
+    /// every other context.
+    scheduler: SharedScheduler,
 }
 
 impl<'a> AppContext<'a> {
-    pub(super) fn new(
-        dom: &'a mut TuiDom,
-        stylesheet_ids: &'a mut super::stylesheets::StylesheetIdAllocator,
-    ) -> Self {
+    pub(super) fn new(dom: &'a mut TuiDom, scheduler: &SharedScheduler) -> Self {
         Self {
             dom,
             redraw_requested: false,
             quit_requested: false,
             queued_dispatches: Vec::new(),
-            stylesheet_intents: Vec::new(),
-            stylesheet_ids,
+            scheduler: scheduler.clone(),
         }
     }
 
     /// Replace every registered stylesheet with `sheet` once this
     /// handler returns; see [`App::set_stylesheet`](super::App::set_stylesheet).
     pub fn set_stylesheet(&mut self, sheet: crate::style::Stylesheet) -> super::StylesheetId {
-        let id = self.stylesheet_ids.allocate();
-        self.stylesheet_intents
-            .push(StylesheetIntent::Set(id, sheet));
-        id
+        self.scheduler.borrow_mut().sheets.set(sheet)
     }
 
     /// Push `sheet` onto the stack once this handler returns; see
     /// [`App::push_stylesheet`](super::App::push_stylesheet). The
     /// returned id is the one the App assigns.
     pub fn push_stylesheet(&mut self, sheet: crate::style::Stylesheet) -> super::StylesheetId {
-        let id = self.stylesheet_ids.allocate();
-        self.stylesheet_intents
-            .push(StylesheetIntent::Push(id, sheet));
-        id
+        self.scheduler.borrow_mut().sheets.push(sheet)
     }
 
     /// Remove the sheet `id` once this handler returns; see
     /// [`App::remove_stylesheet`](super::App::remove_stylesheet).
     pub fn remove_stylesheet(&mut self, id: super::StylesheetId) {
-        self.stylesheet_intents.push(StylesheetIntent::Remove(id));
+        self.scheduler.borrow_mut().sheets.remove(id);
     }
 
     /// Request a paint after the current tick/event completes —

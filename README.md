@@ -12,7 +12,7 @@ Install:
 
 ```toml
 [dependencies]
-rdom-tui    = "0.7"
+rdom-tui    = "0.8"
 rdom-parser = "0.6"   # optional: HTML-ish template strings
 rdom-css    = "0.7"   # optional: parse real CSS at runtime
 ```
@@ -59,7 +59,7 @@ See [`crates/rdom-tui/examples/`](crates/rdom-tui/examples/) for three self-cont
 
 ## Features
 
-Everything below ships in rdom-tui 0.7.1. Upgrading from 0.5: [`UPGRADING-0.6.md`](UPGRADING-0.6.md). Release notes for every version: [`CHANGELOG.md`](CHANGELOG.md). What rdom-tui's CSS covers, area by area with worked examples: the [rdom-tui README](crates/rdom-tui/README.md#css-at-a-glance).
+Everything below ships in rdom-tui 0.8.0. Upgrading from 0.5: [`UPGRADING-0.6.md`](UPGRADING-0.6.md). Release notes for every version: [`CHANGELOG.md`](CHANGELOG.md). What rdom-tui's CSS covers, area by area with worked examples: the [rdom-tui README](crates/rdom-tui/README.md#css-at-a-glance).
 
 - **DOM substrate.** Arena with generational `NodeId`s, attributes, classes, tree mutation, CSS selectors (Selectors 4), 3-phase event dispatch with `stopPropagation` / `preventDefault` / `AbortSignal`, `MutationObserver`, `Selection` / `Range` / `Position`, the Custom Highlight API registry, serialization (`outer_markup` / `inner_markup`).
 - **HTML template parser.** Hand-rolled, no external deps. `parseFromString` equivalent, tokenizing per HTML §13.2. Round-trippable for the supported subset.
@@ -74,6 +74,7 @@ Everything below ships in rdom-tui 0.7.1. Upgrading from 0.5: [`UPGRADING-0.6.md
 - **Conditional rules and containment.** `@media` against the terminal (its size in cells, `prefers-color-scheme` from its background, the preferences an app reports, `matchMedia`), `@supports` tested with rdom's own parser, `@container` size and style queries; `contain`, `content-visibility` and `will-change`.
 - **Transitions and animations.** `transition` with the keyword timing functions, `cubic-bezier()`, `steps()` and `linear()` — every animatable longhand interpolates by its spec's animation type, geometry included; `interpolate-size` and `calc-size()` animate `height: auto`; `@starting-style`; `@keyframes` animations with every `animation-*` property and their events; scroll-driven animations; `setTimeout` / `setInterval` and `requestAnimationFrame`.
 - **Runtime.** Event loop with the rendering-steps model (drain, tick, rAF, cascade + layout + paint, sleep). Hit testing, mouse routing (`click` synthesized on the nearest common ancestor, as in HTML), keyboard routing, focus navigation (`tabindex`, `Tab` / `Shift-Tab`, autofocus, focus scrolling into view), pointer capture, the terminal pointer's shape from `cursor`, text selection (mouse drag, `Shift+arrow`, `Ctrl-A`, double / triple click, `user-select`) and the system clipboard (`arboard`, OSC 52 fallback), panic safety (terminal state restored on panic).
+- **Work beside the app.** `ctx.spawn` waits for any future in a listener, as an `async` function does on the web, while the app answers input; a thread hands its result over with `AppHandle::inject`, and the loop wakes at once. `AbortSignal` with reasons, `any()`, time limits and abort steps ends work nobody wants. No async runtime is shipped or needed ([recipes](crates/rdom-tui/docs/RECIPES.md#background-work)).
 - **Native HTML built-ins.** `<button>`, `<label>`, `<details>` / `<summary>`, the `<input>` family (text, password, number, checkbox, radio, range, submit, button, reset, hidden, color, search, email, tel, url, image), `<textarea>`, `<select>` / `<option>`, `<form>` with constraint validation, `<fieldset disabled>`, `<dialog>` (modal in the top layer, with an inert page), the `popover` attribute with `popovertarget` invokers and light dismiss, `<progress>`, `<meter>`, the `<table>` family, `<canvas>` + `RenderContext`, `<a href>` with scheme dispatch. Text fields have a field background and no border — a border costs a terminal row above and below — so mark a form state with the field's colours, or add `border` yourself (rdom-tui's [Form states](crates/rdom-tui/docs/RECIPES.md#form-states) recipe). Editable surfaces honor `caret-color` and the rdom-extension `caret-text-color`; `contenteditable` edits across inline boundaries; Blink-model undo.
 - **User-agent stylesheet.** HTML's UA rules (about 190) give naked HTML its look: bracketed `[ Label ]` buttons, rounded modal dialogs, `▸` / `▾` disclosure triangles, `•` / `◦` / `▪` list markers and numbered `<ol>`, `│` blockquote rail, `─` `<hr>`, `▾` select chevron, a background-tint `:focus-visible` indicator. Run `cargo run -p rdom-showcase --example ua_chrome` to see it.
 - **DOM API completeness.** Per-tag accessors (`input_value`, `select_options`, `details_open`, `form_elements`, …), CSSOM (`style.set_property`, `style_declaration`, camelCase aliases), scroll APIs (`scroll_top` / `scroll_into_view`), `element_from_point`, `bounding_rect` / `client_rects`, programmatic focus / blur / click.
@@ -103,6 +104,7 @@ Open debt is tracked in [`specs/TECH_DEBT.md`](specs/TECH_DEBT.md).
 cargo run -p rdom-tui --example counter_button          # button + state
 cargo run -p rdom-tui --example tab_form                # focus navigation + form controls
 cargo run -p rdom-tui --example parse_and_render        # rdom-parser + rdom-css + rdom-tui
+cargo run -p rdom-tui --example background_work         # async work and threads beside the app
 cargo run -p rdom-tui --example images                  # <img>: real pixels, or half blocks
 cargo run -p rdom-tui --example image_files -- a.png    # <img src>: a viewer of picture files
 cargo run -p rdom-tui --example pixel_canvas            # <canvas> in pixels, labels in cells

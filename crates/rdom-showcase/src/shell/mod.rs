@@ -35,7 +35,7 @@
 //! M2 mounts the demo at `DEMOS[0]` into `<main>` statically. M3
 //! makes the sidebar interactive (click/keyboard to switch demos)
 //! and swaps the mounted demo's stylesheet on every switch
-//! (`crate::demo_sheet`).
+//! (`crate::nav`).
 
 use rdom_tui::{NodeId, Stylesheet, TuiDom};
 
@@ -300,7 +300,7 @@ pub fn build_shell(dom: &mut TuiDom) -> ShellHandles {
 
 /// The shell's base stylesheet — chrome layout (header height,
 /// sidebar width, main-view flex), no demo styles. The mounted
-/// demo's sheet sits on top of it (`crate::demo_sheet`).
+/// demo's sheet sits on top of it (`crate::nav`).
 pub fn base_stylesheet() -> Stylesheet {
     rdom_css::from_css(BASE_CSS)
 }

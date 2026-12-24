@@ -146,7 +146,7 @@ impl<B: Backend> App<B> {
         for (src, targets) in load::take_wanted(&mut self.dom) {
             images.jobs += 1;
             let (job, from) = (images.jobs, images.from.clone());
-            images.workers.submit(job, src, from);
+            images.workers.submit(job, src, from, &self.shared);
             images.under_way.push((job, targets));
         }
         // A viewer stepping through pictures asks for the next before the

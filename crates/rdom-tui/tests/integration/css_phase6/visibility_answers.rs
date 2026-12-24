@@ -101,14 +101,15 @@ fn a_visibility_transition_that_ends_hidden_blurs() {
     )
     .expect("sheet parses");
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
-    let mut app = App::with_backend(dom, sheet, terminal).unwrap();
+    let mut app = App::with_backend(dom, sheet, terminal)
+        .unwrap()
+        .with_virtual_clock();
     app.draw_if_dirty().unwrap();
     app.dom_mut().node_mut(b).focus();
     app.dom_mut().set_attribute(b, "class", "h").unwrap();
     app.draw_if_dirty().unwrap();
     assert_eq!(app.dom().focused(), Some(b), "visible while it runs");
-    std::thread::sleep(std::time::Duration::from_millis(60));
-    app.draw_if_dirty().unwrap();
+    app.advance(60).unwrap();
     assert_eq!(app.dom().focused(), None, "hidden once it ends");
     assert_eq!(blurs.get(), 1);
 }

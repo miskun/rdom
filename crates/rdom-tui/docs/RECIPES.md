@@ -17,6 +17,7 @@ Worked examples of rdom-tui's CSS and runtime, each a complete program that is c
 - [Multi-column layout](#multi-column-layout)
 - [Transforms, filters, blending and clipping](#transforms-filters-blending-and-clipping)
 - [Transitions and animations](#transitions-and-animations)
+- [Background work](#background-work): requests, threads, streams, cancelling
 - [Incremental re-cascade](#incremental-re-cascade)
 - [`!important` ladder](#important-ladder)
 
@@ -1436,6 +1437,290 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 ```
 
 **`em` sizes.** The font-relative units (`em`, `rem`, `ex`, `cap`, `ic`) and the absolute ones (`px`, `pt`, …) are dropped with a warning on anything that lays out — a guessed font size would scale browser CSS arbitrarily (DIVERGENCES §1, "Length units"). Write sizes in cells: a cell is about twice as tall as it is wide, so `1em` square is `width: 2; height: 1`, and `padding: 0.5em 1em` is `padding: 0 1`. `ch` (one column) and `lh` (one line) carry over unchanged; border widths, outline widths and shadows still take `px` / `em`, as they only pick a glyph weight, and so does `column-width` (`columns: 15em`), which only picks how many columns fit — at 8px a column, as a `@media` breakpoint.
+
+## Background work
+
+A listener that waits holds up the app: no key is answered and nothing is drawn until it returns. So it starts the work and returns, and the result comes back to the DOM later. One rule says how:
+
+| The work | Use |
+|---|---|
+| is `async` (a request, a query, a channel) | `ctx.spawn` |
+| blocks (a big file, heavy computing) | a thread, then `AppHandle::inject` |
+| sends results for as long as the app runs | one `ctx.spawn` that loops over a channel |
+| is only "later" or "every so often" | `ctx.set_timeout`, `ctx.set_interval` |
+| is replaced by newer work | the above, with an `AbortSignal` |
+
+The loop wakes by itself when a result is there, so nothing in an app looks again and again whether one is. Nothing here needs an async runtime; one that the app has anyway works ([below](#with-tokio)).
+
+- [A request: loading, result, error](#a-request-loading-result-error)
+- [Search as you type: the newest wins](#search-as-you-type-the-newest-wins)
+- [A thread for work that blocks](#a-thread-for-work-that-blocks)
+- [Follow a stream: a log, a watch](#follow-a-stream-a-log-a-watch)
+- [Later, and every so often](#later-and-every-so-often)
+- [Instead of this, write this](#instead-of-this-write-this)
+- [With tokio](#with-tokio), and [testing it](#testing-it)
+
+### A request: loading, result, error
+
+`ctx.spawn` runs an async closure beside the app, as calling an `async` function from a listener does on the web. It gets the page as a `DomHandle`: `page.with(|ctx| …)` borrows the DOM between two waits, never across one. Show that it loads before the first wait, and handle the error where the result is:
+
+```rust
+use std::time::Duration;
+
+use rdom_tui::prelude::*;
+
+/// The app's own: `reqwest`, `sqlx`, `kube`, …
+async fn fetch_pods() -> Result<Vec<String>, String> {
+    Err("connection refused".into())
+}
+
+let mut dom = TuiDom::new();
+let root = dom.root();
+let button = dom.create_element("button");
+let status = dom.create_element("p");
+dom.append_child(root, button).unwrap();
+dom.append_child(root, status).unwrap();
+
+dom.add_event_listener(button, "click", ListenerOptions::default(), move |ctx| {
+    ctx.dom.set_attribute(button, "disabled", "").ok();
+    ctx.dom.set_text_content(status, "Loading …").ok();
+    ctx.spawn(async move |page| {
+        let said = match fetch_pods().await {
+            Ok(pods) => format!("{} pods", pods.len()),
+            Err(why) => format!("Failed: {why}"),
+        };
+        page.with(|ctx| {
+            ctx.dom.remove_attribute(button, "disabled").ok();
+            ctx.dom.set_text_content(status, &said).ok();
+        });
+    });
+})
+.unwrap();
+
+let terminal = Terminal::new(TestBackend::new(40, 3)).unwrap();
+let mut app = App::with_backend(dom, Stylesheet::new(), terminal).unwrap();
+app.handle().inject(move |ctx| {
+    ctx.dom.node_mut(button).click();
+});
+app.wait_until(Duration::from_secs(5), |app| {
+    app.dom().node(status).text_content().starts_with("Failed")
+})
+.unwrap();
+assert_eq!(app.dom().node(status).text_content(), "Failed: connection refused");
+```
+
+The user may have left the page meanwhile. As on the web, an element that goes away ends nothing; a call with its `NodeId` is an error, which the `.ok()`s above let go.
+
+### Search as you type: the newest wins
+
+Each key starts a search and makes the one before pointless. Its `AbortController` ends it, or its late answer would replace the newer one's. `AbortSignal::until_aborted` waits only until then and drops the request; `AbortSignal::any` with `ctx.abort_timeout` adds a time limit:
+
+```rust
+use std::cell::RefCell;
+
+use rdom_tui::prelude::*;
+
+async fn search(_query: &str) -> Result<Vec<String>, String> {
+    std::future::pending().await // a server that never answers
+}
+
+let mut dom = TuiDom::new();
+let root = dom.root();
+let field = dom.create_element("input");
+let status = dom.create_element("p");
+dom.append_child(root, field).unwrap();
+dom.append_child(root, status).unwrap();
+
+let newest = RefCell::new(AbortController::new());
+dom.add_event_listener(field, "input", ListenerOptions::default(), move |ctx| {
+    let controller = AbortController::new();
+    newest.replace(controller.clone()).abort();
+    let signal = AbortSignal::any([controller.signal(), ctx.abort_timeout(5_000)]);
+
+    let query = ctx.dom.node(field).value().unwrap_or_default();
+    ctx.dom.set_text_content(status, "Searching …").ok();
+    ctx.spawn(async move |page| {
+        let said = match signal.until_aborted(search(&query)).await {
+            Ok(Ok(found)) => format!("{} found", found.len()),
+            Ok(Err(why)) => format!("Failed: {why}"),
+            Err(AbortError::TimedOut) => "No answer in 5 s".into(),
+            Err(_) => return, // a newer search has the page now
+        };
+        page.with(|ctx| ctx.dom.set_text_content(status, &said).ok());
+    });
+})
+.unwrap();
+
+let terminal = Terminal::new(TestBackend::new(40, 3)).unwrap();
+let mut app = App::with_backend(dom, Stylesheet::new(), terminal).unwrap();
+let input = |app: &mut App<TestBackend>| {
+    app.handle().inject(move |ctx| {
+        ctx.dispatch(field, &mut Event::new("input")).unwrap();
+    });
+    app.advance(0).unwrap();
+};
+input(&mut app);
+input(&mut app);
+assert_eq!(app.pending_tasks(), 1); // the first has ended
+app.advance(5_000).unwrap();
+assert_eq!(app.dom().node(status).text_content(), "No answer in 5 s");
+```
+
+The same signal can remove listeners (`ListenerOptions::default().with_signal(signal)`), and `signal.on_abort(…)` runs when it fires, to tell a thread to stop, say. To leave a screen, abort its controller.
+
+### A thread for work that blocks
+
+Reading a big file, hashing, sorting a million rows, a library that is not `async`: in a listener or in `ctx.spawn` it would hold up the app. A thread does it and hands over a closure with the result, which runs on the app's thread with the DOM:
+
+```rust
+use std::time::Duration;
+
+use rdom_tui::prelude::*;
+
+let mut dom = TuiDom::new();
+let root = dom.root();
+let button = dom.create_element("button");
+let status = dom.create_element("p");
+dom.append_child(root, button).unwrap();
+dom.append_child(root, status).unwrap();
+
+dom.add_event_listener(button, "click", ListenerOptions::default(), move |ctx| {
+    ctx.dom.set_text_content(status, "Counting …").ok();
+    let app = ctx.app_handle();
+    std::thread::spawn(move || {
+        let sum: u64 = (1..=1_000_000).sum();
+        app.inject(move |ctx| {
+            ctx.dom.set_text_content(status, &sum.to_string()).ok();
+        });
+    });
+})
+.unwrap();
+
+let terminal = Terminal::new(TestBackend::new(40, 3)).unwrap();
+let mut app = App::with_backend(dom, Stylesheet::new(), terminal).unwrap();
+app.handle().inject(move |ctx| {
+    ctx.dom.node_mut(button).click();
+});
+let done = |app: &App<TestBackend>| app.dom().node(status).text_content() == "500000500000";
+assert!(app.wait_until(Duration::from_secs(5), done).unwrap());
+```
+
+When the work is one step of several, a oneshot channel makes it something to `await`: the thread sends into it, and `ctx.spawn` waits for the other end. With tokio, `spawn_blocking` is both.
+
+### Follow a stream: a log, a watch
+
+One task that loops over a channel, started once. Between two messages it costs nothing:
+
+```rust
+use std::time::Duration;
+
+use rdom_tui::prelude::*;
+
+let mut dom = TuiDom::new();
+let root = dom.root();
+let log = dom.create_element("pre");
+dom.append_child(root, log).unwrap();
+
+let terminal = Terminal::new(TestBackend::new(40, 5)).unwrap();
+let mut app = App::with_backend(dom, Stylesheet::new(), terminal).unwrap();
+
+let (lines, mut incoming) = tokio::sync::mpsc::channel(100);
+app.handle().inject(move |ctx| {
+    ctx.spawn(async move |page| {
+        while let Some(line) = incoming.recv().await {
+            page.with(|ctx| {
+                let text = ctx.dom.create_text_node(&format!("{line}\n"));
+                ctx.dom.append_child(log, text).ok();
+            });
+        }
+    });
+});
+std::thread::spawn(move || {
+    for n in 1..=3 {
+        lines.blocking_send(format!("line {n}")).unwrap();
+    }
+});
+
+let all = |app: &App<TestBackend>| app.dom().node(log).child_nodes().count() == 3;
+assert!(app.wait_until(Duration::from_secs(5), all).unwrap());
+```
+
+`inject` is how code outside a listener gets a context: here, to start the task with the app.
+
+### Later, and every so often
+
+A delay is a timer, on the app's clock, which tests move. `set_interval` is for what changes with time, a clock or a progress estimate; never to look whether work is done.
+
+```rust
+use rdom_tui::prelude::*;
+
+let mut dom = TuiDom::new();
+let root = dom.root();
+let button = dom.create_element("button");
+let status = dom.create_element("p");
+dom.append_child(root, button).unwrap();
+dom.append_child(root, status).unwrap();
+
+dom.add_event_listener(button, "click", ListenerOptions::default(), move |ctx| {
+    ctx.dom.set_text_content(status, "Saved").ok();
+    ctx.set_timeout(move |ctx| drop(ctx.dom.set_text_content(status, "")), 2_000);
+})
+.unwrap();
+
+let terminal = Terminal::new(TestBackend::new(40, 3)).unwrap();
+let mut app = App::with_backend(dom, Stylesheet::new(), terminal)
+    .unwrap()
+    .with_virtual_clock();
+app.handle().inject(move |ctx| {
+    ctx.dom.node_mut(button).click();
+});
+app.advance(0).unwrap();
+app.advance(1_999).unwrap();
+assert_eq!(app.dom().node(status).text_content(), "Saved");
+app.advance(1).unwrap();
+assert_eq!(app.dom().node(status).text_content(), "");
+```
+
+In the middle of a task, wait for one through a channel, as `await new Promise(r => setTimeout(r, 2000))` does on the web:
+
+```rust
+use rdom_tui::prelude::*;
+
+async fn sleep(page: &DomHandle, ms: u32) {
+    let (done, passed) = tokio::sync::oneshot::channel();
+    page.with(|ctx| ctx.set_timeout(move |_| drop(done.send(())), ms));
+    passed.await.ok();
+}
+```
+
+### Instead of this, write this
+
+| Instead of | Why not | Write |
+|---|---|---|
+| `block_on(…)`, `thread::sleep` or a blocking call in a listener | the app freezes | `ctx.spawn`, or a thread and `inject` |
+| a channel or a `Mutex` read in `with_tick_handler` or `set_interval` | late by up to a tick, and busy when nothing happens | a task that waits for the channel |
+| a loop of your own around the `App`, or `tokio::select!` over its input | loses timers, animations and signals | `App::run`, with work beside it |
+| a `cancelled` flag or a request counter checked by hand | the request goes on, and one check is forgotten | `AbortSignal::until_aborted` |
+| `Rc<RefCell<…>>` or `Arc<Mutex<…>>` around the DOM | the app owns it | `page.with(…)`, `inject` |
+| `.unwrap()` on a DOM call after a wait | the element may have gone | `.ok()`, or end the task |
+
+### With tokio
+
+Futures of tokio and what builds on it (`reqwest`, `sqlx`, `kube`) work in `ctx.spawn` when the app runs inside a runtime with threads of its own: `#[tokio::main]` as it is, or `let _in = runtime.enter()` before `App::run`. A `current_thread` runtime does not work, as `App::run` holds the thread that would drive it. The `background_work` example is a whole program:
+
+```rust,no_run
+use rdom_tui::prelude::*;
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let dom = TuiDom::new();
+    App::new(dom, Stylesheet::new())?.run()
+}
+```
+
+### Testing it
+
+`App::wait_until` runs a headless app until a condition holds, or gives up at a limit. It sleeps until something arrives, so a test neither guesses a delay nor polls. With `with_virtual_clock`, timers and `abort_timeout` move only by `advance`, so a time limit of a minute takes no time to test. Act through the app, as the examples here do: `app.handle_event(…)` for a key or a click, `app.handle().inject(…)` for anything else. A listener called straight from `app.dom_mut()` runs outside the app and has no timers or tasks.
 
 ## Incremental re-cascade
 

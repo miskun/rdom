@@ -59,6 +59,12 @@ One JSON-RPC 2.0 request per line on stdin, one response per line on stdout:
 
 `describe` lists every method with its parameters. Every step answers with what changed on screen — how many cells, where, and the new grid hash — so a client can tell whether a step did anything without fetching a capture.
 
+An app that loads things answers late: `pending_tasks` in a step's answer counts the async tasks (`ctx.spawn`) still at work, and `settle` waits for them, in real time, up to a limit:
+
+```text
+{"jsonrpc":"2.0","id":5,"method":"settle","params":{"limit_ms":5000}}
+```
+
 Then ask about it:
 
 ```text

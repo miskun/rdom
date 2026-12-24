@@ -169,9 +169,15 @@ impl<B: Backend> App<B> {
     /// The tick handler: a callback that fires each iteration where no
     /// crossterm event arrived within the tick rate
     /// ([`with_tick_rate`](Self::with_tick_rate)) — sooner while something
-    /// animates or a picture loads. Primarily for
-    /// draining app-level channels (watch streams, timers, inter-thread
-    /// signals) into DOM mutations. Replaces an earlier one.
+    /// animates or a picture loads. Replaces an earlier one.
+    ///
+    /// It is rarely the right place. A result from another thread, a channel
+    /// or a request is not to be looked for here, late and again and again:
+    /// it arrives by itself with [`TuiTimers::spawn`](crate::TuiTimers::spawn)
+    /// or [`AppHandle::inject`](crate::AppHandle::inject). What changes with
+    /// time has [`TuiTimers::set_interval`](crate::TuiTimers::set_interval),
+    /// what changes with each frame
+    /// [`TuiTimers::request_animation_frame`](crate::TuiTimers::request_animation_frame).
     ///
     /// Return `ControlFlow::Quit` to exit the loop.
     pub fn with_tick_handler<F>(mut self, f: F) -> Self

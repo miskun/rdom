@@ -311,6 +311,7 @@ when nothing more can be cut): ask again narrower, at a lower detail or with a l
 | `open` | Build the app (`fixtures`, `env`, `profile`) |
 | `input` | Keys, text, mouse, paste, resize; returns what changed (cells and nodes), not a full capture |
 | `advance` | Move the virtual clock |
+| `settle` | Wait in real time until the app's async tasks have ended, up to a limit; says how many are left |
 | `replay` | Drive from a recorded log, to a frame or the end |
 | `capture` | Return or write a capture, choosing layers and views |
 | `outline` | The landmarks outline |

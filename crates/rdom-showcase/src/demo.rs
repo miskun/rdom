@@ -13,7 +13,7 @@ use rdom_tui::{NodeId, Stylesheet, TuiDom};
 /// ## Authoring conventions
 ///
 /// **Class-scoped CSS only.** Only the mounted demo's stylesheet is
-/// on the App's stack ([`crate::demo_sheet`]), so demos no longer see
+/// on the App's stack ([`crate::nav`]), so demos no longer see
 /// each other's rules — but that sheet applies to the whole document,
 /// shell chrome included, so a bare `div { … }` rule would restyle the
 /// sidebar, header and status bar while the demo is mounted. Every CSS
@@ -56,7 +56,7 @@ pub trait Demo {
 
     /// CSS that applies while this demo is mounted. The showcase
     /// pushes it onto the App's sheet stack when the demo activates
-    /// and removes it on deactivation ([`crate::demo_sheet`]). Use
+    /// and removes it on deactivation ([`crate::nav`]). Use
     /// `Stylesheet::bare()` if the demo doesn't need its own styles.
     fn stylesheet(&self) -> Stylesheet;
 

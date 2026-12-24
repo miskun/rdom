@@ -35,7 +35,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use crate::TuiDom;
+use rdom_core::AbortSignal;
+
+use crate::runtime::tasks::{self, DomHandle};
+use crate::runtime::{AppHandle, StylesheetId};
+use crate::{Stylesheet, TuiDom};
 
 mod ext;
 mod pump;
@@ -45,7 +49,7 @@ mod scheduler;
 mod tests;
 
 pub use ext::TuiTimers;
-pub(crate) use pump::{drain_microtasks, pump_intervals, pump_raf, pump_timeouts};
+pub(crate) use pump::{drain_microtasks, pump_intervals, pump_raf, pump_timeouts, pump_woken};
 pub(crate) use scheduler::Scheduler;
 
 /// The scheduler as shared by the `App`, the timer callbacks, and the
@@ -87,6 +91,11 @@ impl Drop for SchedulerGuard {
     }
 }
 
+/// The currently-installed scheduler.
+fn current() -> Option<SharedScheduler> {
+    CURRENT_SCHEDULER.with(|s| s.borrow().clone())
+}
+
 /// Run `f` against the currently-installed scheduler. `None` when no
 /// `App` context is active on this thread. The `Rc` is cloned out of
 /// the thread-local first so `f` may itself re-enter `with_current`.
@@ -94,7 +103,7 @@ fn with_current<F, R>(f: F) -> Option<R>
 where
     F: FnOnce(&mut Scheduler) -> R,
 {
-    let current = CURRENT_SCHEDULER.with(|s| s.borrow().clone())?;
+    let current = current()?;
     Some(f(&mut current.borrow_mut()))
 }
 
@@ -124,9 +133,11 @@ impl TimerId {
     }
 }
 
-/// Callback context passed to every timer callback. Mirrors
-/// `window.*` in JS: scheduling methods on the context route
-/// into the same scheduler that's currently pumping.
+/// Callback context passed to every timer callback, and to a task by
+/// [`DomHandle::with`](crate::DomHandle::with). Mirrors
+/// `window.*` in JS: its methods route
+/// into the same scheduler that's currently pumping. They are those of
+/// [`TuiTimers`], which documents them.
 pub struct TimerCtx<'a> {
     pub dom: &'a mut TuiDom,
     scheduler: SharedScheduler,
@@ -178,5 +189,37 @@ impl<'a> TimerCtx<'a> {
 
     pub fn queue_microtask(&mut self, callback: impl FnOnce(&mut TimerCtx<'_>) + 'static) {
         self.scheduler.borrow_mut().queue_microtask(callback);
+    }
+    /// See [`TuiTimers::spawn`].
+    pub fn spawn<F>(&mut self, task: F)
+    where
+        F: AsyncFnOnce(DomHandle) + 'static,
+    {
+        tasks::spawn(&self.scheduler, task);
+    }
+
+    /// See [`TuiTimers::app_handle`].
+    pub fn app_handle(&self) -> AppHandle {
+        AppHandle::from_shared(self.scheduler.borrow().shared.clone())
+    }
+
+    /// See [`TuiTimers::abort_timeout`].
+    pub fn abort_timeout(&mut self, delay_ms: u32) -> AbortSignal {
+        self.scheduler.borrow_mut().abort_timeout(delay_ms)
+    }
+
+    /// See [`TuiTimers::set_stylesheet`].
+    pub fn set_stylesheet(&mut self, sheet: Stylesheet) -> StylesheetId {
+        self.scheduler.borrow_mut().sheets.set(sheet)
+    }
+
+    /// See [`TuiTimers::push_stylesheet`].
+    pub fn push_stylesheet(&mut self, sheet: Stylesheet) -> StylesheetId {
+        self.scheduler.borrow_mut().sheets.push(sheet)
+    }
+
+    /// See [`TuiTimers::remove_stylesheet`].
+    pub fn remove_stylesheet(&mut self, id: StylesheetId) {
+        self.scheduler.borrow_mut().sheets.remove(id);
     }
 }

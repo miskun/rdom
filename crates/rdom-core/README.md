@@ -128,7 +128,11 @@ dom.dispatch_event(btn, &mut ev).unwrap();
 ```
 
 Options include `capture`, `once`, and `AbortSignal` for scope-bound
-cleanup (`signal.abort()` removes every listener that shares it).
+cleanup (`controller.abort()` removes every listener that shares its signal).
+
+A signal ends work too, as on the web: `on_abort` runs steps when it fires,
+`until_aborted(future)` waits only until then, `AbortSignal::any` fires with
+the first of several, and `reason` says why.
 
 ## Mutations + observers
 

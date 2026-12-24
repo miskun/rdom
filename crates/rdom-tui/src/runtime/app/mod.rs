@@ -61,8 +61,11 @@
 //! `handle_event`:
 //!
 //! - `config` — the construction-time `with_*` options.
-//! - `event_loop` — `run`, the poll timeout, the scheduler pump,
-//!   `advance`, `tick`, the `AppHandle` drains.
+//! - `live` — `run` and its loop over the terminal's input.
+//! - `event_loop` — what a round of the loop runs, live or under
+//!   `advance`: the poll timeout, the scheduler pump, `tick`, the
+//!   `AppHandle` drains.
+//! - `tasks` — the microtask checkpoint, the tasks left, `wait_until`.
 //! - `prelude` — `FramePrelude`, the pre-cascade stages every frame runs
 //!   in order (selectedness, `<style>` elements, scroll-focus marker,
 //!   validity marks, caret blink, smooth scrolls, the painted check).
@@ -93,13 +96,15 @@ mod inspector;
 #[cfg(any(test, feature = "test-util"))]
 mod introspect;
 mod keyboard_defaults;
+mod live;
 mod media;
 mod paint_trace;
 mod pointer;
 mod prelude;
 mod redraw;
 mod scheme;
-mod stylesheets;
+pub(crate) mod stylesheets;
+mod tasks;
 
 #[cfg(test)]
 mod animation_event_tests;
@@ -210,6 +215,12 @@ type TickCallback = Box<dyn FnMut(&mut AppContext<'_>) -> ControlFlow + 'static>
 /// `TestBackend` and drive the event loop synchronously without a
 /// real terminal.
 pub struct App<B: Backend = CrosstermBackend<Stdout>> {
+    /// Holds a `TerminalGuard` in the real-crossterm case so
+    /// terminal mode is restored even if `run` panics. `None` for
+    /// the generic / test App (no TUI mode was entered).
+    /// The first field, so the first to go: code of the app that runs as the
+    /// rest is dropped finds the terminal restored.
+    guard: Option<TerminalGuard>,
     pub(super) dom: TuiDom,
     /// Author stylesheets registered with this App, in push order,
     /// paired with their opaque ids. The cascade reads this slice;
@@ -227,11 +238,6 @@ pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     /// the painted-offset check, and the `touched` flag gating the
     /// whole-tree ones).
     prelude: prelude::FramePrelude,
-    /// The one [`StylesheetId`] allocator: the App's own
-    /// `set_stylesheet` / `push_stylesheet` and every [`AppContext`]
-    /// (which borrows it) draw from it, so an id a handler gets back is
-    /// the id its sheet is registered under.
-    stylesheet_ids: stylesheets::StylesheetIdAllocator,
     pub(super) terminal: Terminal<B>,
     pub(super) tracker: DirtyTracker,
     pub(super) router: Router,
@@ -286,10 +292,6 @@ pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     /// the next iteration and breaks out.
     pub(super) should_quit: bool,
 
-    /// Holds a `TerminalGuard` in the real-crossterm case so
-    /// terminal mode is restored even if `run` panics. `None` for
-    /// the generic / test App (no TUI mode was entered).
-    guard: Option<TerminalGuard>,
     /// Re-arm the mouse capture on stdout at each resize: on for the
     /// terminal `App::new` set up, opt-in for `with_backend`
     /// (`with_mouse_rearm`, C16G-MOUSE-REARM).
@@ -432,12 +434,12 @@ impl<B: Backend> App<B> {
         // flushes this document's layout, or waits for the frame's when
         // it cannot (`runtime::layout_flush`).
         crate::runtime::layout_flush::pending::laid_out_by_app(&mut dom);
-        let mut stylesheet_ids = stylesheets::StylesheetIdAllocator::default();
+        let mut scheduler = crate::runtime::timers::Scheduler::new(std::time::Instant::now());
+        let shared = Arc::clone(&scheduler.shared);
         let mut app = Self {
             dom,
-            stylesheets: vec![(stylesheet_ids.allocate(), Rc::new(stylesheet))],
+            stylesheets: vec![(scheduler.sheets.allocate(), Rc::new(stylesheet))],
             prelude,
-            stylesheet_ids,
             terminal,
             tracker,
             router: Router::new(),
@@ -448,9 +450,7 @@ impl<B: Backend> App<B> {
             color_scheme_explicit: false,
             detected_background: None,
             on_tick: None,
-            scheduler: std::rc::Rc::new(std::cell::RefCell::new(
-                crate::runtime::timers::Scheduler::new(std::time::Instant::now()),
-            )),
+            scheduler: Rc::new(std::cell::RefCell::new(scheduler)),
             animations: crate::runtime::animation::AnimationRegistry::new(),
             virtual_clock: false,
             next_tick: None,
@@ -464,7 +464,7 @@ impl<B: Backend> App<B> {
             should_quit: false,
             guard: None,
             mouse_rearm: false,
-            shared: AppShared::new(),
+            shared,
             clipboard: Box::new(SystemClipboard::new()),
             url_opener,
         };
@@ -488,9 +488,10 @@ impl<B: Backend> App<B> {
     }
 
     /// Produce a clone-able, `Send + Sync` handle to this App.
-    /// Use from background threads / async tasks to request a
+    /// Use from background threads to request a
     /// redraw, ask the loop to exit, or inject a closure that
-    /// runs on the loop thread with exclusive DOM access.
+    /// runs on the loop thread with exclusive DOM access. A listener has
+    /// it as `ctx.app_handle()` ([`TuiTimers`](crate::TuiTimers::app_handle)).
     pub fn handle(&self) -> AppHandle {
         AppHandle::from_shared(Arc::clone(&self.shared))
     }

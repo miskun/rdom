@@ -83,12 +83,14 @@ impl<B: Backend> App<B> {
         let changed = crate::style::cascade::set_image_output(&mut self.dom, output.0, output.1);
         self.redraw.note_if(changed, Redraw::Paint);
         self.service_images();
+        self.apply_stylesheet_requests();
         // Before the roots are taken, so what the stages dirty is
         // cascaded in this frame.
         self.run_prelude(PreludeRun::Frame);
         // `matchMedia` lists report their flips before the frame's style;
         // their listeners' changes are cascaded in this frame.
         self.report_media_changes();
+        self.apply_stylesheet_requests();
         let dirty_roots = self.take_dirty_roots();
         let (flushed, flushed_layout) = self.take_flushed();
         let detach_restyled = self.detach_removed();

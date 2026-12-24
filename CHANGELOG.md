@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Work beside the app. `rdom-tui` 0.7.1 → **0.8.0**, `rdom-core` 0.6.2 → **0.6.3**, `rdom-capture` 0.2.1 → **0.3.0**. `rdom-style`, `rdom-css` (0.7.0) and `rdom-parser` (0.6.1) are unchanged. Existing code compiles unchanged.
+
+### Added — `rdom-tui`
+
+- **`ctx.spawn(async move |page| …)`** (ASYNC, `specs/ASYNC.md`): a listener, a timer, an injected closure or another task waits for any future while the app answers input. The task borrows the DOM between waits with `page.with(|ctx| …)` (`DomHandle`; `try_with` answers an error where `with` panics). No runtime is shipped; futures of tokio work under `#[tokio::main]`.
+- **`ctx.app_handle()`**: an `AppHandle` in any listener, timer or closure, for a thread that hands its result over with `inject`.
+- **`ctx.abort_timeout(ms)`**: `AbortSignal.timeout()`, on the App's clock.
+- **`push_stylesheet`, `set_stylesheet` and `remove_stylesheet` in listeners, timers and tasks**, as a script changes `document.adoptedStyleSheets`. They were on `App` and `AppContext` only.
+- **All of `TuiTimers` works on `AppContext`**, so in a tick handler and an injected closure: timers and `spawn`.
+- **`App::wait_until(limit, |app| …)`** runs a headless app until a condition holds, asleep until something arrives: tests need no `sleep`. **`App::pending_tasks()`** counts the tasks that have not ended.
+- `AbortController`, `AbortSignal` and `AbortError` are re-exported, also from the prelude.
+- The recipes' chapter [Background work](crates/rdom-tui/docs/RECIPES.md#background-work) and the `background_work` example.
+
+### Changed — `rdom-tui`
+
+- **The loop wakes at once** for `AppHandle::inject`, `request_redraw` and `quit`, and shows a loaded picture at once, on Unix. Each waited for the next tick, up to 50 ms; on Windows it still does.
+- **Microtasks run after each input event**, tick and injected closure, as in HTML; they ran once after a burst of input, or in the next round.
+
+### Added — `rdom-core`
+
+- **The rest of `AbortSignal`** (DOM §3): `reason()`, `on_abort(|| …)`, `AbortSignal::any([…])`, and `until_aborted(future)`, which waits for a future until the signal aborts, then drops it; `AbortController::abort_with(reason)`; `AbortError`.
+
+### Added — `rdom-capture`
+
+- **`settle`** (`Session::settle`): wait until the app's async tasks have ended, up to a limit. `Change::pending_tasks` counts those that are left.
+
 ## [0.7.1] - 2026-12-23
 
 Images, sooner and in less memory. `rdom-tui` **0.7.1**, `rdom-core` 0.6.1 → **0.6.2**, `rdom-parser` 0.6.0 → **0.6.1** (a test alone changed), `rdom-capture` **0.2.1**. `rdom-style` and `rdom-css` stay at 0.7.0. Nothing breaks.

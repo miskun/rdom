@@ -33,7 +33,7 @@ See [`examples/`](examples/) for three self-contained programs; the in-tree `rdo
 - [Stylesheets](#stylesheets)
 - [The document root and a full-screen app](#the-document-root-and-a-full-screen-app)
 - [CSS at a glance](#css-at-a-glance) — every feature area, linked to its recipe in [`docs/RECIPES.md`](docs/RECIPES.md)
-- [Runtime](#runtime--app-event-loop-hit-test-routing) and its [configuration](#configuration)
+- [Runtime](#runtime--app-event-loop-hit-test-routing) — [work that takes time](#work-that-takes-time) and [configuration](#configuration)
 - [Terminal notes](#terminal-notes), [features](#features), [examples](#examples)
 - [Upgrading from 0.5](#upgrading-from-05)
 
@@ -41,7 +41,7 @@ See [`examples/`](examples/) for three self-contained programs; the in-tree `rdo
 
 ```toml
 [dependencies]
-rdom-tui    = "0.7"
+rdom-tui    = "0.8"
 rdom-css    = "0.7"   # optional: parse CSS text
 rdom-parser = "0.6"   # optional: HTML-ish template strings
 ```
@@ -187,22 +187,47 @@ borrowed from the HTML spec: drain events, tick, run
 dirty, then sleep on the next event. One paint per task-end, no
 matter how many mutations happen inside a single handler.
 
-```rust,no_run
-use std::time::Duration;
+### Work that takes time
 
+A listener that waits holds up the app, so it starts the work and returns; the loop wakes by itself when the result is there.
+
+| The work | Use |
+|---|---|
+| is `async` (a request, a query, a channel) | `ctx.spawn` |
+| blocks (a big file, heavy computing) | a thread, then `AppHandle::inject` |
+| sends results for as long as the app runs | one `ctx.spawn` that loops over a channel |
+| is only "later" or "every so often" | `ctx.set_timeout`, `ctx.set_interval` |
+| is replaced by newer work | the above, with an `AbortSignal` |
+
+```rust,no_run
 use rdom_tui::prelude::*;
 
+async fn load() -> Result<String, String> {
+    Ok("ready".into()) // a request, a query, …
+}
+
 fn main() -> std::io::Result<()> {
-    let (dom, sheet) = (TuiDom::new(), Stylesheet::new());
-    App::new(dom, sheet)?
-        .with_tick_rate(Duration::from_millis(50))
-        .with_tick_handler(|_ctx| {
-            // drain background channels, mutate DOM, request redraw
-            ControlFlow::Continue
-        })
-        .run()
+    let mut dom = TuiDom::new();
+    let root = dom.root();
+    let button = dom.create_element("button");
+    let status = dom.create_element("p");
+    dom.append_child(root, button).unwrap();
+    dom.append_child(root, status).unwrap();
+
+    dom.add_event_listener(button, "click", ListenerOptions::default(), move |ctx| {
+        ctx.dom.set_text_content(status, "Loading …").ok();
+        ctx.spawn(async move |page| {
+            let said = load().await.unwrap_or_else(|why| format!("Failed: {why}"));
+            page.with(|ctx| ctx.dom.set_text_content(status, &said).ok());
+        });
+    })
+    .unwrap();
+
+    App::new(dom, Stylesheet::new())?.run()
 }
 ```
+
+rdom ships no async runtime and needs none; tokio's futures work when the app runs under `#[tokio::main]`. Do not read a channel in the tick handler: that is late and busy. The recipes' chapter [Background work](docs/RECIPES.md#background-work) has a worked example for each row, cancelling a search that a newer one replaces, and what to write instead of the usual mistakes.
 
 ### Configuration
 
@@ -361,6 +386,7 @@ the `TuiEvent::keydown` / `keyup` / `keypress` / `click` / mouse /
 cargo run -p rdom-tui --example counter_button    # click listener + text-node mutation
 cargo run -p rdom-tui --example tab_form          # native form controls, focus navigation, submit
 cargo run -p rdom-tui --example parse_and_render  # rdom-parser + rdom-css + rdom-tui composing
+cargo run -p rdom-tui --example background_work   # a search over an async service, a thread; needs no loop of your own
 cargo run -p rdom-tui --example images            # <img>: real pixels, or half blocks
 cargo run -p rdom-tui --example image_files -- a.png b.jpg   # <img src>: a viewer of picture files
 cargo run -p rdom-tui --example pixel_canvas      # <canvas> in pixels, labels in cells

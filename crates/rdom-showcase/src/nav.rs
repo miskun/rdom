@@ -4,9 +4,9 @@
 //! `<main>` element. Switching to another demo is a subtree swap:
 //! clear `<main>`'s children, build the new demo's subtree, append.
 //! Only the mounted demo's CSS is on the App's stylesheet stack:
-//! [`mount_demo`] swaps it through the `AppContext` stylesheet intents
-//! (see [`crate::demo_sheet`]) once [`ShowcaseState::attach_sheet`] has
-//! registered the first one.
+//! [`ShowcaseState::attach_sheet`] puts the first one there, and the
+//! sidebar's click listener swaps it as a script swaps an entry of
+//! `document.adoptedStyleSheets`, before the frame that shows the new demo.
 //!
 //! The actual subtree replacement exercises M1 D2's substrate
 //! contract — focus / selection / hover / pointer-capture state
@@ -16,7 +16,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rdom_tui::{ListenerOptions, NodeId, TuiDom};
+use rdom_tui::{ListenerOptions, NodeId, StylesheetId, TuiDom, TuiEventCtx, TuiTimers};
 
 use crate::{DEMOS, Demo};
 
@@ -47,11 +47,10 @@ pub struct ShowcaseState {
     /// is OWNED by a separate listener and lives in its own div
     /// sibling, so writes here don't disturb it.
     pub status_bar_hints_id: NodeId,
-    /// The mounted demo's stylesheet slot, once
-    /// [`Self::attach_sheet`] ran. `None` for a bare-DOM state (tests
-    /// that drive [`mount_demo`] without an `App`): demo switches then
-    /// leave the stylesheet stack alone.
-    pub sheet: Option<crate::DemoSheet>,
+    /// The mounted demo's stylesheet, once [`Self::attach_sheet`] ran.
+    /// `None` for a bare-DOM state (tests that drive [`mount_demo`] without
+    /// an `App`): demo switches then leave the stylesheet stack alone.
+    pub sheet: Option<StylesheetId>,
 }
 
 impl ShowcaseState {
@@ -68,15 +67,26 @@ impl ShowcaseState {
         }
     }
 
-    /// Register the mounted demo's stylesheet on `app` and let every
-    /// later [`mount_demo`] swap it (see [`crate::demo_sheet`]). Call
-    /// once, after the initial mount and before the first frame.
+    /// Put the mounted demo's stylesheet on `app`, in the place of the one
+    /// before, if any. Call it once the first demo is mounted and before the
+    /// first frame; the sidebar does the rest ([`wire_sidebar_click`]).
     pub fn attach_sheet<B: rdom_tui::Backend>(&mut self, app: &mut rdom_tui::App<B>) {
         assert!(
             self.current_idx < DEMOS.len(),
             "attach_sheet: mount a demo first"
         );
-        self.sheet = Some(crate::DemoSheet::attach(app, self.current_idx));
+        if let Some(before) = self.sheet.take() {
+            app.remove_stylesheet(before);
+        }
+        self.sheet = Some(app.push_stylesheet(DEMOS[self.current_idx].stylesheet()));
+    }
+
+    /// The same from a listener, for an app that has one.
+    fn swap_sheet(&mut self, ctx: &mut TuiEventCtx<'_>) {
+        if let Some(before) = self.sheet {
+            ctx.remove_stylesheet(before);
+            self.sheet = Some(ctx.push_stylesheet(DEMOS[self.current_idx].stylesheet()));
+        }
     }
 }
 
@@ -84,9 +94,8 @@ impl ShowcaseState {
 ///
 /// Mechanics: clear `<main>`'s view-content, rebuild the source
 /// disclosure body, clear the scroll indicator (the previous
-/// demo's scrollable element is gone), and — once
-/// [`ShowcaseState::attach_sheet`] ran — queue the swap to this demo's
-/// stylesheet. `clear_children` fires a
+/// demo's scrollable element is gone). The demo's stylesheet is the
+/// caller's to swap. `clear_children` fires a
 /// `ChildListChanged` record with every detached child + runs
 /// the purge step from `rdom-core::tree::detach_from_parent`.
 ///
@@ -139,13 +148,6 @@ pub fn mount_demo(state: &mut ShowcaseState, dom: &mut TuiDom, demo_idx: usize) 
     //    new demo's state. Re-seed with the global default hints so
     //    the bar isn't empty between scroll events.
     crate::status_bar::seed_default_hints(dom, state.status_bar_hints_id);
-
-    // 4. Swap the demo stylesheet: the previous demo's sheet comes off
-    //    the App's stack and this one's goes on, applied before the
-    //    next frame (`crate::demo_sheet`).
-    if let Some(sheet) = &state.sheet {
-        sheet.switch_to(demo_idx);
-    }
 }
 
 /// Replace the body of the `<details class="source-disclosure">`
@@ -325,7 +327,11 @@ pub fn wire_sidebar_click(dom: &mut TuiDom, sidebar: NodeId, state: Rc<RefCell<S
         let Some(idx) = find_demo_idx_from_target(ctx.dom, target) else {
             return;
         };
-        mount_demo(&mut state.borrow_mut(), ctx.dom, idx);
+        let mut state = state.borrow_mut();
+        if state.current_idx != idx {
+            mount_demo(&mut state, ctx.dom, idx);
+            state.swap_sheet(ctx);
+        }
     })
     .expect("sidebar is a valid node");
 }
