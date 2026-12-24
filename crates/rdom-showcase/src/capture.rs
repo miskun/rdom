@@ -2,8 +2,7 @@
 //! shell the binary shows, and every acid page, as the acid tests paint
 //! it — each a fixture a capture session opens by name.
 //!
-//! - `demo:<slug>` — the showcase with that demo mounted (`--list` names
-//!   the slugs); no fixture opens the first demo.
+//! - `demo:<slug>` — the showcase at that demo (`--list` names the slugs); no fixture opens the first demo.
 //! - `acid:<page>` — acid page `<page>` alone, with both acid sheets and
 //!   its load scripts run after the first frame, at the 120 × 50 the
 //!   references are derived at.
@@ -19,7 +18,7 @@ use rdom_tui::render::TestBackend;
 
 use crate::demos::acid::{self, PAGE_HEIGHT, PAGE_WIDTH};
 use crate::shell::base_stylesheet;
-use crate::{DEMOS, assemble};
+use crate::{DEMOS, assemble, demo_href};
 
 /// The showcase's capture app.
 pub struct Showcase;
@@ -61,10 +60,9 @@ impl CaptureApp for Showcase {
         match parse(fixture)? {
             Fixture::Demo(idx) => {
                 let mut dom = TuiDom::new();
-                let state = assemble(&mut dom, idx);
-                let mut app = env.app(dom, base_stylesheet())?;
-                state.borrow_mut().attach_sheet(&mut app);
-                Ok(app)
+                assemble(&mut dom);
+                let app = env.app(dom, base_stylesheet())?;
+                Ok(app.with_location(&demo_href(idx))?)
             }
             Fixture::Acid(page) => {
                 let mut dom = TuiDom::new();

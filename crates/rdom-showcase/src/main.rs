@@ -1,8 +1,7 @@
 //! `rdom-showcase` binary entry point.
 //!
-//! Builds the shell, mounts a demo into the main view, registers
-//! that demo's stylesheet (swapped on every demo switch), runs the
-//! event loop.
+//! Builds the page and runs it at a location: each demo is at `/<slug>`,
+//! and the page's `navigate` listener shows it (`rdom_showcase::nav`).
 //!
 //! ## CLI
 //!
@@ -14,15 +13,16 @@
 //!   demo's slug + title and exit.
 //! - `cargo run -p rdom-showcase -- --help` — usage + slug list.
 
+use std::error::Error;
 use std::process::ExitCode;
 
-use rdom_showcase::{DEMOS, assemble, shell::base_stylesheet};
+use rdom_showcase::{DEMOS, assemble, demo_href, shell::base_stylesheet};
 use rdom_tui::{App, TuiDom};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let initial_idx = match parse_args(&args) {
-        Ok(CliAction::Run { demo_idx }) => demo_idx,
+    let start = match parse_args(&args) {
+        Ok(CliAction::Run { at }) => at,
         Ok(CliAction::List) => {
             print_demo_list();
             return ExitCode::SUCCESS;
@@ -38,7 +38,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(initial_idx) {
+    match run(&start) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("rdom-showcase: {err}");
@@ -50,7 +50,10 @@ fn main() -> ExitCode {
 /// What the parsed CLI tells the binary to do.
 #[derive(Debug)]
 enum CliAction {
-    Run { demo_idx: usize },
+    /// Start at this location.
+    Run {
+        at: String,
+    },
     List,
     Help,
 }
@@ -59,7 +62,7 @@ enum CliAction {
 /// action to take or an error message describing the problem.
 fn parse_args(args: &[String]) -> Result<CliAction, String> {
     let mut i = 0;
-    let mut demo_idx: Option<usize> = None;
+    let mut at = "/".to_string();
     while i < args.len() {
         match args[i].as_str() {
             "--help" | "-h" => return Ok(CliAction::Help),
@@ -71,15 +74,13 @@ fn parse_args(args: &[String]) -> Result<CliAction, String> {
                 let idx = DEMOS.iter().position(|d| d.slug() == slug).ok_or_else(|| {
                     format!("no demo with slug {slug:?} — use `--list` to see registered demos")
                 })?;
-                demo_idx = Some(idx);
+                at = demo_href(idx);
                 i += 2;
             }
             other => return Err(format!("unrecognized argument: {other}")),
         }
     }
-    Ok(CliAction::Run {
-        demo_idx: demo_idx.unwrap_or(0),
-    })
+    Ok(CliAction::Run { at })
 }
 
 fn print_help() {
@@ -103,16 +104,11 @@ fn print_demo_list() {
     }
 }
 
-fn run(initial_idx: usize) -> std::io::Result<()> {
+fn run(at: &str) -> Result<(), Box<dyn Error>> {
     let mut dom: TuiDom = TuiDom::new();
-    let state = assemble(&mut dom, initial_idx);
-    // Construct the App with the shell's base stylesheet, then
-    // register the mounted demo's sheet. Only that one is on the stack:
-    // the sidebar's listener swaps it with the demo.
-    let mut app = App::new(dom, base_stylesheet())?;
-    state.borrow_mut().attach_sheet(&mut app);
-
-    app.run()
+    assemble(&mut dom);
+    App::new(dom, base_stylesheet())?.with_location(at)?.run()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -126,7 +122,11 @@ mod tests {
     #[test]
     fn no_args_defaults_to_first_demo() {
         match parse_args(&[]).unwrap() {
-            CliAction::Run { demo_idx } => assert_eq!(demo_idx, 0),
+            CliAction::Run { at } => {
+                assert_eq!(at, "/");
+                let at = rdom_tui::prelude::Location::parse(&at).unwrap();
+                assert_eq!(rdom_showcase::demo_at(&at), Some(0));
+            }
             _ => panic!("expected Run"),
         }
     }
@@ -152,8 +152,8 @@ mod tests {
     #[test]
     fn demo_flag_resolves_known_slug() {
         match parse_args(&args(&["--demo", "events/counter-button"])).unwrap() {
-            CliAction::Run { demo_idx } => {
-                assert_eq!(DEMOS[demo_idx].slug(), "events/counter-button");
+            CliAction::Run { at } => {
+                assert_eq!(at, "/events/counter-button");
             }
             _ => panic!("expected Run"),
         }
@@ -186,7 +186,7 @@ mod tests {
         let slug_a = DEMOS[0].slug();
         let slug_b = DEMOS[2].slug();
         match parse_args(&args(&["--demo", slug_a, "--demo", slug_b])).unwrap() {
-            CliAction::Run { demo_idx } => assert_eq!(DEMOS[demo_idx].slug(), slug_b),
+            CliAction::Run { at } => assert_eq!(at, format!("/{slug_b}")),
             _ => panic!("expected Run"),
         }
     }

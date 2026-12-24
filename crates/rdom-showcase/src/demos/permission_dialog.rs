@@ -316,11 +316,9 @@ pub fn build(dom: &mut TuiDom) -> NodeId {
         if checked {
             dom.set_attribute(input, "checked", "").unwrap();
         }
-        // First radio carries `autofocus` so the showcase's
-        // `mount_demo` (which runs `focus_within` on the demo
-        // subtree, see crates/rdom-showcase/src/nav.rs) drops
-        // initial focus inside the dialog instead of leaving
-        // it on the sidebar `<li>`. Tab from here moves to the
+        // First radio carries `autofocus`, so the navigation that
+        // shows the demo puts the focus inside the dialog instead of
+        // leaving it on the sidebar. Tab from here moves to the
         // Apply button (the radio group is a single tab stop
         // per HTML — arrow keys navigate within the group).
         if idx == 0 {

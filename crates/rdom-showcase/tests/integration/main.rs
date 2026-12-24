@@ -34,6 +34,7 @@ mod image_goldens;
 mod keyboard_nav;
 mod live_search;
 mod mutation_observer_demo;
+mod navigation;
 mod paint_trace;
 mod resize_integration;
 mod scaffold;

@@ -22,26 +22,25 @@
 //! drifted away from the substrate contract — a substrate fix,
 //! not a showcase fix, is the answer.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use rdom_showcase::{DEMOS, ShellHandles, build_shell, demo_href, mount_demo};
+use rdom_tui::render::TestBackend;
+use rdom_tui::{App, Event, ListenerOptions, NodeId, Position, Selection, TuiDom};
 
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo, wire_sidebar_click};
-use rdom_tui::{Event, NodeId, Position, Selection, TuiDom};
+use crate::common::{showcase_at, shown_demo};
 
-/// Build shell + mount demo 0, returning the populated state +
-/// `<main>` handle. Common setup across the tests below.
-fn setup() -> (TuiDom, ShowcaseState) {
+/// Build shell + mount demo 0, returning the shell's handles. Common
+/// setup across the tests below.
+fn setup() -> (TuiDom, ShellHandles) {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
-    (dom, state)
+    mount_demo(handles, &mut dom, 0);
+    (dom, handles)
 }
 
 #[test]
 fn focus_on_old_demo_clears_when_swapping_to_new_demo() {
-    let (mut dom, mut state) = setup();
-    let main_id = state.main_id;
+    let (mut dom, handles) = setup();
+    let main_id = handles.main;
 
     // Grab a node from inside demo 0's mounted subtree.
     let demo_root = dom
@@ -57,7 +56,7 @@ fn focus_on_old_demo_clears_when_swapping_to_new_demo() {
     // Swap to demo 1. The substrate's purge step in
     // `detach_from_parent` should drop the focused id since it
     // now points into a detached subtree.
-    mount_demo(&mut state, &mut dom, 1);
+    mount_demo(handles, &mut dom, 1);
 
     assert_eq!(
         dom.focused(),
@@ -68,8 +67,8 @@ fn focus_on_old_demo_clears_when_swapping_to_new_demo() {
 
 #[test]
 fn hover_on_old_demo_clears_when_swapping_to_new_demo() {
-    let (mut dom, mut state) = setup();
-    let main_id = state.main_id;
+    let (mut dom, handles) = setup();
+    let main_id = handles.main;
 
     let demo_root = dom
         .node(main_id)
@@ -80,7 +79,7 @@ fn hover_on_old_demo_clears_when_swapping_to_new_demo() {
     dom.set_hovered(Some(demo_root));
     assert_eq!(dom.hovered(), Some(demo_root));
 
-    mount_demo(&mut state, &mut dom, 1);
+    mount_demo(handles, &mut dom, 1);
 
     assert_eq!(
         dom.hovered(),
@@ -91,8 +90,8 @@ fn hover_on_old_demo_clears_when_swapping_to_new_demo() {
 
 #[test]
 fn pointer_capture_on_old_demo_clears_when_swapping_to_new_demo() {
-    let (mut dom, mut state) = setup();
-    let main_id = state.main_id;
+    let (mut dom, handles) = setup();
+    let main_id = handles.main;
 
     let demo_root = dom
         .node(main_id)
@@ -103,7 +102,7 @@ fn pointer_capture_on_old_demo_clears_when_swapping_to_new_demo() {
     dom.set_pointer_capture(demo_root).unwrap();
     assert_eq!(dom.pointer_capture(), Some(demo_root));
 
-    mount_demo(&mut state, &mut dom, 1);
+    mount_demo(handles, &mut dom, 1);
 
     assert_eq!(
         dom.pointer_capture(),
@@ -114,8 +113,8 @@ fn pointer_capture_on_old_demo_clears_when_swapping_to_new_demo() {
 
 #[test]
 fn selection_inside_old_demo_clears_when_swapping_to_new_demo() {
-    let (mut dom, mut state) = setup();
-    let main_id = state.main_id;
+    let (mut dom, handles) = setup();
+    let main_id = handles.main;
 
     // Anchor a selection inside the mounted demo's subtree. We use
     // the demo's root as the position node — selection model
@@ -130,7 +129,7 @@ fn selection_inside_old_demo_clears_when_swapping_to_new_demo() {
     dom.set_selection(Some(Selection::caret(pos)));
     assert!(dom.selection().is_some());
 
-    mount_demo(&mut state, &mut dom, 1);
+    mount_demo(handles, &mut dom, 1);
 
     assert_eq!(
         dom.selection(),
@@ -144,11 +143,11 @@ fn swap_leaves_main_with_exactly_one_demo_subtree() {
     // Sanity guard: after N swaps, `<main>` still has exactly one
     // child — the currently-mounted demo's root. Catches an
     // append-without-clear regression.
-    let (mut dom, mut state) = setup();
-    let main_id = state.main_id;
+    let (mut dom, handles) = setup();
+    let main_id = handles.main;
 
     for idx in [1usize, 2, 0, 2, 1] {
-        mount_demo(&mut state, &mut dom, idx);
+        mount_demo(handles, &mut dom, idx);
         let children: Vec<_> = dom.node(main_id).child_nodes().collect();
         assert_eq!(
             children.len(),
@@ -160,27 +159,39 @@ fn swap_leaves_main_with_exactly_one_demo_subtree() {
 
 #[test]
 fn swap_to_same_demo_does_not_disturb_focus() {
-    // No-op swap (same idx) must not run the purge step — there's
-    // no detachment happening. Confirms the early-return in
-    // `mount_demo` is load-bearing.
-    let (mut dom, mut state) = setup();
-    let main_id = state.main_id;
+    // The row of the demo that is shown leads nowhere: the demo keeps its
+    // subtree and the focus in it. (A navigation to it would build it anew.)
+    for href in ["/", "/layout/hello-world"] {
+        let (mut app, handles) = showcase_at(href, 80, 24);
+        let demo_root = app
+            .dom()
+            .node(handles.main)
+            .child_nodes()
+            .next()
+            .expect("demo 0 is mounted")
+            .id();
+        app.dom_mut().set_focused(Some(demo_root));
 
-    let demo_root = dom
-        .node(main_id)
-        .child_nodes()
-        .next()
-        .expect("demo 0 is mounted")
-        .id();
-    dom.set_focused(Some(demo_root));
+        let row = find_li_for_demo(app.dom(), handles.sidebar, 0);
+        // The tree at the root would take the focus for a click in it.
+        app.dom_mut()
+            .add_event_listener(
+                handles.sidebar,
+                "click",
+                ListenerOptions::default(),
+                |ctx| {
+                    ctx.event.stop_propagation();
+                },
+            )
+            .unwrap();
+        click(&mut app, row);
 
-    mount_demo(&mut state, &mut dom, 0); // same idx — no-op
-
-    assert_eq!(
-        dom.focused(),
-        Some(demo_root),
-        "re-mounting the same demo doesn't rebuild the subtree or disturb focus"
-    );
+        assert_eq!(
+            app.dom().focused(),
+            Some(demo_root),
+            "the row of the same demo doesn't rebuild the subtree or disturb focus"
+        );
+    }
 }
 
 #[test]
@@ -191,20 +202,10 @@ fn swap_renders_clean_at_full_viewport() {
     // Paints between mounts to exercise dirty-tracker through
     // interleaved swap-then-paint, not just one terminal paint
     // after multiple swaps.
-    use rdom_tui::App;
-    use rdom_tui::render::{Terminal, TestBackend};
-
-    let (dom, initial_state) = setup();
-
-    let backend = TestBackend::new(80, 24);
-    let terminal = Terminal::new(backend).unwrap();
-    let mut app =
-        App::with_backend(dom, rdom_showcase::shell::base_stylesheet(), terminal).unwrap();
-    let mut state = initial_state;
-    state.attach_sheet(&mut app);
+    let (mut app, handles) = showcase_at("/", 80, 24);
     for idx in [1usize, 2, 0, 2, 1] {
-        mount_demo(&mut state, app.dom_mut(), idx);
-        state.attach_sheet(&mut app);
+        app.navigate(&demo_href(idx)).unwrap();
+        assert_eq!(shown_demo(app.dom(), handles), Some(idx));
         app.advance(0).unwrap();
         assert_eq!(
             app.style_sheets().len(),
@@ -218,12 +219,12 @@ fn swap_renders_clean_at_full_viewport() {
 //
 // These tests fire synthetic `click` events through
 // `Dom::dispatch_event` against a showcase wired the way `main::run`
-// wires it (build_shell + wire_sidebar_click) and assert the click
+// wires it (`assemble`) and assert the click
 // path actually swaps the mounted demo. The ARIA tree built-in
 // (`runtime::builtins::tree`) routes BOTH pointer and keyboard
 // activation through a bubbling `click` on the active treeitem, so a
 // dispatched click is exactly the activation signal `wire_sidebar_click`
-// must turn into a mount. Keyboard navigation itself (arrows / Enter /
+// must turn into a navigation. Keyboard navigation itself (arrows / Enter /
 // Space + the active-descendant cursor) is owned by the built-in and
 // exercised end-to-end against a real `App` in `keyboard_nav.rs`,
 // where its keydown listeners are actually installed.
@@ -248,29 +249,32 @@ fn find_li_for_demo(dom: &TuiDom, sidebar: NodeId, demo_idx: usize) -> NodeId {
     panic!("no <li> for demo idx {demo_idx} ({target_slug}) in sidebar");
 }
 
-/// Build a fully wired showcase: shell + listeners + initial mount
-/// of demo 0. Returns (dom, state-handle, sidebar-id).
-fn wired_setup() -> (TuiDom, Rc<RefCell<ShowcaseState>>, NodeId) {
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let state = Rc::new(RefCell::new(ShowcaseState::from_handles(&handles)));
-    mount_demo(&mut state.borrow_mut(), &mut dom, 0);
-    wire_sidebar_click(&mut dom, handles.sidebar, Rc::clone(&state));
-    (dom, state, handles.sidebar)
+/// The showcase as the binary runs it, at demo 0. Returns (app, handles,
+/// sidebar-id).
+fn wired_setup() -> (App<TestBackend>, ShellHandles, NodeId) {
+    let (app, handles) = showcase_at("/", 80, 24);
+    (app, handles, handles.sidebar)
+}
+
+/// Dispatch a `click` at `target`, and let what it started run.
+fn click(app: &mut App<TestBackend>, target: NodeId) {
+    app.dom_mut()
+        .dispatch_event(target, &mut Event::new("click"))
+        .unwrap();
+    app.advance(0).unwrap();
 }
 
 #[test]
 fn click_on_li_mounts_that_demo() {
-    let (mut dom, state, sidebar) = wired_setup();
-    assert_eq!(state.borrow().current_idx, 0);
+    let (mut app, handles, sidebar) = wired_setup();
+    assert_eq!(shown_demo(app.dom(), handles), Some(0));
 
-    let target_li = find_li_for_demo(&dom, sidebar, 2);
-    let mut click = Event::new("click");
-    dom.dispatch_event(target_li, &mut click).unwrap();
+    let target_li = find_li_for_demo(app.dom(), sidebar, 2);
+    click(&mut app, target_li);
 
     assert_eq!(
-        state.borrow().current_idx,
-        2,
+        shown_demo(app.dom(), handles),
+        Some(2),
         "clicking demo 2's <li> mounts demo 2"
     );
 }
@@ -280,19 +284,19 @@ fn click_on_text_inside_li_bubbles_up_and_mounts() {
     // The click target is usually the text node inside the <li>,
     // not the <li> itself — the ancestor walk has to find the
     // <li> with data-demo-slug.
-    let (mut dom, state, sidebar) = wired_setup();
-    let target_li = find_li_for_demo(&dom, sidebar, 1);
-    let text_node = dom
+    let (mut app, handles, sidebar) = wired_setup();
+    let target_li = find_li_for_demo(app.dom(), sidebar, 1);
+    let text_node = app
+        .dom()
         .node(target_li)
         .child_nodes()
         .next()
         .expect("<li> has a text child")
         .id();
 
-    let mut click = Event::new("click");
-    dom.dispatch_event(text_node, &mut click).unwrap();
+    click(&mut app, text_node);
 
-    assert_eq!(state.borrow().current_idx, 1);
+    assert_eq!(shown_demo(app.dom(), handles), Some(1));
 }
 
 #[test]
@@ -302,8 +306,8 @@ fn click_on_category_branch_does_not_mount_anything() {
     // demo swap. Only treeitems carrying `data-demo-slug` (the
     // leaves) fire `mount_demo` — a branch's ancestor walk finds no
     // slug and bails.
-    let (mut dom, state, sidebar) = wired_setup();
-    let initial = state.borrow().current_idx;
+    let (mut app, handles, sidebar) = wired_setup();
+    let initial = shown_demo(app.dom(), handles);
 
     // Find the first branch treeitem (has aria-expanded, no slug).
     let mut stack = vec![sidebar];
@@ -311,7 +315,7 @@ fn click_on_category_branch_does_not_mount_anything() {
         let id = stack
             .pop()
             .expect("sidebar has a branch treeitem somewhere");
-        let node = dom.node(id);
+        let node = app.dom().node(id);
         if node.get_attribute("role") == Some("treeitem")
             && node.has_attribute("aria-expanded")
             && node.get_attribute("data-demo-slug").is_none()
@@ -323,11 +327,10 @@ fn click_on_category_branch_does_not_mount_anything() {
         }
     };
 
-    let mut click = Event::new("click");
-    dom.dispatch_event(branch, &mut click).unwrap();
+    click(&mut app, branch);
 
     assert_eq!(
-        state.borrow().current_idx,
+        shown_demo(app.dom(), handles),
         initial,
         "clicking a category branch must not change the mounted demo"
     );
@@ -340,9 +343,10 @@ fn source_disclosure_populates_on_mount() {
     // M7 D1 (refactored): <details class="source-disclosure"> in
     // <main> holds the active demo's MARKUP + CSS as two labeled
     // <pre> blocks. UA's <details> handles open/close.
-    let (dom, state, _sidebar) = wired_setup();
-    let disclosure = state.borrow().source_disclosure_id;
-    let pres: Vec<_> = dom
+    let (app, handles, _sidebar) = wired_setup();
+    let disclosure = handles.source_disclosure;
+    let pres: Vec<_> = app
+        .dom()
         .node(disclosure)
         .child_nodes()
         .filter(|n| n.tag_name() == Some("pre"))
@@ -354,7 +358,8 @@ fn source_disclosure_populates_on_mount() {
     );
     // Summary stays put across remounts — UA's open-state, focus,
     // and click handler all attach to it.
-    let summary = dom
+    let summary = app
+        .dom()
         .node(disclosure)
         .child_nodes()
         .find(|n| n.tag_name() == Some("summary"));
@@ -363,14 +368,14 @@ fn source_disclosure_populates_on_mount() {
 
 #[test]
 fn source_disclosure_swaps_content_when_demo_changes() {
-    let (mut dom, state, _sidebar) = wired_setup();
-    let disclosure = state.borrow().source_disclosure_id;
+    let (mut app, handles, _sidebar) = wired_setup();
+    let disclosure = handles.source_disclosure;
 
-    let pre_text_before = first_pre_text(&dom, disclosure);
+    let pre_text_before = first_pre_text(app.dom(), disclosure);
 
-    mount_demo(&mut state.borrow_mut(), &mut dom, 2);
+    app.navigate(&demo_href(2)).unwrap();
 
-    let pre_text_after = first_pre_text(&dom, disclosure);
+    let pre_text_after = first_pre_text(app.dom(), disclosure);
     assert_ne!(
         pre_text_before, pre_text_after,
         "source disclosure body rebuilt with the new demo's markup"
@@ -382,18 +387,20 @@ fn source_disclosure_summary_persists_across_demo_switches() {
     // Switching demos rebuilds the disclosure body but MUST keep
     // the <summary> intact so the UA's open-state and click
     // handler keep working.
-    let (mut dom, state, _sidebar) = wired_setup();
-    let disclosure = state.borrow().source_disclosure_id;
+    let (mut app, handles, _sidebar) = wired_setup();
+    let disclosure = handles.source_disclosure;
 
-    let summary_before = dom
+    let summary_before = app
+        .dom()
         .node(disclosure)
         .child_nodes()
         .find(|n| n.tag_name() == Some("summary"))
         .map(|n| n.id());
 
     for idx in [1usize, 2, 0] {
-        mount_demo(&mut state.borrow_mut(), &mut dom, idx);
-        let summary_after = dom
+        app.navigate(&demo_href(idx)).unwrap();
+        let summary_after = app
+            .dom()
             .node(disclosure)
             .child_nodes()
             .find(|n| n.tag_name() == Some("summary"))

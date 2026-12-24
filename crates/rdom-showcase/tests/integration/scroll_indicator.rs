@@ -7,8 +7,7 @@
 //! "Row N/M — P%".
 
 use rdom_showcase::{
-    ShellHandles, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet,
-    wire_scroll_indicator,
+    ShellHandles, build_shell, mount_demo, shell::base_stylesheet, wire_scroll_indicator,
 };
 use rdom_tui::render::{Terminal, TestBackend};
 use rdom_tui::{App, NodeId, TuiAccessorsMut, TuiDom};
@@ -16,8 +15,7 @@ use rdom_tui::{App, NodeId, TuiAccessorsMut, TuiDom};
 fn make_app() -> (App<TestBackend>, ShellHandles) {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
+    mount_demo(handles, &mut dom, 0);
     wire_scroll_indicator(&mut dom, handles.main, handles.status_bar_hints);
 
     let backend = TestBackend::new(80, 24);
@@ -116,9 +114,7 @@ fn mount_demo_replaces_stale_scroll_info_with_default_hints() {
     );
 
     // Switch to a different demo. Scroll info clears; hints return.
-    let mut state = ShowcaseState::from_handles(&handles);
-    state.current_idx = 0; // setup() already mounted demo 0
-    mount_demo(&mut state, app.dom_mut(), 1);
+    mount_demo(handles, app.dom_mut(), 1);
 
     let after_swap = indicator_text(app.dom(), handles.status_bar);
     assert!(

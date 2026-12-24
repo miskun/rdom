@@ -7,7 +7,7 @@
 //! sidebar stays at its declared 28-cell width, header at 3 cells
 //! tall, the main panel flexes to fill the rest at every size.
 
-use rdom_showcase::{ShowcaseState, build_shell, mount_demo, shell::base_stylesheet};
+use rdom_showcase::{build_shell, mount_demo, shell::base_stylesheet};
 use rdom_tui::render::{Rect, Terminal, TestBackend};
 use rdom_tui::{App, TuiDom};
 
@@ -18,8 +18,7 @@ fn make_app(viewport: Rect) -> App<TestBackend> {
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
 
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
+    mount_demo(handles, &mut dom, 0);
 
     let backend = TestBackend::new(viewport.width, viewport.height);
     let terminal = Terminal::new(backend).unwrap();

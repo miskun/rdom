@@ -6,17 +6,18 @@
 //! ("the input is focused but I can't type"). The `App` now seeds inserted
 //! controls at its next boundary (`INPUT-SEED-ON-INSERT-1`), and the focus
 //! path seeds one focused before then (`input::ensure_seeded`) — which is
-//! what the demo's `autofocus` Name input relies on, since `mount_demo`
-//! focuses it right after inserting it.
+//! what the demo's `autofocus` Name input relies on, since the navigation
+//! focuses it right after its demo was inserted.
 
 use crossterm::event::{
     Event as CtEvent, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers,
 };
-use rdom_showcase::{DEMOS, ShowcaseState, build_shell, mount_demo, shell::base_stylesheet};
 use rdom_tui::node::TuiNodeExt;
-use rdom_tui::render::{Terminal, TestBackend};
+use rdom_tui::render::TestBackend;
 use rdom_tui::runtime::app::App;
 use rdom_tui::{NodeId, TuiDom};
+
+use crate::common::showcase_at;
 
 fn key(code: KeyCode) -> CtEvent {
     CtEvent::Key(KeyEvent {
@@ -56,25 +57,12 @@ fn find_by_class(dom: &TuiDom, id: NodeId, class: &str) -> Option<NodeId> {
     None
 }
 
-/// Build the showcase, switch to Tab Form, in a `w×h` viewport. Returns the
-/// app plus the first `<input>` and the `.view-content` scroll pane.
+/// The showcase, switched from the first demo to Tab Form, in a `w×h`
+/// viewport. Returns the app plus the first `<input>` and the
+/// `.view-content` scroll pane.
 fn tab_form_app(w: u16, h: u16) -> (App<TestBackend>, NodeId, NodeId) {
-    let idx = DEMOS
-        .iter()
-        .position(|d| d.slug() == "forms/tab-form")
-        .expect("tab-form demo registered");
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    mount_demo(&mut state, &mut dom, 0);
-
-    let terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
-    let mut app = App::with_backend(dom, base_stylesheet(), terminal).unwrap();
-    for demo in DEMOS {
-        app.push_stylesheet(demo.stylesheet());
-    }
-    app.draw_if_dirty().unwrap();
-    mount_demo(&mut state, app.dom_mut(), idx);
+    let (mut app, _) = showcase_at("/", w, h);
+    app.navigate("/forms/tab-form").unwrap();
     app.draw_if_dirty().unwrap();
 
     let input = find_by_tag(app.dom(), app.dom().root(), "input").expect("input");
@@ -84,29 +72,9 @@ fn tab_form_app(w: u16, h: u16) -> (App<TestBackend>, NodeId, NodeId) {
 
 #[test]
 fn switched_in_tab_form_input_accepts_typed_text() {
-    let idx = DEMOS
-        .iter()
-        .position(|d| d.slug() == "forms/tab-form")
-        .expect("tab-form demo registered");
-    let mut dom: TuiDom = TuiDom::new();
-    let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
-    // Launch on the first demo…
-    mount_demo(&mut state, &mut dom, 0);
-
-    let backend = TestBackend::new(123, 26);
-    let terminal = Terminal::new(backend).unwrap();
-    let mut app = App::with_backend(dom, base_stylesheet(), terminal).unwrap();
-    for demo in DEMOS {
-        app.push_stylesheet(demo.stylesheet());
-    }
-    app.draw_if_dirty().unwrap();
-
-    // …then SWITCH to Tab Form (inputs mounted after `App::build`'s seed pass).
-    mount_demo(&mut state, app.dom_mut(), idx);
-    app.draw_if_dirty().unwrap();
-
-    let input = find_by_tag(app.dom(), app.dom().root(), "input").expect("tab-form input");
+    // Launch on the first demo, then SWITCH to Tab Form (inputs mounted after
+    // `App::build`'s seed pass).
+    let (mut app, input, _pane) = tab_form_app(123, 26);
 
     // The switch autofocuses the Name input (SHOWCASE-TAB-FORM-AUTOFOCUS-1);
     // the loop only Tabs if focus is elsewhere.

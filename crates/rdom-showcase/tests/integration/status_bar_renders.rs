@@ -54,18 +54,17 @@ fn status_bar_hints_with_flex_row_demo_mounted_using_real_app() {
     // missing between key and label spans. If my other tests
     // pass but this one fails, the difference is the
     // app-pipeline path vs. the manual cascade+layout path.
-    use rdom_showcase::{DEMOS, ShowcaseState, mount_demo};
+    use rdom_showcase::{DEMOS, mount_demo};
     use rdom_tui::App;
     use rdom_tui::render::{Terminal, TestBackend};
 
     let mut dom: TuiDom = TuiDom::new();
     let handles = build_shell(&mut dom);
-    let mut state = ShowcaseState::from_handles(&handles);
     let flex_row_idx = DEMOS
         .iter()
         .position(|d| d.slug() == "layout/flex-row")
         .expect("flex-row demo registered");
-    mount_demo(&mut state, &mut dom, flex_row_idx);
+    mount_demo(handles, &mut dom, flex_row_idx);
 
     let backend = TestBackend::new(123, 26);
     let terminal = Terminal::new(backend).unwrap();
