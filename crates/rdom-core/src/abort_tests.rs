@@ -310,3 +310,21 @@ fn a_wait_on_any_ends_with_its_source() {
         Poll::Ready(Err(AbortError::Aborted))
     );
 }
+
+/// A signal of the whole app beside one of each request: what a request's
+/// abort ended is not kept until the app ends.
+#[test]
+fn an_aborted_dependent_leaves_nothing_on_its_other_sources() {
+    let (app, request) = (AbortController::new(), AbortController::new());
+    let ran = Log::default();
+    {
+        let either = AbortSignal::any([app.signal(), request.signal()]);
+        log(&either, &ran, "ended");
+    }
+    assert_eq!(app.state.kept.borrow().len(), 1);
+    request.abort();
+    assert!(app.state.kept.borrow().is_empty());
+    assert!(app.state.dependents.borrow().is_empty());
+    app.abort();
+    assert_eq!(*ran.borrow(), ["ended"]);
+}

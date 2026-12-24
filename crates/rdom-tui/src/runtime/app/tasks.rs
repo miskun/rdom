@@ -4,11 +4,34 @@
 
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use super::App;
 use crate::render::backend::Backend;
+
+/// Ends a wait of [`App::wait_until`]. Its own, not `Thread::unpark`: code of
+/// the app that blocks this thread would use that up.
+#[derive(Default)]
+struct Woke {
+    set: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl Woke {
+    fn set(&self) {
+        *self.set.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.changed.notify_one();
+    }
+
+    /// Until it was set since the last wait, or `end`.
+    fn wait(&self, end: Instant) {
+        let left = end.saturating_duration_since(Instant::now());
+        let set = self.set.lock().unwrap_or_else(|e| e.into_inner());
+        let waited = self.changed.wait_timeout_while(set, left, |set| !*set);
+        *waited.unwrap_or_else(|e| e.into_inner()).0 = false;
+    }
+}
 
 impl<B: Backend> App<B> {
     /// Code of the app has run, as a task in HTML's sense: run its microtasks
@@ -71,11 +94,12 @@ impl<B: Backend> App<B> {
         limit: Duration,
         mut done: impl FnMut(&Self) -> bool,
     ) -> io::Result<bool> {
-        let thread = std::thread::current();
-        let wake = self
-            .shared
-            .set_wake(Some(Arc::new(move || thread.unpark())));
+        let woken = Arc::new(Woke::default());
+        let w = woken.clone();
+        let wake = self.shared.set_wake(Some(Arc::new(move || w.set())));
         let ends = Instant::now() + limit;
+        // When the next tick is due, however often a wake comes before.
+        let mut due = None;
         let answer = loop {
             if let Err(e) = self.round() {
                 break Err(e);
@@ -87,17 +111,19 @@ impl<B: Backend> App<B> {
             if now >= ends {
                 break Ok(false);
             }
-            if self.scheduler.borrow().has_ready_work() {
-                continue;
+            let until = if self.virtual_clock {
+                ends
+            } else {
+                let next = now + self.compute_poll_timeout();
+                let next = due.map_or(next, |d| next.min(d));
+                due = Some(next);
+                next.min(ends)
+            };
+            if !self.scheduler.borrow().has_ready_work() {
+                woken.wait(until);
             }
-            let left = ends - now;
-            if self.virtual_clock {
-                std::thread::park_timeout(left);
-                continue;
-            }
-            let wait = self.compute_poll_timeout();
-            std::thread::park_timeout(wait.min(left));
-            if now.elapsed() >= wait {
+            if due.is_some_and(|d| d <= Instant::now()) {
+                due = None;
                 self.tick();
             }
         };
@@ -110,7 +136,7 @@ impl<B: Backend> App<B> {
         if self.virtual_clock {
             return self.advance(0);
         }
-        self.pump_scheduler();
+        self.pump_scheduler(true);
         self.service_autoscroll();
         self.drain_handle_injections();
         self.drain_handle_signals();

@@ -17,6 +17,9 @@ impl<A: CaptureApp> Session<A> {
     /// [`advance`](Self::advance). [`Change::pending_tasks`] says how many
     /// are left: none, or the limit passed.
     ///
+    /// A [`fork`](Self::fork) and a variant wait again, as long as it takes
+    /// them; tasks that never end take the whole limit each time.
+    ///
     /// It counts tasks only (`TuiTimers::spawn`): a thread that hands its
     /// result over with `AppHandle::inject` is not known here.
     pub fn settle(&mut self, limit_ms: u64) -> Result<Change, SessionError> {

@@ -217,6 +217,46 @@ fn a_tick_comes_in_time_while_wakes_do() {
     other.join().unwrap();
 }
 
+/// However often a thread asks, a frame is drawn as often as the screen shows
+/// one; the last is not left out.
+#[test]
+fn a_storm_of_redraws_is_drawn_at_the_frame_rate() {
+    let mut l = live(|_| {});
+    let drawn = Rc::new(Cell::new(0));
+    let root = l.root();
+    let canvas = l.app.dom_mut().create_element("canvas");
+    l.app
+        .dom_mut()
+        .set_attribute(canvas, "style", "width: 4; height: 1")
+        .unwrap();
+    l.app.dom_mut().append_child(root, canvas).unwrap();
+    let d = drawn.clone();
+    crate::runtime::builtins::canvas::set_paint(l.app.dom_mut(), canvas, move |_, _| {
+        d.set(d.get() + 1);
+    });
+    crate::cssom::seed_inline_styles(l.app.dom_mut());
+    let handle = l.app.handle();
+    let other = std::thread::spawn(move || {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(300) {
+            handle.request_redraw();
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        // Long enough for the last of them.
+        std::thread::sleep(Duration::from_millis(60));
+        handle.quit();
+    });
+    let frames = l.run().as_millis() / 16 + 2;
+    other.join().unwrap();
+    assert!((3..=frames).contains(&drawn.get()), "{}", drawn.get());
+    assert!(
+        !l.app
+            .shared
+            .redraw_requested
+            .load(std::sync::atomic::Ordering::Relaxed)
+    );
+}
+
 /// An idle app with tasks that wait does nothing at all until a tick.
 #[test]
 fn waiting_tasks_cost_no_rounds() {

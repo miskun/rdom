@@ -308,21 +308,29 @@ fn wakes_that_race_with_turns_lose_nothing() {
     assert_eq!(sum.get(), 4 * (EACH * (EACH - 1) / 2));
 }
 
+/// What a recorder wrote.
+#[derive(Clone, Default)]
+struct File(Arc<Mutex<Vec<u8>>>);
+impl std::io::Write for File {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl File {
+    fn marked(&self) -> bool {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).contains("unreplayable")
+    }
+}
+
 /// Rule 7: a recording cannot replay a wake by another thread, and can one by
 /// a callback.
 #[test]
 fn only_a_wake_by_another_thread_marks_a_recording() {
-    #[derive(Clone, Default)]
-    struct File(Arc<Mutex<Vec<u8>>>);
-    impl std::io::Write for File {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
     let file = File::default();
     let gates = [Gate::default(), Gate::default()];
     let g = gates.clone();
@@ -336,15 +344,14 @@ fn only_a_wake_by_another_thread_marks_a_recording() {
     let recorder = crate::runtime::record::Recorder::new(file.clone());
     let mut app = app.with_recorder(recorder);
     click(&mut app, button);
-    let marked = || String::from_utf8_lossy(&file.0.lock().unwrap()).contains("unreplayable");
     gates[0].open();
     app.advance(0).unwrap();
-    assert!(!marked());
+    assert!(!file.marked());
     let last = gates[1].clone();
     std::thread::spawn(move || last.open()).join().unwrap();
     app.advance(0).unwrap();
     assert_eq!(app.pending_tasks(), 0);
-    assert!(marked());
+    assert!(file.marked());
 }
 
 // ── The DOM ─────────────────────────────────────────────────────────
@@ -787,4 +794,113 @@ fn wait_until_runs_timers_on_the_wall_clock() {
     press(&mut app, button);
     let late = |app: &App<TestBackend>| app.dom().has_class(button, "late");
     assert!(app.wait_until(LONG, late).unwrap());
+}
+
+/// Code of the app may block its thread, and take the thread's wake with it
+/// (`thread::park`, `mpsc::Receiver::recv`): what is waited for is not late.
+#[test]
+fn wait_until_sees_a_call_whose_wake_another_wait_took() {
+    let (mut app, _) = page(|_| {});
+    let (handle, got) = (app.handle(), Rc::new(Cell::new(false)));
+    let arrived = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut asked = false;
+    let start = Instant::now();
+    let there = app.wait_until(LONG, |_| {
+        if !std::mem::replace(&mut asked, true) {
+            let (handle, arrived) = (handle.clone(), arrived.clone());
+            let other = std::thread::spawn(move || {
+                handle.inject(move |_| arrived.store(true, std::sync::atomic::Ordering::Relaxed));
+            });
+            other.join().unwrap();
+            std::thread::park_timeout(Duration::ZERO);
+        }
+        got.set(arrived.load(std::sync::atomic::Ordering::Relaxed));
+        got.get()
+    });
+    assert!(there.unwrap());
+    assert!(start.elapsed() < LONG);
+}
+
+/// Work that is always ready puts no tick off.
+#[test]
+fn wait_until_ticks_beside_a_busy_task() {
+    let ticked = Rc::new(Cell::new(false));
+    let t = ticked.clone();
+    let mut app = App::with_backend(
+        TuiDom::new(),
+        Stylesheet::new(),
+        Terminal::new(TestBackend::new(20, 4)).unwrap(),
+    )
+    .unwrap()
+    .with_tick_handler(move |_| {
+        t.set(true);
+        crate::runtime::app::ControlFlow::Continue
+    });
+    app.handle().inject(|ctx| {
+        ctx.spawn(async |_| {
+            std::future::poll_fn(|cx| {
+                cx.waker().wake_by_ref();
+                Poll::<()>::Pending
+            })
+            .await
+        })
+    });
+    assert!(
+        app.wait_until(Duration::from_secs(5), |_| ticked.get())
+            .unwrap()
+    );
+}
+
+/// The others that were woken with it have their turn still.
+#[test]
+fn a_panic_in_a_task_keeps_the_turns_of_the_others() {
+    let gate = Gate::default();
+    let g = gate.clone();
+    let (mut app, button) = page(move |ctx| {
+        for first in [true, false] {
+            let g = g.clone();
+            ctx.spawn(async move |_| {
+                g.wait().await;
+                assert!(!first, "a bug");
+            });
+        }
+    });
+    click(&mut app, button);
+    std::thread::spawn(move || gate.open()).join().unwrap();
+    assert!(catch_unwind(AssertUnwindSafe(|| app.advance(0))).is_err());
+    app.advance(0).unwrap();
+    assert_eq!(app.pending_tasks(), 0);
+}
+
+/// Also when the task was to go on anyway: what it finds is the thread's.
+#[test]
+fn a_thread_s_wake_of_a_task_that_is_queued_counts_too() {
+    let waker: Arc<Mutex<Option<Waker>>> = Arc::default();
+    let w = waker.clone();
+    let (app, button) = spawning(move || {
+        let w = w.clone();
+        async move |_| {
+            let mut turns = 0;
+            std::future::poll_fn(|cx| {
+                turns += 1;
+                *w.lock().unwrap() = Some(cx.waker().clone());
+                cx.waker().wake_by_ref();
+                if turns == 3 {
+                    Poll::Ready(())
+                } else {
+                    Poll::Pending
+                }
+            })
+            .await
+        }
+    });
+    let file = File::default();
+    let recorder = crate::runtime::record::Recorder::new(file.clone());
+    let mut app = app.with_recorder(recorder);
+    press(&mut app, button);
+    assert!(!file.marked());
+    let waker = waker.lock().unwrap().take().unwrap();
+    std::thread::spawn(move || waker.wake()).join().unwrap();
+    app.advance(0).unwrap();
+    assert!(file.marked());
 }

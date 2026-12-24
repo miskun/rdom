@@ -57,7 +57,7 @@ std::thread::spawn(move || {
   returns nothing: a result goes to the DOM or through a channel.
 - **`DomHandle::with(|ctx| …)`** gives a `TimerCtx`, the DOM and the timers, between two waits. The borrow cannot be held
   across an `.await`, so nobody holds a DOM that changed meanwhile. `try_with` answers an error where `with` panics:
-  outside a turn of the task, and inside another `with`.
+  outside a turn of a task, and inside another `with`.
 - **`app_handle()`** on the same three contexts. Today a listener added before the `App` exists has no way to one.
 - **`AbortSignal`** (rdom-core, no runtime needed): `reason()`, `on_abort(FnOnce())`, `any([…])`, and
   `until_aborted(future) -> Result<T, AbortError>`, which drops the future when the signal fires. That is what `fetch`
@@ -77,7 +77,8 @@ on the web. It becomes a recipe. `tokio::time::sleep` works too, but not on a te
    checkpoint after it. Woken during its own turn: the loop's next round, so a future that yields in a loop cannot
    freeze the app.
 3. **The loop wakes at once** for a task, `inject`, `request_redraw` and `quit`, through the pipe that finished image
-   tiles use (Unix). Elsewhere the tick rate still bounds it. Such a wake is not a tick.
+   tiles use (Unix). Elsewhere the tick rate still bounds it. Such a wake is not a tick, and draws at most one frame per
+   animation frame.
 4. **An element that went away cancels nothing**, as on the web. Its `NodeId` is an error, never another element.
 5. **A panic in a task is a panic in a listener:** the terminal is restored and `App::run` unwinds. A failure is a
    `Result` the app handles, so there is no `unhandledrejection`.
@@ -119,7 +120,8 @@ the dependency's source finds them.
   "cancelled" flag checked by hand; a `NodeId` used after a wait without handling that it is gone.
 - **The item's own docs lead there**: `spawn`, `inject`, `app_handle`, `with_tick_handler`, `set_interval` and `AbortSignal` each say
   when to use another one, and link the chapter. An agent often sees only these.
-- **One runnable example** in rdom-tui, `background_work`: a search with loading, error and cancel, on threads only.
+- **One runnable example** in rdom-tui, `background_work`: a search with loading, error and cancel over an async
+  service, and a thread that hands its result over.
 - **Everything we ship uses it.** Every example, demo, README snippet and integration test that waits for something does it
   the way the table says; one with nothing to wait for stays plain. Unit tests of the loop, the timers and the wake keep
   using the parts directly, as those are what they test. Found on 2026-12-24, to change with the phase that makes it
@@ -146,6 +148,11 @@ wake after the task ended, and after the App did; `spawn` inside a turn; `with` 
 `with` dispatched to; a handle kept past its task; `with` in a `Drop` while leaving; a panic in a turn, and in a `Drop`
 after one; an abort during its own `on_abort`; a task that aborts itself; `any` of signals already aborted; a future that
 always yields, while keys arrive; two Apps on one thread; a suspend during a wait.
+
+**Found in review (2026-12-24), each with a test:** `wait_until` parked on the thread's own wake, which app code that
+blocks uses up; a panic in one task lost the turns of the others woken with it; an aborted `any` stayed on its other
+sources; a thread's wake of a task already queued was not marked in a recording; a storm of redraws drew every one;
+`wait_until` held ticks back beside a busy task.
 
 ## Phases
 
