@@ -49,8 +49,6 @@
 //! `TuiAccessorsMut::set_indeterminate`. Activation clears it with the
 //! flip and a canceled click restores both (HTML §4.10.5.1.15).
 
-use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-
 use rdom_core::{ListenerOptions, NodeId};
 
 use crate::{TuiDom, TuiEvent};
@@ -134,15 +132,7 @@ pub fn install(dom: &mut TuiDom) {
         if key.key != " " {
             return;
         }
-        let fake_mouse = MouseEvent {
-            kind: MouseEventKind::Up(MouseButton::Left),
-            column: 0,
-            row: 0,
-            modifiers: KeyModifiers::empty(),
-        };
-        let mut click = TuiEvent::click(fake_mouse);
-        click.event = click.event.clone().with_synthetic(true);
-        crate::tui_event::dispatch_to_live(ctx.dom, focused, &mut click);
+        super::synthetic_click(ctx.dom, focused);
     })
     .expect("toggle space listener install");
 

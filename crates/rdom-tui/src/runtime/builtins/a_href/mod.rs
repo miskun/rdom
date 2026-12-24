@@ -16,6 +16,8 @@
 //!    listener that filters `<a[href]>` targets and calls
 //!    `preventDefault` before this default runs.
 //!
+//! Enter on a focused link is a click on it.
+//!
 //! ## Why a root listener (not per-element setup)
 //!
 //! Browsers don't install a listener on each `<a>`. They have
@@ -74,6 +76,35 @@ pub fn install(dom: &mut TuiDom, opener: SharedOpener) {
         // Internal schemes: no-op. Apps route themselves.
     })
     .expect("root click listener install");
+
+    // Enter follows the focused link, as in browsers. Space does not: it
+    // scrolls.
+    dom.add_event_listener(root, "keydown", ListenerOptions::default(), |ctx| {
+        if ctx.event.default_prevented() {
+            return;
+        }
+        let Some(key) = ctx.event.detail.as_keyboard() else {
+            return;
+        };
+        let modified = key.modifiers.ctrl || key.modifiers.alt || key.modifiers.meta;
+        if key.key != "Enter" || modified || key.repeat {
+            return;
+        }
+        let Some(focused) = ctx.dom.focused() else {
+            return;
+        };
+        let node = ctx.dom.node(focused);
+        if node.tag_name() != Some("a") || !node.has_attribute("href") {
+            return;
+        }
+        // In an editing host Enter is a line break.
+        if crate::node::nearest_editable_ancestor(ctx.dom, focused).is_some() {
+            return;
+        }
+        super::synthetic_click(ctx.dom, focused);
+        ctx.event.prevent_default();
+    })
+    .expect("root keydown listener install");
 }
 
 /// Walk up from `id` (inclusive) to the nearest `<a>` element

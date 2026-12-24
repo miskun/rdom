@@ -616,4 +616,54 @@ mod tests {
         let out = bytes(&b);
         assert!(out.ends_with(b"\x1b]8;;\x1b\\"));
     }
+
+    /// An `href` is data from anywhere. A control character in it ends the
+    /// OSC 8 string early, and what follows would be the terminal's to
+    /// obey. The OSC 8 specification allows bytes 32–126 only; the rest is
+    /// percent-encoded, tabs and newlines dropped, as the URL parser does
+    /// (URL Standard §4.4).
+    #[test]
+    fn a_link_cannot_carry_control_characters_to_the_terminal() {
+        use crate::render::Buffer;
+        for (href, sent) in [
+            (
+                "https://x/\x1b\\\x1b]52;c;cHduZWQ=\x07",
+                "https://x/%1B\\%1B]52;c;cHduZWQ=%07",
+            ),
+            ("https://x/\x1b[2J", "https://x/%1B[2J"),
+            ("https://x/a\tb\r\nc", "https://x/abc"),
+            ("https://x/\u{9c}\u{7f}", "https://x/%C2%9C%7F"),
+            ("https://x/é", "https://x/%C3%A9"),
+            ("https://x/%20?a=b#c d", "https://x/%20?a=b#c d"),
+        ] {
+            let prev = Buffer::empty(Rect::new(0, 0, 4, 1));
+            let mut next = prev.clone();
+            next.set_string(0, 0, "hi", Style::new());
+            next.set_link_range(0, 0, 2, Some(href));
+            let mut b = backend();
+            b.draw(next.diff_iter(&prev)).unwrap();
+            let expected = format!("\x1b[1;1H\x1b]8;;{sent}\x1b\\hi\x1b]8;;\x1b\\");
+            assert_eq!(String::from_utf8_lossy(bytes(&b)), expected, "{href:?}");
+        }
+    }
+
+    /// `set_symbol` and `Cell::new` store what a caller (a `<canvas>`'s
+    /// paint callback, say) gives them. A symbol with a control character
+    /// in it is drawn as a blank: the cell still takes its column.
+    #[test]
+    fn a_symbol_with_a_control_character_is_a_blank() {
+        use crate::render::Buffer;
+        for symbol in ["\x1b[2J", "\n", "\t", "a\x1b]0;t\x07", "\u{9b}2J"] {
+            let mut prev = Buffer::empty(Rect::new(0, 0, 4, 1));
+            prev.set_string(0, 0, "x", Style::new());
+            let mut next = prev.clone();
+            next.set_symbol(0, 0, symbol, Style::new());
+            assert!(next.cell(0, 0).unwrap().is_blank(), "{symbol:?}");
+            assert!(crate::render::Cell::new(symbol).is_blank(), "{symbol:?}");
+            next.set_symbol(1, 0, "b", Style::new());
+            let mut b = backend();
+            b.draw(next.diff_iter(&prev)).unwrap();
+            assert_eq!(bytes(&b), b"\x1b[1;1H b", "{symbol:?}");
+        }
+    }
 }

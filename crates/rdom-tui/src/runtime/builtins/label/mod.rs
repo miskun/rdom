@@ -37,12 +37,10 @@
 //! `click` handler on the label can short-circuit the focus
 //! transfer.
 
-use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use rdom_core::{ListenerOptions, NodeId};
 
 use crate::TuiDom;
 use crate::runtime::builtins::toggle;
-use crate::tui_event::TuiEvent;
 
 /// Install the label-click default action. Called once from
 /// `App::build`.
@@ -63,6 +61,10 @@ pub fn install(dom: &mut TuiDom) {
         let Some(control) = associated_control(ctx.dom, label) else {
             return;
         };
+        // A link or another control in the label has the click to itself.
+        if super::interactive_inside(ctx.dom, target, label).is_some_and(|id| id != control) {
+            return;
+        }
         crate::runtime::focus::focus_node(ctx.dom, Some(control));
 
         // For checkbox/radio, also re-dispatch click on the
@@ -85,15 +87,7 @@ pub fn install(dom: &mut TuiDom) {
         // click from a mousedown/mouseup pair, so that flag can't
         // distinguish "user-originated" from "re-dispatched."
         if toggle::is_toggle(ctx.dom, control) && target != control {
-            let fake_mouse = MouseEvent {
-                kind: MouseEventKind::Up(MouseButton::Left),
-                column: 0,
-                row: 0,
-                modifiers: KeyModifiers::empty(),
-            };
-            let mut click = TuiEvent::click(fake_mouse);
-            click.event = click.event.clone().with_synthetic(true);
-            crate::tui_event::dispatch_to_live(ctx.dom, control, &mut click);
+            super::synthetic_click(ctx.dom, control);
         }
     })
     .expect("root label click listener install");

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
+`rdom-tui` 0.8.0 → **0.8.1**, `rdom-capture` 0.3.0 → **0.3.1**; the other crates are unchanged. Nothing breaks.
+
+### Security — `rdom-tui`
+
+- **A link's `href` can no longer send escape sequences to the terminal.** It went into the OSC 8 hyperlink as written, so an `href` from an untrusted source, with control characters in it, could end the hyperlink and have the terminal obey the rest: write the clipboard, for one. Every version that draws hyperlinks is affected; update if your app shows links it did not write. Bytes the OSC 8 specification does not allow are now percent-encoded, as the URL parser does, and tabs and newlines dropped.
+- **A cell's symbol with a control character in it is a blank.** `Buffer::set_symbol`, `set_char` and `Cell::new` stored what they were given, so a `<canvas>` paint callback that passed on untrusted text could do the same. Text drawn by layout or by `set_string` was not affected.
+
+### Fixed — `rdom-tui`
+
+- **Enter follows the focused link**, as in browsers: a `click` at the `<a href>`, then its default action. Tab reached a link, but only the mouse could follow it. An app that handles Enter on a link itself calls `prevent_default()` on the `keydown`, or handles the `click` instead.
+- **A link or a control inside a `<label>` or a `<summary>` has a click to itself**, as in HTML: following a link in a checkbox's label no longer ticks the checkbox, and one in a summary no longer opens the details.
+
+### Security — `rdom-capture`
+
+- **The text view prints no control characters** from a cell's symbol or an element's `id` and classes.
+
 ## [0.8.0] - 2026-12-24
 
 Work beside the app. `rdom-tui` 0.7.1 → **0.8.0**, `rdom-core` 0.6.2 → **0.6.3**, `rdom-capture` 0.2.1 → **0.3.0**. `rdom-style`, `rdom-css` (0.7.0) and `rdom-parser` (0.6.1) are unchanged. Existing code compiles unchanged.

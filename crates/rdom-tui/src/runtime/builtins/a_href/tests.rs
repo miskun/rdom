@@ -14,7 +14,8 @@
 use std::rc::Rc;
 
 use crossterm::event::{
-    Event as CtEvent, KeyModifiers, MouseButton, MouseEvent as CtMouseEvent, MouseEventKind,
+    Event as CtEvent, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent as CtMouseEvent,
+    MouseEventKind,
 };
 use rdom_core::{ListenerOptions, NodeId};
 
@@ -266,4 +267,153 @@ fn with_url_opener_swap_is_visible_to_already_installed_listener() {
     app.draw_if_dirty().unwrap();
     click_at(&mut app, 1, 0);
     assert_eq!(opener.opened(), vec!["https://swapped".to_string()]);
+}
+
+// ── Keyboard activation ────────────────────────────────────────────
+
+fn press(app: &mut App<TestBackend>, code: KeyCode, modifiers: KeyModifiers) {
+    app.handle_event(CtEvent::Key(KeyEvent::new(code, modifiers)));
+}
+
+/// Enter follows the focused link, as in browsers: a `click` at the link,
+/// then its default action.
+#[test]
+fn enter_on_a_focused_link_opens_it() {
+    let (mut app, opener, a) = anchor_app(Some("https://example.com"));
+    let clicks = Rc::new(std::cell::Cell::new(0));
+    let seen = clicks.clone();
+    app.dom_mut()
+        .add_event_listener(a, "click", ListenerOptions::default(), move |_| {
+            seen.set(seen.get() + 1);
+        })
+        .unwrap();
+    press(&mut app, KeyCode::Tab, KeyModifiers::empty());
+    assert_eq!(app.dom().focused(), Some(a));
+    press(&mut app, KeyCode::Enter, KeyModifiers::empty());
+    assert_eq!(clicks.get(), 1);
+    assert_eq!(opener.opened(), vec!["https://example.com".to_string()]);
+}
+
+/// Space is not a link's key (it scrolls), and neither is a shortcut
+/// with Enter in it.
+#[test]
+fn space_and_modified_enter_do_not_open_a_link() {
+    let (mut app, opener, a) = anchor_app(Some("https://example.com"));
+    app.dom_mut().set_focused(Some(a));
+    press(&mut app, KeyCode::Char(' '), KeyModifiers::empty());
+    for modifiers in [
+        KeyModifiers::CONTROL,
+        KeyModifiers::ALT,
+        KeyModifiers::SUPER,
+    ] {
+        press(&mut app, KeyCode::Enter, modifiers);
+    }
+    assert!(opener.opened().is_empty());
+}
+
+#[test]
+fn a_canceled_enter_or_click_does_not_open_a_link() {
+    for event in ["keydown", "click"] {
+        let (mut app, opener, a) = anchor_app(Some("https://example.com"));
+        app.dom_mut()
+            .add_event_listener(a, event, ListenerOptions::default(), |ctx| {
+                ctx.event.prevent_default();
+            })
+            .unwrap();
+        app.dom_mut().set_focused(Some(a));
+        press(&mut app, KeyCode::Enter, KeyModifiers::empty());
+        assert!(opener.opened().is_empty(), "{event}");
+    }
+}
+
+/// An `<a>` without `href` is not a link, whatever gave it focus.
+#[test]
+fn enter_on_an_anchor_without_href_does_nothing() {
+    let (mut app, opener, a) = anchor_app(None);
+    app.dom_mut().set_attribute(a, "tabindex", "0").unwrap();
+    app.dom_mut().set_focused(Some(a));
+    let clicked = Rc::new(std::cell::Cell::new(false));
+    let seen = clicked.clone();
+    app.dom_mut()
+        .add_event_listener(a, "click", ListenerOptions::default(), move |_| {
+            seen.set(true)
+        })
+        .unwrap();
+    press(&mut app, KeyCode::Enter, KeyModifiers::empty());
+    assert!(!clicked.get());
+    assert!(opener.opened().is_empty());
+}
+
+/// A held key does not open the link again and again.
+#[test]
+fn a_repeated_enter_opens_a_link_once() {
+    let (mut app, opener, a) = anchor_app(Some("https://example.com"));
+    app.dom_mut().set_focused(Some(a));
+    press(&mut app, KeyCode::Enter, KeyModifiers::empty());
+    for _ in 0..3 {
+        app.handle_event(CtEvent::Key(KeyEvent::new_with_kind(
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            crossterm::event::KeyEventKind::Repeat,
+        )));
+    }
+    assert_eq!(opener.opened().len(), 1);
+}
+
+/// In an editing host Enter is a line break, on a link's text too.
+#[test]
+fn enter_in_an_editable_link_does_not_open_it() {
+    let (mut app, opener, a) = anchor_app(Some("https://example.com"));
+    app.dom_mut()
+        .set_attribute(a, "contenteditable", "true")
+        .unwrap();
+    app.dom_mut().set_focused(Some(a));
+    press(&mut app, KeyCode::Enter, KeyModifiers::empty());
+    assert!(opener.opened().is_empty());
+}
+
+/// The nearest element with an activation behavior is the one activated
+/// (HTML §6.4.4): a link in a `<label>` or a `<summary>` opens, and the
+/// checkbox and the `<details>` stay as they are. By mouse and by key.
+#[test]
+fn a_link_in_a_label_or_summary_activates_only_the_link() {
+    for by_key in [false, true] {
+        for container in ["label", "summary"] {
+            let mut dom = TuiDom::new();
+            let root = dom.root();
+            let details = dom.create_element("details");
+            let outer = dom.create_element(container);
+            let a = dom.create_element("a");
+            dom.set_attribute(a, "href", "https://terms").unwrap();
+            let text = dom.create_text_node("terms");
+            dom.append_child(a, text).unwrap();
+            dom.append_child(outer, a).unwrap();
+            let check = dom.create_element("input");
+            dom.set_attribute(check, "type", "checkbox").unwrap();
+            dom.append_child(outer, check).unwrap();
+            dom.append_child(details, outer).unwrap();
+            dom.set_attribute(details, "open", "").unwrap();
+            dom.append_child(root, details).unwrap();
+            let opener = Rc::new(MemoryUrlOpener::new());
+            let sheet = Stylesheet::bare();
+            let mut app =
+                test_app(dom, sheet, Rect::new(0, 0, 30, 5)).with_url_opener(opener.clone());
+            app.draw_if_dirty().unwrap();
+            if by_key {
+                app.dom_mut().set_focused(Some(a));
+                press(&mut app, KeyCode::Enter, KeyModifiers::empty());
+            } else {
+                app.handle().inject(move |ctx| {
+                    crate::runtime::builtins::synthetic_click(ctx.dom, a);
+                });
+                app.advance(0).unwrap();
+            }
+            let case = format!("{container}, by key: {by_key}");
+            assert_eq!(opener.opened().len(), 1, "{case}");
+            let dom = app.dom();
+            assert!(!dom.node(check).has_attribute("checked"), "{case}");
+            assert_ne!(dom.focused(), Some(check), "{case}");
+            assert!(dom.node(details).has_attribute("open"), "{case}");
+        }
+    }
 }
