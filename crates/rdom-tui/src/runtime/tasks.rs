@@ -175,7 +175,7 @@ impl Drop for Turn<'_> {
 }
 
 /// See [`TuiTimers::spawn`](crate::TuiTimers::spawn).
-pub(super) fn spawn<F>(scheduler: &SharedScheduler, task: F)
+pub(super) fn spawn<F>(scheduler: &SharedScheduler, task: F) -> TaskId
 where
     F: AsyncFnOnce(DomHandle) + 'static,
 {
@@ -194,6 +194,12 @@ where
     let future = Box::pin(async move { task(page).await });
     s.tasks.live.insert(id, Task { future, waker });
     s.queue_turn(id);
+    id
+}
+
+/// The task that has its turn.
+pub(super) fn running(scheduler: &SharedScheduler) -> Option<TaskId> {
+    scheduler.borrow().shared.woken().running
 }
 
 /// Go on with the task `id` until it waits or ends. Nothing if it has ended.

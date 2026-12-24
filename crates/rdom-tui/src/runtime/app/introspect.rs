@@ -33,4 +33,16 @@ impl<B: Backend> App<B> {
             })
             .collect()
     }
+
+    /// When the caret blink next flips, on the scheduler clock.
+    #[cfg(test)]
+    pub(crate) fn caret_blink_deadline(&self) -> Option<std::time::Instant> {
+        self.prelude.caret_blink.next_deadline()
+    }
+
+    /// When the next smooth-scroll step is due, on the scheduler clock.
+    #[cfg(test)]
+    pub(crate) fn smooth_scroll_deadline(&self) -> Option<std::time::Instant> {
+        self.prelude.smooth_scroll_next
+    }
 }

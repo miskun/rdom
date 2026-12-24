@@ -6,7 +6,9 @@
 //! attribute operators and case flags, structural pseudo-classes with
 //! `:root` / `:scope`, the `:nth-*` family, logical combinations and link
 //! states, language and directionality, `:has()`; a row for step I13's
-//! `:has(:hover)` and `:has(:checked)`.
+//! `:has(:hover)` and `:has(:checked)`, and `:target`.
+
+use rdom_tui::{NodeId, TuiDom};
 
 use super::super::Tile;
 
@@ -24,10 +26,10 @@ pub const TILE: Tile = Tile {
 <div><a class="a1" data-k="ab">eq</a> <a class="a2" data-k="x ab y">word</a> <a class="a3" data-k="ab-cd">dash</a> <a class="a4" data-k="abc">pre</a> <a class="a5" data-k="cab">suf</a> <a class="a6" data-k="xaby">sub</a> <a class="a7" data-k="AB">i-flag</a> <a class="a8" type="A">type-ci</a> <a class="a9" type="A">!s-flag</a> <a class="a10" data-k="AB">!case</a></div>
 <div><span class="s1"><a>f</a><a>m</a><a>l</a></span> <span class="s2"><a>only</a></span> <span class="s3"><a>x</a><a>!only</a></span> <a class="e1"></a> <a class="e2"><!-- c --></a> <a class="e3">x</a> <a class="rt">root</a> <a class="sc">scope</a></div>
 <div><span class="n1"><a>1</a><a>2</a><a>3</a><a>4</a><a>5</a></span> <span class="n2"><a class="x">a</a><a>b</a><a class="x">c</a><a class="x">d</a><a>e</a><a class="x">f</a></span> <span class="n3"><a>1</a><a>2</a><a>3</a><a>4</a></span> <span class="n4"><a>a</a><data>b</data><a>c</a><data>d</data><a>e</a></span> <span class="n5"><a>a</a><data>b</data><a>c</a><time>d</time></span></div>
-<div><a class="l1">is</a> <a class="l2">where</a> <a class="l3">not</a> <a class="l4">!not</a> <a class="l5">not-cx</a> <a class="k1" href="#a">link</a> <a class="k2" href="#b">!visited</a> <a class="k3" href="#c">any</a> <a class="k4">!any</a> <a class="k5" href="#d">list</a></div>
+<div><a class="l1">is</a> <a class="l2">where</a> <a class="l3">not</a> <a class="l4">!not</a> <a class="l5">not-cx</a> <a class="k1" href="https://a.example/">link</a> <a class="k2" href="#b">!visited</a> <a class="k3" href="#c">any</a> <a class="k4">!any</a> <a class="k5" href="#d">list</a></div>
 <div><span lang="de-CH"><a class="g1">de</a> <a class="g2">ch</a> <a class="g3">!fr</a></span> <span dir="auto" class="h1">שלום</span> <span class="h2" style="direction: rtl">!rtl-css</span> <span class="h3" dir="rtl">rtl</span></div>
 <div><span class="x1"><a><a class="err">e</a></a>has</span> <span class="x2"><a class="sel">child</a></span> <span class="x3"><data><a class="sel">!child</a></data></span> <a class="x4">adj</a><a class="note">.</a> <a class="x5">sib</a><data>.</data><aside><a class="warn">w</a></aside> <span class="x6"><data><time class="dp">no-img</time></data></span> <span class="x7"><data class="img">!no-img</data></span></div>
-<div><span class="y1"><a>hover</a></span> <form class="y2"><input type="checkbox">chk</form></div>
+<div><span class="y1"><a>hover</a></span> <form class="y2"><input type="checkbox">chk</form> <span class="u1"><a class="u2" id="t4-u">target</a>-in</span> <a class="u3">!target</a></div>
 "##,
     css: r#"
 .acid-t4 aside, .acid-t4 form { display: inline; }
@@ -93,8 +95,17 @@ pub const TILE: Tile = Tile {
 .acid-t4 .x7:not(:has(.img)) { color: rgb(192, 0, 0); }
 .acid-t4 .y1:has(:hover) { color: rgb(0, 160, 0); }
 .acid-t4 .y2:has(:checked) { color: rgb(0, 160, 0); }
+.acid-t4 .u1:target-within { color: rgb(0, 160, 0); }
+.acid-t4 .u2:target { font-weight: bold; }
+.acid-t4 .u3:target { color: rgb(192, 0, 0); }
 "#,
     late_css: "",
     setup: None,
-    script: None,
+    script: Some(target),
 };
+
+/// What the fragment of a location names, once there.
+fn target(dom: &mut TuiDom, tile: NodeId) {
+    let target = dom.query_selector_in(tile, "#t4-u").unwrap();
+    dom.set_target(target);
+}

@@ -64,6 +64,7 @@ mod input_type;
 mod insert_adjacent;
 mod interaction_state;
 mod language;
+mod location;
 mod markup;
 mod node;
 mod node_id;
@@ -102,13 +103,14 @@ pub use error::{DomError, Result};
 pub use event::{Event, EventPhase};
 pub use event_detail::{
     AnimationDetail, EventDetail, FormEnctype, FormMethod, InputDetail, InputType, KeyboardDetail,
-    KeyboardModifiers, MouseButton, MouseDetail, SubmitDetail, ToggleDetail, ToggleState,
-    TransitionDetail,
+    KeyboardModifiers, MouseButton, MouseDetail, NavigateDetail, NavigationKey, NavigationType,
+    SubmitDetail, ToggleDetail, ToggleState, TransitionDetail,
 };
 pub use forced::ForcedState;
 pub use highlight::{Highlight, HighlightRegistry, HighlightType, HighlightsMut};
 pub use html_collection::{FormControlsCollection, HtmlCollection};
 pub use input_type::InputTypeState;
+pub use location::{Location, encode_uri_component, scheme};
 pub use markup::{VOID_ELEMENTS, is_void_element};
 pub use node::{NodeData, NodeType};
 pub use node_id::NodeId;

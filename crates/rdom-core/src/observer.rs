@@ -56,6 +56,9 @@ pub enum InteractionKind {
     /// The element being activated changed (`Dom::set_active`,
     /// `:active`).
     Active,
+    /// The element the location names changed (`Dom::set_target`,
+    /// `:target`, and `:target-within` on its ancestors).
+    Target,
     /// The element named as `prev` and `next` entered or left the top
     /// layer (`Dom::add_to_top_layer` / `remove_from_top_layer`, or its
     /// removal from the document): `:modal`, `:popover-open`, and where

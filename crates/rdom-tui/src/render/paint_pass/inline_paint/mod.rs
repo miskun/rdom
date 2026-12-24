@@ -206,7 +206,8 @@ fn paint_lines(
 
 /// Return the `href` attribute if `id` (or any ancestor) is an
 /// `<a href>`. Used by both paint paths to propagate hyperlink
-/// info from anchors to the cells painted for their text content
+/// info from anchors to the cells painted for their text content.
+/// Only one with a scheme: a terminal cannot open a location in the app
 /// — including when an anchor wraps inline descendants like
 /// `<a><b>bold</b></a>`.
 fn anchor_href_for(dom: &Dom<TuiExt>, id: NodeId) -> Option<String> {
@@ -216,7 +217,7 @@ fn anchor_href_for(dom: &Dom<TuiExt>, id: NodeId) -> Option<String> {
         if node.tag_name() == Some("a")
             && let Some(href) = node.get_attribute("href")
         {
-            return Some(href.to_string());
+            return rdom_core::scheme(href).map(|_| href.to_string());
         }
         cur = node.parent_node().map(|p| p.id());
     }

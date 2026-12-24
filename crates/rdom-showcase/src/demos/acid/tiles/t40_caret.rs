@@ -19,7 +19,7 @@ pub const TILE: Tile = Tile {
     h: 2,
     markup: r##"
 <div class="cr"><input class="f1" value="ab"><input class="f2" value="ab"><input class="f3" value="ab"></div>
-<div class="pt"><a href="#x">link</a> <span class="gr">grab</span></div>
+<div class="pt"><a href="https://x.example/">link</a> <span class="gr">grab</span></div>
 "##,
     css: r#"
 .acid-t40 .cr { display: flex; gap: 1; }

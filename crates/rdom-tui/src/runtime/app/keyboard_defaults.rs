@@ -86,6 +86,8 @@ impl<B: Backend> App<B> {
                 // Their restyles (focus, text, attributes) are tracker
                 // roots; the selection and the text feed layout.
                 self.redraw.note(Redraw::Layout);
+            } else if try_handle_navigation_key(&mut self.dom, key) {
+                self.redraw.note(Redraw::Layout);
             } else if crate::runtime::scrollbar::handle_scroll_key(&mut self.dom, key) {
                 // A scroll key moves scroll offsets only: the scrolled
                 // boxes move, nothing is laid out.
@@ -118,6 +120,19 @@ impl<B: Backend> App<B> {
         // selection — the dirty tracker recorded; the next frame reads
         // it (frame prelude stage 9, `P7G-OFF-EVENT-PAINT-1`).
     }
+}
+
+/// Alt+Left and Alt+Right: back and forward, as in browsers. Not consumed
+/// where there is no entry to go to.
+fn try_handle_navigation_key(dom: &mut TuiDom, key: KeyEvent) -> bool {
+    use crate::runtime::navigation::{NavigationError, steps};
+    let by = match key.code {
+        KeyCode::Left => -1,
+        KeyCode::Right => 1,
+        _ => return false,
+    };
+    key.modifiers == KeyModifiers::ALT
+        && steps::step(dom, by, true) != Err(NavigationError::NoEntry)
 }
 
 /// Try to consume `key` as a clipboard shortcut (Ctrl-C / Ctrl-X /

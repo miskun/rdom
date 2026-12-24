@@ -30,9 +30,10 @@
 //! Stylesheets live on [`App`](crate::App), not [`TuiDom`], because
 //! they're an App-lifecycle concept. See `App::style_sheets()`.
 
-use rdom_core::NodeRef;
+use rdom_core::{Location, NodeRef};
 
 use crate::runtime::hit_test::HitTestExt;
+use crate::runtime::navigation::Navigation;
 use crate::{TuiDom, TuiExt};
 
 /// Document-level CSSOM-flavored read accessors. Implemented for
@@ -69,6 +70,15 @@ pub trait TuiDocAccessors: crate::sealed::Sealed {
     /// [`Document.caretPositionFromPoint(x, y)`]:
     ///   https://developer.mozilla.org/docs/Web/API/Document/caretPositionFromPoint
     fn caret_position_from_point(&self, x: i32, y: i32) -> Option<rdom_core::Position>;
+
+    /// Where the app is: `document.location`. `/` until it goes elsewhere.
+    fn location(&self) -> Location;
+
+    /// Goes to other screens and through the history: `window.navigation`.
+    /// The screens are shown by one `navigate` listener, with
+    /// [`TuiNavigate::intercept`](crate::TuiNavigate::intercept); links need
+    /// no code.
+    fn navigation(&mut self) -> Navigation<'_>;
 }
 
 impl TuiDocAccessors for TuiDom {
@@ -91,6 +101,14 @@ impl TuiDocAccessors for TuiDom {
     fn caret_position_from_point(&self, x: i32, y: i32) -> Option<rdom_core::Position> {
         let (x, y) = clamp_cell_coords(x, y)?;
         self.position_at(x, y)
+    }
+
+    fn location(&self) -> Location {
+        crate::runtime::navigation::steps::location(self)
+    }
+
+    fn navigation(&mut self) -> Navigation<'_> {
+        Navigation::new(self)
     }
 }
 

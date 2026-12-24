@@ -50,10 +50,10 @@ const SPEC: &[&str] = &[
 
 const LEGEND: &[(char, &str)] = &[
     ('g', "fg #00a000"),
-    ('k', "fg #00a000 bold underline link #a"),
-    ('v', "fg #0000c0 underline link #b"),
-    ('y', "fg #00a000 underline link #c"),
-    ('z', "fg #00a000 underline link #d"),
+    ('k', "fg #00a000 bold underline link https://a.example/"),
+    ('v', "fg #0000c0 underline"),
+    ('y', "fg #00a000 underline"),
+    ('t', "fg #00a000 bold"),
 ];
 
 static INSERTED: Reference = Reference {
@@ -70,13 +70,13 @@ static INSERTED: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g....g..g...gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg...gggggg.......................|
-|hover [ ] chk                                             |
-|..........................................................|
+|hover [ ] chk target-in !target                           |
+|..............ttttttggg...................................|
 "#,
 };
 
@@ -94,13 +94,13 @@ static OF_S: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg...gggggg.......................|
-|hover [ ] chk                                             |
-|..........................................................|
+|hover [ ] chk target-in !target                           |
+|..............ttttttggg...................................|
 "#,
 };
 
@@ -118,13 +118,13 @@ static DEEP: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg................................|
-|hover [ ] chk                                             |
-|..........................................................|
+|hover [ ] chk target-in !target                           |
+|..............ttttttggg...................................|
 "#,
 };
 
@@ -142,13 +142,13 @@ static NOTE_LOST: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg.............ggg................................|
-|hover [ ] chk                                             |
-|..........................................................|
+|hover [ ] chk target-in !target                           |
+|..............ttttttggg...................................|
 "#,
 };
 
@@ -166,13 +166,13 @@ static NOTE_BACK: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg................................|
-|hover [ ] chk                                             |
-|..........................................................|
+|hover [ ] chk target-in !target                           |
+|..............ttttttggg...................................|
 "#,
 };
 
@@ -190,13 +190,13 @@ static HOVER: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg................................|
-|hover [ ] chk                                             |
-|ggggg.....................................................|
+|hover [ ] chk target-in !target                           |
+|ggggg.........ttttttggg...................................|
 "#,
 };
 
@@ -214,13 +214,13 @@ static CHECKED: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg................................|
-|hover [x] chk                                             |
-|......ggggggg.............................................|
+|hover [x] chk target-in !target                           |
+|......ggggggg.ttttttggg...................................|
 "#,
 };
 
@@ -238,13 +238,13 @@ static LATIN: Reference = Reference {
 |012345 abcdef 1234 abcde abcd                             |
 |g.g.g.....g.....gg...gg..g.gg.............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr abcd !rtl-css rtl                               |
 |gg.gg...................ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg................................|
-|hover [x] chk                                             |
-|......ggggggg.............................................|
+|hover [x] chk target-in !target                           |
+|......ggggggg.ttttttggg...................................|
 "#,
 };
 

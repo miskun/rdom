@@ -86,6 +86,7 @@ impl<B: Backend> App<B> {
     /// this so the drain order is identical.
     fn pump_due(&mut self, frame: bool) {
         use crate::runtime::timers as t;
+        crate::runtime::navigation::steps::new_round(&mut self.dom);
         // Microtasks first, in case a previous handler queued
         // one and we haven't drained yet.
         let sched = self.scheduler.clone();
@@ -145,6 +146,7 @@ impl<B: Backend> App<B> {
     /// so a frame drawn before the first `advance` reads no wall time either.
     pub fn advance(&mut self, ms: u64) -> io::Result<()> {
         self.virtual_clock = true;
+        self.start();
         let _current = crate::runtime::timers::SchedulerGuard::install(&self.scheduler);
         let now = self.scheduler.borrow().now();
         let target = now + std::time::Duration::from_millis(ms);

@@ -153,7 +153,10 @@ impl MutationObserver<TuiExt> for Shim {
                     // element holding the state and every ancestor of it
                     // (Selectors 4 §9.2 / §9.4 / §13.3); `:focus` rides
                     // along with `:focus-within`.
-                    InteractionKind::Hover | InteractionKind::Focus | InteractionKind::Active => {
+                    InteractionKind::Hover
+                    | InteractionKind::Focus
+                    | InteractionKind::Active
+                    | InteractionKind::Target => {
                         mark_chain_change(dom, &mut state, *prev, *next);
                     }
                     // `:focus-visible` flips on the focused element alone

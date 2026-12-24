@@ -8,7 +8,7 @@
 //! (structural pseudo-classes; `:empty` — comments are not content;
 //! `:nth-child(An+B of S)`), §4 (`:is()`, `:where()`, `:not()` with a
 //! complex argument), §4.5 (`:has()` with relative selectors), §7.2
-//! (`:link`, `:any-link`; `:visited` never matching here, DIVERGENCES §1
+//! (`:link`, `:any-link`, §8.4 `:target`, `:target-within`; `:visited` never matching here, DIVERGENCES §1
 //! "Platform features a terminal app lacks"), §7.1 (`:lang()` by the
 //! inherited language, extended ranges `"*-CH"`), §7.2 / HTML §3.2.6.4
 //! (`:dir()` reads the element's directionality — `dir=auto` from its first
@@ -49,10 +49,9 @@
 //!    `time:only-of-type` `d` green; `b` default.
 //! 4. `is`, `where`, `not` (`:not(.zz)`) and `not-cx` (`:not(.zz .l5)`)
 //!    green, `!not` (`.l4:not(.l4)`) default. The links are underlined by
-//!    the UA, each cell of one in its OSC 8 hyperlink — the `href` as
-//!    written, `#a` … `#d` (HTML §4.6.1; DIVERGENCES §2 "A hyperlink's URI
-//!    is its `href` as written") — so `k` / `v` / `y` / `z` differ by link
-//!    alone: `link` (`:link`) green, and bold — `:not(:visited)` holds,
+//!    the UA; `link` has a scheme, so its cells are in its OSC 8
+//!    hyperlink, and `#b` … `#d` have none (HTML §4.6.1; DIVERGENCES §2 "A
+//!    hyperlink's URI is its `href` as written"). `link` (`:link`) green, and bold — `:not(:visited)` holds,
 //!    `:visited` never matching; `!visited` keeps its blue
 //!    — `:visited` never matches; `any` (`:any-link`) green; `!any` has no
 //!    `href`, so neither `:any-link` nor the UA underline: default; `list`
@@ -72,6 +71,9 @@
 //! 7. `hover` (`:has(:hover)`) and the form's `[ ] chk` (`:has(:checked)`,
 //!    the form inline) default: nothing is hovered or checked (step I13
 //!    hovers and checks them). The checkbox is the UA's 4-cell `[ ] `.
+//!    The script makes `target` the target: bold (`:target`), and it and
+//!    `-in` green by the span around them (`:target-within`); `!target` is
+//!    not it: default.
 
 use super::super::reference::Reference;
 
@@ -84,10 +86,10 @@ pub const REF: Reference = Reference {
     ],
     legend: &[
         ('g', "fg #00a000"),
-        ('k', "fg #00a000 bold underline link #a"),
-        ('v', "fg #0000c0 underline link #b"),
-        ('y', "fg #00a000 underline link #c"),
-        ('z', "fg #00a000 underline link #d"),
+        ('k', "fg #00a000 bold underline link https://a.example/"),
+        ('v', "fg #0000c0 underline"),
+        ('y', "fg #00a000 underline"),
+        ('t', "fg #00a000 bold"),
     ],
     grid: r#"
 |desc child !child deep .adj .tadj-text ..sib ..!adj       |
@@ -99,12 +101,12 @@ pub const REF: Reference = Reference {
 |12345 abcdef 1234 abcde abcd                              |
 |g.g.g...g..g...gg...gg..g.gg..............................|
 |is where not !not not-cx link !visited any !any list      |
-|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......zzzz......|
+|gg.ggggg.ggg......gggggg.kkkk.vvvvvvvv.yyy......yyyy......|
 |de ch !fr שלום !rtl-css rtl                               |
 |gg.gg.....gggg..........ggg...............................|
 |ehas child !child adj. sib.w no-img !no-img               |
 |gggg.ggggg........ggg..ggg...gggggg.......................|
-|hover [ ] chk                                             |
-|..........................................................|
+|hover [ ] chk target-in !target                           |
+|..............ttttttggg...................................|
 "#,
 };

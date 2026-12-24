@@ -28,6 +28,8 @@ pub(super) const KEYWORD_PSEUDO_CLASSES: &[(&str, PseudoClass)] = &[
     ("root", PseudoClass::Root),
     ("hover", PseudoClass::Hover),
     ("active", PseudoClass::Active),
+    ("target", PseudoClass::Target),
+    ("target-within", PseudoClass::TargetWithin),
     ("focus", PseudoClass::Focus),
     ("focus-within", PseudoClass::FocusWithin),
     ("focus-visible", PseudoClass::FocusVisible),

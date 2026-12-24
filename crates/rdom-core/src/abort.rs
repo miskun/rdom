@@ -231,6 +231,16 @@ pub struct AbortSignal {
     state: Rc<AbortState>,
 }
 
+/// The same signal, as one object on the web: a clone is, another
+/// controller's is not.
+impl PartialEq for AbortSignal {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.state, &other.state)
+    }
+}
+
+impl Eq for AbortSignal {}
+
 impl AbortSignal {
     /// Has the backing controller fired?
     pub fn is_aborted(&self) -> bool {

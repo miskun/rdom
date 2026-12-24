@@ -136,6 +136,7 @@ impl<B: Backend> App<B> {
         if self.virtual_clock {
             return self.advance(0);
         }
+        self.start();
         self.pump_scheduler(true);
         self.service_autoscroll();
         self.drain_handle_injections();

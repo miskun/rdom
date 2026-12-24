@@ -359,6 +359,11 @@ pub enum PseudoClass {
     /// the focused node upward through parents; every ancestor
     /// in the chain matches, plus the focused node itself.
     FocusWithin,
+    /// `:target` (Selectors 4 §8.4): the element the location's fragment
+    /// names ([`Dom::target`](crate::Dom::target)).
+    Target,
+    /// `:target-within` (§8.5): that element and its ancestors.
+    TargetWithin,
     /// `:focus-visible` — Selectors 4 §13.2: the focused node while
     /// the UA judges its focus should be evident
     /// ([`Dom::focus_visible`](crate::Dom::focus_visible), driven by

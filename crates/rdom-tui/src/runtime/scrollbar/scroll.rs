@@ -157,6 +157,7 @@ fn write(dom: &mut TuiDom, element: NodeId, to: (i32, i32), kind: WriteKind, fir
     crate::runtime::state_writes::note();
     match fire {
         Fire::Now => {
+            crate::runtime::navigation::steps::note_scrolled(dom, element);
             // `scroll`: bubbles, NOT cancelable per HTML.
             let mut tui = crate::TuiEvent::new("scroll");
             tui.event.cancelable = false;
