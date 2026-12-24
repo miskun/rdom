@@ -1,6 +1,6 @@
 # rdom-tui recipes
 
-Worked examples of rdom-tui's CSS and runtime, each a complete program that is compiled and run as a doctest (`RecipesDoctests` in `src/lib.rs`), so it keeps working as the API moves. The [README](../README.md) has the overview, the quick start and the "CSS at a glance" table that links here; [`DIVERGENCES.md`](../../../specs/DIVERGENCES.md) lists every deliberate departure from the web platform.
+Worked examples of rdom-tui's CSS and runtime, each a complete program that is compiled and run as a doctest (`RecipesDoctests` in `src/lib.rs`), so it keeps working as the API moves. The [README](../README.md) has the overview, the quick start and the "CSS at a glance" table that links here; [`DIVERGENCES.md`](https://github.com/miskun/rdom/blob/main/specs/DIVERGENCES.md) lists every deliberate departure from the web platform.
 
 A whole app, with several screens, links and Back, is in [`APPS.md`](APPS.md).
 
@@ -846,7 +846,7 @@ assert_eq!(hovered.cell(0, 0).unwrap().symbol(), "┌");
 The input pseudo-classes follow HTML: `:valid` / `:invalid`, `:required` / `:optional`, `:read-only` / `:read-write`, `:in-range` / `:out-of-range`, `:default`, `:indeterminate` (a checkbox's flag, a radio group with nothing checked), and `:user-valid` / `:user-invalid`. The last two wait for the user: a field is judged once the user commits a change to it — leaving an edited text field, Enter in it, a toggle or a pick — or once its form's submission is attempted, and a reset forgets it. So an empty required field is `:invalid` from the start, but is shown as wrong only when the user has had a go at it:
 
 ```rust
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use rdom_tui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use rdom_tui::prelude::*;
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -981,7 +981,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 A popover's invoker is its implicit anchor (CSS Anchor Positioning 1 §2.3): `position-area` places it against the button that opened it, in the 3 × 3 grid of the button's and the screen's edges — `bottom span-right` under the button, running right from its left edge. Any absolutely positioned box can name an anchor instead (`anchor-name` on the anchor, `position-anchor` on the box), and `anchor()` / `anchor-size()` in its insets and sizes read the anchor's edges and size.
 
 ```rust
-use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use rdom_tui::crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use rdom_tui::prelude::*;
 use rdom_tui::runtime::builtins::popover;
 

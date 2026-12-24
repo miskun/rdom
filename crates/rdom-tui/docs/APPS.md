@@ -36,6 +36,14 @@ What the app knows has one place each:
 
 So there is no `current_screen` variable, no stack of screens and no copy of the form.
 
+```toml
+[dependencies]
+rdom-tui    = "0.9"
+rdom-parser = "0.6"   # screens written as markup
+rdom-css    = "0.7"   # a stylesheet written as CSS
+tokio       = { version = "1", features = ["rt-multi-thread", "time"] }   # if your services need it
+```
+
 ## Screens and links
 
 One `navigate` listener on the root shows every screen. It runs for a link, for code, for Back and Forward, and once at the start:
@@ -139,7 +147,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-**Leaving ends the loading.** When the person goes elsewhere, the handler is dropped at its `.await`, so a slow answer never writes into the next screen. You need no flag and no check for it. The handler ends when the screen is there; the scroll and the focus come back then.
+**Leaving ends the loading.** When the person goes elsewhere, the handler is dropped at its `.await`, so a slow answer never writes into the next screen. You need no flag and no check for it. (A save goes on: [After a save](#going-elsewhere-from-code).) The handler ends when the screen is there; the scroll and the focus come back then.
 
 Futures from tokio (`reqwest`, `sqlx`, `kube`) need the app to run inside a tokio runtime: see [With tokio](RECIPES.md#with-tokio). Work that blocks goes on a thread: [Background work](RECIPES.md#background-work) has every case.
 
@@ -150,11 +158,15 @@ Futures from tokio (`reqwest`, `sqlx`, `kube`) need the app to run inside a toki
 | To | Write |
 |---|---|
 | go to a screen | `ctx.dom.navigation().navigate("/notes/2").ok()` |
-| go there after a form was saved or an item deleted, so that Back does not lead to the form | `navigate_with(href, NavigateOptions::new().replace(true))` |
+| go there in place of this screen, so that Back does not lead here: an item was deleted, a search changed | `navigate_with(href, NavigateOptions::new().replace(true))` |
 | go back | `ctx.dom.navigation().back().ok()` |
 | show the same screen with fresh data | `ctx.dom.navigation().reload().ok()` |
 
 In a handler or a task the same goes inside `page.with(|ctx| …)`.
+
+**After a save**, go `back()` to the screen the form was opened from; it is shown anew, with the saved data. When the app started at the form (`can_go_back()` says no), put the item's screen in its place with `replace(true)`.
+
+**A save is not a load.** It runs in `ctx.spawn`, so that it goes on when the person leaves; then it must not bring them back. Take `navigation().signal()` before you spawn, and lead nowhere if it `is_aborted()` when the save is done. Disable the button meanwhile, and the form is sent once. The `submit` listener in [`examples/app.rs`](../examples/app.rs) does all three.
 
 A redirect is a `navigate` in the `navigate` listener. The first navigation then does not happen, and leaves no entry in the history:
 
@@ -330,7 +342,9 @@ Drive the app as a person does, headless, and look at the page. Each screen has 
 - `App::with_backend(page, sheet, terminal)?.with_location("/notes/2")?` for the start, with a `TestBackend`;
 - `app.handle_event(…)` for a key or a click, `app.navigate(href)` where the way there does not matter;
 - `app.wait_until(limit, |app| app.pending_tasks() == 0)` until nothing loads: never a sleep;
-- `app.dom()` for what is shown, `app.dom().location()` for where it is.
+- `app.dom()` for what is shown, `app.dom().location()` for where it is; `app.terminal().buffer().cell(x, y)` for what was painted, after `app.draw_if_dirty()?`.
+
+The key and mouse events are crossterm's, which rdom-tui exports in the version it takes: `use rdom_tui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};`. If your services use tokio, enter a runtime around each `handle_event` and `wait_until`, as `main` does around `run`: the `Person` in `examples/app.rs` does it, and is a helper worth copying.
 
 Four tests are worth having in every app, and `examples/app.rs` has them: it starts at each screen; Back returns to the place; a screen left while it loads never shows; unsaved changes hold the person.
 
@@ -344,6 +358,7 @@ Four tests are worth having in every app, and `examples/app.rs` has them: it sta
 | filling `<main>` from several listeners | screens drawn over each other | `navigate(href)`, and the one listener fills it |
 | all screens in the document, shown and hidden | stale data, and hidden fields in forms and queries | fill `<main>` for each |
 | a "still on this screen?" check after a wait | forgotten once | nothing: the handler is dropped |
+| a spawned save that navigates when done, whatever happened | pulls the person off the screen they went to | check `navigation().signal()`, taken before |
 | a spawned task that loads a screen | outlives the screen | wait in the handler |
 | `set_interval` that never ends for a live screen | runs on every screen | a task with `navigation().signal()` |
 | a router crate, or a table of routes | a `match` checks and reads better | `match at.segments()[..]` |

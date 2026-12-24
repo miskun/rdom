@@ -1,6 +1,6 @@
 # rdom-tui
 
-Terminal rendering + runtime for [`rdom-core`](../rdom-core/). The
+Terminal rendering + runtime for [`rdom-core`](https://docs.rs/rdom-core). The
 "how should this render to a terminal, and how do events reach my
 handlers" half of the DOM — flexbox and grid layout, CSS-faithful cascade
 (specificity, `!important`, `:hover` / `:focus`, `::before` /
@@ -109,7 +109,7 @@ pseudo-classes (`:nth-child(An+B of S)` and its family, `:empty`,
 `:focus-visible`, `:checked`, `:user-invalid`, …). Pseudo-elements
 (`::before`, `::after`, `::marker`, `::selection`, …) are split from the
 selector suffix before rdom-core parsing. The full list is in the
-[`rdom-css` README](../rdom-css/README.md#supported-grammar).
+[`rdom-css` README](https://github.com/miskun/rdom/blob/main/crates/rdom-css/README.md#supported-grammar).
 
 Specificity is spec-faithful: `(inline, id, class+attr+pseudo_class,
 type+pseudo_element)` compared lexicographically. Same-specificity
@@ -193,7 +193,7 @@ Leaving a screen ends what it still loads, Back brings its scroll and focus back
 
 ## CSS at a glance
 
-rdom-tui implements the CSS that means something on a character grid, following each specification; what it cannot express is approximated in whole cells or kept inert, and every such departure is listed in [`DIVERGENCES.md`](../../specs/DIVERGENCES.md). Property by property, [`CSS-COVERAGE.md`](../../specs/CSS-COVERAGE.md) records the status. The recipes are in [`docs/RECIPES.md`](docs/RECIPES.md), each a doctested program.
+rdom-tui implements the CSS that means something on a character grid, following each specification; what it cannot express is approximated in whole cells or kept inert, and every such departure is listed in [`DIVERGENCES.md`](https://github.com/miskun/rdom/blob/main/specs/DIVERGENCES.md). Property by property, [`CSS-COVERAGE.md`](https://github.com/miskun/rdom/blob/main/specs/CSS-COVERAGE.md) records the status. The recipes are in [`docs/RECIPES.md`](docs/RECIPES.md), each a doctested program.
 
 | Area | What works | Recipe | Terminal notes |
 |---|---|---|---|
@@ -453,13 +453,13 @@ to ratatui's criterion widget benches.
 
 ## Upgrading from 0.5
 
-0.6 makes the CSS behave as the web's: `display: flex` is a row, boxes are `content-box`, the document root lays out in block flow, HTML tables are CSS tables, and the properties 0.5 dropped as unknown take effect. [`UPGRADING-0.6.md`](../../UPGRADING-0.6.md) has the fifteen changes most apps hit with their fixes, an index by symptom, every behaviour change by area, and the compile breaks.
+0.6 makes the CSS behave as the web's: `display: flex` is a row, boxes are `content-box`, the document root lays out in block flow, HTML tables are CSS tables, and the properties 0.5 dropped as unknown take effect. [`UPGRADING-0.6.md`](https://github.com/miskun/rdom/blob/main/UPGRADING-0.6.md) has the fifteen changes most apps hit with their fixes, an index by symptom, every behaviour change by area, and the compile breaks.
 
 ## Further reading
 
-- [`DESIGN.md`](../../specs/DESIGN.md) — architectural overview: crate map, non-negotiable invariants, roadmap.
+- [`DESIGN.md`](https://github.com/miskun/rdom/blob/main/specs/DESIGN.md) — architectural overview: crate map, non-negotiable invariants, roadmap.
 - [`docs/APPS.md`](docs/APPS.md) — building a whole app, doctested.
 - [`docs/RECIPES.md`](docs/RECIPES.md) — the worked examples, doctested.
-- [`DIVERGENCES.md`](../../specs/DIVERGENCES.md) — every deliberate departure from the web platform.
-- [`CSS-COVERAGE.md`](../../specs/CSS-COVERAGE.md) — every CSS property and its status.
+- [`DIVERGENCES.md`](https://github.com/miskun/rdom/blob/main/specs/DIVERGENCES.md) — every deliberate departure from the web platform.
+- [`CSS-COVERAGE.md`](https://github.com/miskun/rdom/blob/main/specs/CSS-COVERAGE.md) — every CSS property and its status.
 - Module docs under `src/style/`, `src/render/`, and `src/runtime/` — each submodule has a top-level doc comment with the specific role.

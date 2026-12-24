@@ -17,6 +17,7 @@ Location, history and links (`specs/NAVIGATION.md`): an app with more than one s
 - **Back brings a screen back as it was**: scroll offsets and focus, also when it was built anew. A fragment scrolls to its element and focuses it. A new `autofocus` gets the focus.
 - **Alt+Left and Alt+Right** go back and forward.
 - **`docs/APPS.md`, "Building an app"**, and `examples/app.rs`, a finished one with its tests: the pattern for people and AI agents to copy.
+- **`rdom_tui::crossterm`**: the crate whose events `App::handle_event` takes, in the right version.
 - `currententrychange`, `navigatesuccess` and `navigateerror` at the root.
 
 ### Changed — `rdom-tui`
