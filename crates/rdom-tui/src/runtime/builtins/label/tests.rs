@@ -203,11 +203,14 @@ fn label_wrapping_non_labelable_element_focuses_nothing() {
 
 #[test]
 fn for_attribute_wins_over_implicit_wrap() {
-    // If both `for` and a wrapped control exist, `for` wins.
+    // If both `for` and a wrapped control exist, `for` wins: a click on
+    // the label's text. One on the wrapped control is that control's.
     let mut dom: TuiDom = TuiDom::new();
     let root = dom.root();
     let label = dom.create_element("label");
     dom.set_attribute(label, "for", "outside").unwrap();
+    let text = dom.create_text_node("name");
+    dom.append_child(label, text).unwrap();
     let wrapped = dom.create_element("input");
     dom.set_attribute(wrapped, "id", "wrapped").unwrap();
     dom.append_child(label, wrapped).unwrap();

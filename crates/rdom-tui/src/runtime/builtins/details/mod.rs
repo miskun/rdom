@@ -48,6 +48,9 @@ pub fn install(dom: &mut TuiDom) {
         let Some(summary) = closest_summary(ctx.dom, target) else {
             return;
         };
+        if super::interactive_inside(ctx.dom, target, summary).is_some() {
+            return;
+        }
         let Some(details) = parent_details(ctx.dom, summary) else {
             return;
         };

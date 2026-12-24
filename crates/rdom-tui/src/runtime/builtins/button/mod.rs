@@ -31,11 +31,9 @@
 //! C.4c when `<form>` lands. For now all three types synthesize
 //! a plain click.
 
-use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-
 use rdom_core::ListenerOptions;
 
-use crate::{TuiDom, TuiEvent};
+use crate::TuiDom;
 
 /// Install the button keyboard-activation default action. Called
 /// once from `App::build`.
@@ -73,16 +71,7 @@ pub fn install(dom: &mut TuiDom) {
         if !triggers {
             return;
         }
-        // Synthesize the click.
-        let fake_mouse = MouseEvent {
-            kind: MouseEventKind::Up(MouseButton::Left),
-            column: 0,
-            row: 0,
-            modifiers: KeyModifiers::empty(),
-        };
-        let mut click = TuiEvent::click(fake_mouse);
-        click.event = click.event.clone().with_synthetic(true);
-        crate::tui_event::dispatch_to_live(ctx.dom, focused, &mut click);
+        super::synthetic_click(ctx.dom, focused);
         // Claim the activation key so the app's default-action chain
         // (focused-scroll-container keymap, Tab focus nav) doesn't ALSO act on
         // it — e.g. Space would otherwise both activate the button and page

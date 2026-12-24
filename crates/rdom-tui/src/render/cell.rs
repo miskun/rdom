@@ -75,6 +75,12 @@ pub struct Cell {
     image: Option<Box<CellImage>>,
 }
 
+/// `symbol` unless it has a control character: what a cell holds goes to
+/// the terminal, and to the text views of a capture, as it is.
+fn drawable(symbol: CompactString) -> Option<CompactString> {
+    (!symbol.contains(char::is_control)).then_some(symbol)
+}
+
 impl Cell {
     /// The zero cell: blank symbol, reset colors, no modifiers.
     /// `Buffer::new()` fills with this.
@@ -91,10 +97,11 @@ impl Cell {
 
     /// Construct a cell with the given grapheme cluster. `s` is stored
     /// as-is — use `Buffer::set_string` if you want unicode-width
-    /// enforcement + spacer-cell handling.
+    /// enforcement + spacer-cell handling. One with a control character
+    /// in it is a blank: the terminal would obey it.
     pub fn new(symbol: impl Into<CompactString>) -> Self {
         Cell {
-            symbol: Some(symbol.into()),
+            symbol: drawable(symbol.into()),
             ..Self::EMPTY
         }
     }
@@ -174,9 +181,11 @@ impl Cell {
         self.set_image(CellImage { fg, bg, ..image });
     }
 
+    /// Store a grapheme cluster; one with a control character in it makes
+    /// the cell blank ([`Self::new`]).
     pub fn set_symbol(&mut self, symbol: impl Into<CompactString>) -> &mut Self {
         self.image = None;
-        self.symbol = Some(symbol.into());
+        self.symbol = drawable(symbol.into());
         self
     }
 

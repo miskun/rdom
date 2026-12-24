@@ -190,7 +190,7 @@ fn escape_ident(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for (i, c) in s.chars().enumerate() {
         let leading_digit = i == 0 && c.is_ascii_digit();
-        if leading_digit {
+        if leading_digit || c.is_control() {
             out.push_str(&format!("\\{:x} ", u32::from(c)));
         } else if c.is_ascii_alphanumeric() || c == '_' || c == '-' || !c.is_ascii() {
             out.push(c);
@@ -200,4 +200,18 @@ fn escape_ident(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_ident;
+
+    /// As CSSOM serializes an identifier; C1 controls are escaped too, as
+    /// the text view is printed to terminals.
+    #[test]
+    fn an_escaped_identifier_has_no_control_character() {
+        assert_eq!(escape_ident("\u{1b}c"), "\\1b c");
+        assert_eq!(escape_ident("\u{9b}2J\u{7f}"), "\\9b 2J\\7f ");
+        assert_eq!(escape_ident("a.b"), "a\\.b");
+    }
 }

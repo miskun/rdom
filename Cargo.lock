@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "rdom-capture"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crossterm",
  "png",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "rdom-tui"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "arboard",
  "compact_str",

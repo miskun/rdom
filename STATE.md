@@ -14,6 +14,7 @@ Newest first.
 
 | Version | Date | Scope |
 |---|---|---|
+| 0.8.1 (rdom-capture 0.3.1) | 2026-12-24 | Security: a link's `href` cannot send control characters to the terminal; Enter follows a focused link |
 | 0.8.0 (core 0.6.3, rdom-capture 0.3.0) | 2026-12-24 | ASYNC: work beside the app with `ctx.spawn`, `AbortSignal` in full, `App::wait_until`, a loop other threads wake at once; the other crates unchanged |
 | 0.7.1 (core 0.6.2, parser 0.6.1, rdom-capture 0.2.1) | 2026-12-23 | IMAGES: sharp at any size, handed over in files, made on threads, less memory; the rough edges of 0.7.0 |
 | 0.7.0 (style / css / tui; rdom-capture 0.2.0) | 2026-12-22 | IMAGES: `<img>` and pixel `<canvas>`; rdom-core 0.6.1 and rdom-parser 0.6.0 unchanged. Breaking: `ComputedStyle` / `TuiStyle` gained `image` |

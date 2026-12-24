@@ -216,7 +216,7 @@ where
                 // parameter, which only matters for splitting a
                 // single link across multiple display runs.
                 writer.write_all(b"\x1b]8;;")?;
-                writer.write_all(url.as_bytes())?;
+                write_uri(writer, url)?;
                 writer.write_all(b"\x1b\\")?;
                 state.link = Some(url.to_string());
             } else {
@@ -224,7 +224,7 @@ where
             }
         }
 
-        // Symbol bytes.
+        // Symbol bytes: a cell holds none with a control character.
         let symbol = match &placeholder {
             Some(((text, _), _)) => text,
             None => cell.symbol(),
@@ -242,6 +242,23 @@ where
     if state.link.is_some() {
         writer.write_all(b"\x1b]8;;\x1b\\")?;
         state.link = None;
+    }
+    Ok(())
+}
+
+/// Write a hyperlink's URI into the OSC 8 string. It comes from an
+/// `href`, so from anywhere: a control character in it would end the
+/// string and leave the rest for the terminal to obey. The OSC 8
+/// specification allows bytes 32–126; as the URL parser does (URL
+/// Standard §4.4), tabs and newlines are dropped and the rest is
+/// percent-encoded.
+fn write_uri<W: io::Write>(writer: &mut W, uri: &str) -> io::Result<()> {
+    for &byte in uri.as_bytes() {
+        match byte {
+            b'\t' | b'\n' | b'\r' => {}
+            b' '..=b'~' => writer.write_all(&[byte])?,
+            _ => write!(writer, "%{byte:02X}")?,
+        }
     }
     Ok(())
 }

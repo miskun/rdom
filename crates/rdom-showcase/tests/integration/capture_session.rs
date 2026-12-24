@@ -33,6 +33,30 @@ fn capture_json(fixture: &str, env: &Environment, steps: &[Input]) -> String {
     capture.to_json()
 }
 
+/// Run `check` for every fixture, a few at a time: each has a session of
+/// its own. A failed check fails the test.
+fn for_each_fixture(fixtures: Vec<String>, check: impl Fn(&str) + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(fixture) =
+                    fixtures.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    check(fixture);
+                }
+            });
+        }
+    });
+}
+
+fn every_demo() -> Vec<String> {
+    DEMOS
+        .iter()
+        .map(|demo| format!("demo:{}", demo.slug()))
+        .collect()
+}
+
 #[test]
 fn every_acid_page_captures_byte_identically_twice() {
     for page in 1..=acid::page_count() {
@@ -52,12 +76,11 @@ fn every_demo_captures_byte_identically_twice_after_input() {
             key: "enter".into(),
         },
     ];
-    for demo in DEMOS {
-        let fixture = format!("demo:{}", demo.slug());
-        let a = capture_json(&fixture, &Environment::default(), &steps);
-        let b = capture_json(&fixture, &Environment::default(), &steps);
+    for_each_fixture(every_demo(), |fixture| {
+        let a = capture_json(fixture, &Environment::default(), &steps);
+        let b = capture_json(fixture, &Environment::default(), &steps);
         assert_eq!(a, b, "{fixture} captured differently");
-    }
+    });
 }
 
 #[test]
@@ -151,12 +174,9 @@ fn every_demo_forks_to_its_own_frame_after_input() {
             key: "enter".into(),
         },
     ];
-    for demo in DEMOS {
-        let fixture = format!("demo:{}", demo.slug());
+    for_each_fixture(every_demo(), |fixture| {
         let mut session = Session::new(Showcase);
-        session
-            .open(Environment::default(), Some(&fixture))
-            .unwrap();
+        session.open(Environment::default(), Some(fixture)).unwrap();
         session.input(&steps).unwrap();
         session.advance(300).unwrap();
         let fork = session
@@ -167,7 +187,7 @@ fn every_demo_forks_to_its_own_frame_after_input() {
             session.snapshot().unwrap().grid_hash(),
             "{fixture}"
         );
-    }
+    });
 }
 
 /// CAPTURE phase 6: an acid page across schemes and depths.
