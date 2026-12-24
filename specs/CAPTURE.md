@@ -131,6 +131,10 @@ The `Environment` fixes:
   input reader and the startup color-scheme query, the debug trace — and fails on a new one. (The reads at
   `runtime/animation/{mod,custom}.rs` the review named are in `#[cfg(test)]` helpers, not production.)
 - **Terminal:** size, color depth, SGR capabilities, color scheme and keyboard protocol are set, never probed.
+- **Location:** `location` (`/notes/2/edit`) is where the app starts, as `App::with_location` takes it; `null` is where
+  the app starts by itself. One that is no location in an app (`https://…`) is refused by name. `Environment::app` sets
+  it, and the session does for an app built another way. An app that draws while it is built
+  has started by then; if it is elsewhere, it is sent there with a navigation.
 - **Ordering:** no output depends on hash-map iteration order.
 - **Process:** environment variables the runtime reads are part of the `Environment`, not read live.
 - **System:** the clipboard and the URL opener are in-memory; a session never touches the user's system.
@@ -167,6 +171,23 @@ more app-specific code.
 External work (threads, async tasks, network) reaches the DOM through `AppHandle::inject`. In a session, injections
 are queued and delivered at defined points in virtual time, so a replay delivers them identically.
 
+### Locations
+
+An app says which screen it shows with its location (`specs/NAVIGATION.md`). A session opens it at one
+(`Environment::location`) and goes to others: `Session::navigate(href)`, the `navigate` method, `Step::Navigate`. It is
+what a link with that `href` does, relative ones included, so the app needs no code for it. The step draws the frame the
+handler's first turn leaves; `pending_tasks` counts one that still loads, and `settle` waits for it. A capture says
+where the app is in `meta.location`, which the HTML report shows beside the size and the time; `meta.env.location` stays
+where it was asked to start. The text view holds the frame alone, as before.
+
+- **Refused.** A listener that cancels the navigation or goes elsewhere makes the step an error
+  (`SessionError::NotNavigated`, code `-32009`) with the reason and where the app is. The listener ran and may have
+  changed the page, so the frame is drawn and the step is logged; a fork takes it again and expects the refusal. In a
+  `whatif` candidate it is the candidate's error.
+- **Not in the app.** An `href` for another program (`https://…`) is an invalid input: nothing runs, nothing is logged.
+- **Variants.** `{"location": …}` is an axis of `matrix`. The session's own `navigate` steps are replayed in each
+  variant and leave its location; the variant's `notes` say so.
+
 ### Record and replay
 
 An app records when it chooses to (`App::with_recorder(Recorder::to_file(path)?)`, behind a flag of its own — there
@@ -174,13 +195,17 @@ is no environment switch): every terminal event it handles and every frame it dr
 clock, in a line log rdom-tui writes and reads (`runtime::record`). **A recording holds every key typed, passwords
 included**: the file is created readable by its owner only (Unix), and is a secret. The header names the App's
 configuration a replay must match (caret blink, animation frame, tick rate, color scheme); what the log cannot hold —
-a closure another thread injected, the terminal reporting its colors — is marked `unreplayable`. A write that fails
-stops the recording, and `App::run` returns it.
+a closure another thread injected, the terminal reporting its colors, a navigation by the program — is marked
+`unreplayable`. A write that fails stops the recording, and `App::run` returns it.
 
 `session.replay(log)` drives a freshly opened headless app through the same sequence, checking the last frame drawn
 at each recorded time; it refuses a recording of an App configured otherwise (naming each difference) and stops,
 saying why, at an unreplayable mark or at the first frame that differs. A human reproduces a state by hand once; the
-agent replays, scrubs and inspects it as often as it likes. Limits (`TECH_DEBT` CAPTURE-REPLAY-1): the session draws
+agent replays, scrubs and inspects it as often as it likes. A header with a `location` is checked too, against where the
+session's app was asked to start; a recording without one is from before there were any, and only its frames are checked.
+A navigation by a link or a key is replayed as that input. One by the program (`App::navigate`) is no input, so it ends
+what the log can replay: also `Session::navigate`, when the session's app records itself. The session has the step in its
+own log, so it still forks. Limits (`TECH_DEBT` CAPTURE-REPLAY-1): the session draws
 after each event where a live loop drains a burst and draws once, times are whole milliseconds, and a timer due as an
 event arrives runs in the other order — an app whose transitions or timers see those differences diverges, and the
 divergence is reported, never hidden.
@@ -311,6 +336,7 @@ when nothing more can be cut): ask again narrower, at a lower detail or with a l
 | `open` | Build the app (`fixtures`, `env`, `profile`) |
 | `input` | Keys, text, mouse, paste, resize; returns what changed (cells and nodes), not a full capture |
 | `advance` | Move the virtual clock |
+| `navigate` | Go to another screen, as a link with this `href` does (§Locations) |
 | `settle` | Wait in real time until the app's async tasks have ended, up to a limit; says how many are left |
 | `replay` | Drive from a recorded log, to a frame or the end |
 | `capture` | Return or write a capture, choosing layers and views |

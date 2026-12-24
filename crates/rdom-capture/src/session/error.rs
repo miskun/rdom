@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use rdom_tui::NavigationError;
+
 /// Why a session step failed.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -16,6 +18,12 @@ pub enum SessionError {
     Build(String),
     /// An input or a step can't be applied as asked.
     InvalidInput(String),
+    /// The app did not go to `href`, and why; it is at `location` now.
+    NotNavigated {
+        href: String,
+        why: NavigationError,
+        location: String,
+    },
     /// App code panicked; an open app was closed.
     AppPanicked(String),
     /// Drawing a frame failed.
@@ -37,6 +45,11 @@ impl fmt::Display for SessionError {
             }
             SessionError::Build(e) => write!(f, "the app failed to build: {e}"),
             SessionError::InvalidInput(e) => write!(f, "invalid input: {e}"),
+            SessionError::NotNavigated {
+                href,
+                why,
+                location,
+            } => write!(f, "navigate to {href:?}: {why}; the app is at {location}"),
             SessionError::AppPanicked(e) => {
                 write!(
                     f,

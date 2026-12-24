@@ -8,10 +8,12 @@
 //!
 //! A replay refuses what it cannot reproduce rather than reporting a frame
 //! that merely differs: a recording of an App configured otherwise than
-//! the session's (the header's `caret`, `frame`, `tick`, `scheme`), a
+//! the session's (the header's `caret`, `frame`, `tick`, `scheme`), one that
+//! started at another `location` (a recording without one is not checked), a
 //! session that already took steps; and it stops, saying why, at what the
 //! log marks unreplayable (a closure another thread injected, the terminal
-//! reporting its colors) and at the first frame that differs.
+//! reporting its colors, a navigation by the program: `App::navigate`, which
+//! [`Session::navigate`] uses too) and at the first frame that differs.
 //!
 //! Limits (`TECH_DEBT` CAPTURE-REPLAY-1): the session draws a frame after
 //! each event, where a live loop drains a burst of input and draws once —
@@ -89,9 +91,19 @@ fn check_header<A: CaptureApp>(s: &Session<A>, record: &Record) -> Result<(), Se
             size.width, size.height
         )));
     }
+    // Where it started: a redirect may have led on since.
+    let start = &s.open.as_ref().ok_or(SessionError::NotOpen)?.start;
+    if let Some((_, there)) = config.iter().find(|(k, _)| k == "location")
+        && there != start
+    {
+        return Err(invalid(format!(
+            "the recording starts at {there} and the session at {start}: open it with that location in its environment"
+        )));
+    }
     let ours = s.app()?.recording_config();
     let differ: Vec<String> = config
         .iter()
+        .filter(|(k, _)| k != "location")
         .filter_map(|(k, v)| {
             let mine = ours.iter().find(|(o, _)| o == k)?;
             (mine.1 != *v).then(|| format!("{k} is {v} there and {} here", mine.1))

@@ -7,12 +7,13 @@
 //!
 //! - [`Environment`] — the deterministic environment a session runs an
 //!   app in: size, color depth, color scheme, SGR extensions, media
-//!   preferences. Nothing is probed, so the same steps give the same
+//!   preferences, and the location it starts at (`/notes/2`). Nothing is probed, so the same steps give the same
 //!   captures, byte for byte.
 //! - [`CaptureApp`] — how an app opts in: build it for an environment and
 //!   a named fixture.
 //! - [`Session`] — the app, opened once and driven by [`Input`]s and
-//!   [`Session::advance`]; [`Session::capture`] returns a [`Capture`].
+//!   [`Session::advance`], sent to another screen with
+//!   [`Session::navigate`]; [`Session::capture`] returns a [`Capture`].
 //! - [`serve`] — the session as a JSON-RPC server over stdio
 //!   ([`protocol`]), so any tool that can write lines can drive it.
 //! - [`views`] — what a capture looks like as text.

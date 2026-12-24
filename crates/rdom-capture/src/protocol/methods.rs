@@ -30,7 +30,7 @@ pub(crate) const METHODS: &[MethodInfo] = &[
     },
     MethodInfo {
         name: "open",
-        summary: "Build the app. Params: {env?: Environment, fixture?: string, inspector_events?: \"suppress\"}. Returns the first frame's Change.",
+        summary: "Build the app, at a screen of it if asked (env: {\"location\": \"/notes/2\"}). Params: {env?: Environment (default_env lists its fields), fixture?: string, inspector_events?: \"suppress\"}. Returns the first frame's Change.",
     },
     MethodInfo {
         name: "input",
@@ -39,6 +39,10 @@ pub(crate) const METHODS: &[MethodInfo] = &[
     MethodInfo {
         name: "advance",
         summary: "Move the virtual clock. Params: {ms: integer}. Returns the Change.",
+    },
+    MethodInfo {
+        name: "navigate",
+        summary: "Go to another screen, as a link with this href would: a location (\"/notes/2/edit\") or one relative to where the app is. Params: {href: string}. Returns the Change; settle after it where pending_tasks says the screen is loading. An error with why when the app canceled it or went elsewhere; its data.location says where the app is. A capture's meta.location says so any time.",
     },
     MethodInfo {
         name: "settle",
@@ -62,7 +66,7 @@ pub(crate) const METHODS: &[MethodInfo] = &[
     },
     MethodInfo {
         name: "whatif",
-        summary: "Try candidate changes, each from this moment in a fork of the session (the session is left as it was): every candidate is a list of steps (edit, force, input, advance), and its answer is its diff against the base after both settle, the patch its edits would make, and an image if asked. Params: {candidates: [{name, steps: [Step]}], settle_ms?: 500, png?: {profile?, scale?}, budget?}.",
+        summary: "Try candidate changes, each from this moment in a fork of the session (the session is left as it was): every candidate is a list of steps (edit, force, input, advance, navigate, settle), and its answer is its diff against the base after both settle, the patch its edits would make, and an image if asked. Params: {candidates: [{name, steps: [Step]}], settle_ms?: 500, png?: {profile?, scale?}, budget?}.",
     },
     MethodInfo {
         name: "matrix",
@@ -86,7 +90,7 @@ pub(crate) const METHODS: &[MethodInfo] = &[
     },
     MethodInfo {
         name: "replay",
-        summary: "Replay a recording an app made of itself (App::with_recorder) on the freshly opened app — at the recording's size and configuration (refused, naming the difference, otherwise) — its events applied at their times on the virtual clock, every recorded frame checked; stops at the first frame drawn otherwise or at what the log marks unreplayable. Params: {log: text | path: file, until_ms?}. Returns {events, frames_checked, at_ms, divergence?: {ms, frame, recorded, replayed}, unreplayable?}.",
+        summary: "Replay a recording an app made of itself (App::with_recorder) on the freshly opened app — at the recording's size, start location and configuration (refused, naming the difference, otherwise) — its events applied at their times on the virtual clock, every recorded frame checked; stops at the first frame drawn otherwise or at what the log marks unreplayable. Params: {log: text | path: file, until_ms?}. Returns {events, frames_checked, at_ms, divergence?: {ms, frame, recorded, replayed}, unreplayable?}.",
     },
     MethodInfo {
         name: "follow",
@@ -172,6 +176,13 @@ pub(crate) struct AdvanceParams {
     pub ms: u64,
 }
 
+/// `navigate`'s parameters.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NavigateParams {
+    pub href: String,
+}
+
 /// `settle`'s parameters.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -245,6 +256,10 @@ pub(crate) fn dispatch<A: CaptureApp>(
         "advance" => {
             let p: AdvanceParams = params(p)?;
             json(session.advance(p.ms)?)
+        }
+        "navigate" => {
+            let p: NavigateParams = params(p)?;
+            json(session.navigate(&p.href)?)
         }
         "settle" => {
             let p: SettleParams = params(p)?;
