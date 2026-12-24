@@ -112,6 +112,16 @@ impl std::fmt::Debug for AbortState {
 }
 
 impl AbortState {
+    /// It has aborted: the signals it was made of (`any`) need it no more.
+    fn leave_sources(&self) {
+        for source in self.sources.iter().filter_map(Weak::upgrade) {
+            let kept = &mut source.kept.borrow_mut();
+            kept.retain(|k| !std::ptr::eq(Rc::as_ptr(k), self));
+            let dependents = &mut source.dependents.borrow_mut();
+            dependents.retain(|d| !std::ptr::eq(d.as_ptr(), self));
+        }
+    }
+
     /// Mark it aborted; `false` if it was.
     fn mark(&self, reason: &AbortError) -> bool {
         if self.aborted.replace(true) {
@@ -146,6 +156,9 @@ impl AbortState {
             .filter(|d| d.mark(&reason))
             .collect();
         self.kept.take();
+        for dependent in &dependents {
+            dependent.leave_sources();
+        }
         self.run();
         for dependent in dependents {
             dependent.run();

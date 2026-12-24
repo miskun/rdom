@@ -69,14 +69,14 @@ impl<B: Backend> App<B> {
     /// fire expired timeouts/intervals, drain microtasks again
     /// (callbacks may queue them), go on with the tasks that were woken,
     /// then drain rAF before paint.
-    pub(super) fn pump_scheduler(&mut self) {
+    pub(super) fn pump_scheduler(&mut self, frame: bool) {
         // Sync the clock to wall time — production only ever
         // moves forward; tests use the virtual-clock API
         // (`advance`) directly.
         self.scheduler
             .borrow_mut()
             .set_now(std::time::Instant::now());
-        self.pump_due();
+        self.pump_due(frame);
     }
 
     /// Drain everything due at the scheduler's *current* clock — microtasks,
@@ -84,7 +84,7 @@ impl<B: Backend> App<B> {
     /// `pump_scheduler` (live loop) syncs the clock to wall time first;
     /// `advance` (headless/test) moves the virtual clock first. Both then call
     /// this so the drain order is identical.
-    fn pump_due(&mut self) {
+    fn pump_due(&mut self, frame: bool) {
         use crate::runtime::timers as t;
         // Microtasks first, in case a previous handler queued
         // one and we haven't drained yet.
@@ -102,7 +102,9 @@ impl<B: Backend> App<B> {
         let due = sched.borrow().drain_expired_interval_ids();
         t::pump_intervals(&sched, &mut self.dom, &due);
         let by_another_thread = t::pump_woken(&sched, &mut self.dom);
-        t::pump_raf(&sched, &mut self.dom);
+        if frame {
+            t::pump_raf(&sched, &mut self.dom);
+        }
         self.prelude.touched |= self.change_evidence() != before;
         self.apply_stylesheet_requests();
         if by_another_thread {
@@ -154,14 +156,14 @@ impl<B: Backend> App<B> {
             let mut next_tick = *self.next_tick.get_or_insert(now + period);
             while next_tick <= target {
                 self.scheduler.borrow_mut().set_now(next_tick);
-                self.pump_due();
+                self.pump_due(true);
                 self.tick();
                 next_tick += period;
             }
             self.next_tick = Some(next_tick);
         }
         self.scheduler.borrow_mut().set_now(target);
-        self.pump_due();
+        self.pump_due(true);
         self.service_autoscroll();
         self.drain_handle_injections();
         self.drain_handle_signals();

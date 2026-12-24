@@ -1663,7 +1663,7 @@ dom.append_child(root, status).unwrap();
 
 dom.add_event_listener(button, "click", ListenerOptions::default(), move |ctx| {
     ctx.dom.set_text_content(status, "Saved").ok();
-    ctx.set_timeout(move |ctx| drop(ctx.dom.set_text_content(status, "")), 2_000);
+    ctx.set_timeout(move |ctx| { ctx.dom.set_text_content(status, "").ok(); }, 2_000);
 })
 .unwrap();
 
@@ -1688,7 +1688,9 @@ use rdom_tui::prelude::*;
 
 async fn sleep(page: &DomHandle, ms: u32) {
     let (done, passed) = tokio::sync::oneshot::channel();
-    page.with(|ctx| ctx.set_timeout(move |_| drop(done.send(())), ms));
+    page.with(|ctx| {
+        ctx.set_timeout(move |_| { done.send(()).ok(); }, ms)
+    });
     passed.await.ok();
 }
 ```

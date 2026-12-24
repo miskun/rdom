@@ -4,7 +4,7 @@
 
 use std::io::{self, Stdout};
 use std::panic::{self, AssertUnwindSafe};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::App;
 use super::redraw::Redraw;
@@ -138,20 +138,26 @@ impl<B: Backend> App<B> {
         // written or work that is ready cut short: none is input, nor puts
         // off a tick.
         let mut due = None;
+        // When the frame that was put off may be drawn.
+        let mut owed: Option<Instant> = None;
+        let frame = Duration::from_millis(u64::from(self.animation_frame_ms));
         loop {
             self.drain_handle_signals();
             if self.should_quit {
                 break;
             }
 
-            let now = std::time::Instant::now();
+            let now = Instant::now();
             let wait_until = now + self.compute_poll_timeout();
             let wait_until = due.take().map_or(wait_until, |d| wait_until.min(d));
             let hurry = self.terminal.uploads_mut().has_to_write()
                 || self.scheduler.borrow().has_ready_work();
+            let frame_due = owed.take().filter(|o| *o < wait_until);
             let timeout = match hurry {
                 true => Duration::ZERO,
-                false => wait_until.saturating_duration_since(now),
+                false => frame_due
+                    .unwrap_or(wait_until)
+                    .saturating_duration_since(now),
             };
             if input.poll(timeout)? {
                 due = Some(wait_until);
@@ -170,7 +176,8 @@ impl<B: Backend> App<B> {
                 // faster than we can drain.
                 while let Some(next) = input.next() {
                     crate::rdom_trace!("input: {next:?}");
-                    if next != Input::Wake {
+                    let next_is_wake = next == Input::Wake;
+                    if !next_is_wake {
                         due = None;
                     }
                     // Multi-click / type-ahead windows read the
@@ -178,12 +185,15 @@ impl<B: Backend> App<B> {
                     // drained burst does not share one stale
                     // instant (`advance` never comes through
                     // here, so it stays deterministic).
-                    self.scheduler
-                        .borrow_mut()
-                        .set_now(std::time::Instant::now());
+                    self.scheduler.borrow_mut().set_now(Instant::now());
                     match next {
                         Input::Signal(signal) => on_signal(self, signal)?,
                         other => self.handle_input(other),
+                    }
+                    // What woke the loop has its turn now, however often a
+                    // thread does it; input that came as well is next.
+                    if next_is_wake {
+                        break;
                     }
                     // Zero-timeout poll: only continue if
                     // another input is already buffered. As
@@ -194,11 +204,11 @@ impl<B: Backend> App<B> {
                     }
                 }
                 // Woken again and again: the tick has its time still.
-                if due.is_some_and(|d| d <= std::time::Instant::now()) {
+                if due.is_some_and(|d| d <= Instant::now()) {
                     due = None;
                     self.tick();
                 }
-            } else if hurry && now < wait_until {
+            } else if (hurry || frame_due.is_some()) && now < wait_until {
                 due = Some(wait_until);
             } else {
                 self.tick();
@@ -207,12 +217,20 @@ impl<B: Backend> App<B> {
             // work. Microtasks drain after every chunk so that
             // chained queue_microtask calls during a callback
             // run before the next paint, matching HTML spec.
-            self.pump_scheduler();
+            // Wakes come as often as threads like; the screen shows a frame
+            // at a time (HTML §8.1.7.3, a rendering opportunity).
+            let next_frame = self.terminal.drawn_at().map(|at| at + frame);
+            let next_frame = next_frame.filter(|at| due.is_some() && Instant::now() < *at);
+            self.pump_scheduler(next_frame.is_none());
             self.service_autoscroll();
             self.drain_handle_injections();
             // A redraw asked for by what ended the wait.
             self.drain_handle_signals();
-            self.draw_if_dirty()?;
+            if next_frame.is_none() || self.should_quit {
+                self.draw_if_dirty()?;
+            } else {
+                owed = next_frame;
+            }
             self.terminal.service_images()?;
             self.release_pictures();
         }

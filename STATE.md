@@ -15,7 +15,7 @@ reaches the DOM. rdom-tui 0.8.0, rdom-core 0.6.3, rdom-capture 0.3.0; the other 
 - [x] `settle` and `pending_tasks` in rdom-capture
 - [x] The recipes' "Background work", the `background_work` example, the showcase's search demo; tests and demos use it
 - [x] A fresh agent with only the packaged crate writes a cancelled search with it
-- [ ] Independent review, its findings fixed; the two milestone reviews
+- [x] Independent review, its findings fixed; the two milestone reviews
 - [ ] Mutation proofs, speed and end-to-end checks in a real terminal
 - [ ] Publish, tag, smoke test from crates.io
 

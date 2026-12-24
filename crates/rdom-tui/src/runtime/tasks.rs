@@ -61,8 +61,12 @@ pub(crate) struct Woken {
     running: Option<TaskId>,
     /// Woken by callbacks on the app's thread: microtasks.
     by_callbacks: VecDeque<TaskId>,
-    /// For the loop's next round, and whether another thread woke it.
-    next_round: Vec<(TaskId, bool)>,
+    /// To go on with in this round of the loop. What a panic left stays for
+    /// the next.
+    this_round: VecDeque<TaskId>,
+    next_round: Vec<TaskId>,
+    /// Another thread woke one: a recording cannot.
+    by_another_thread: bool,
 }
 
 impl Woken {
@@ -72,20 +76,31 @@ impl Woken {
             here: std::thread::current().id(),
             running: None,
             by_callbacks: VecDeque::new(),
+            this_round: VecDeque::new(),
             next_round: Vec::new(),
+            by_another_thread: false,
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.by_callbacks.is_empty() && self.next_round.is_empty()
+        self.by_callbacks.is_empty() && self.this_round.is_empty() && self.next_round.is_empty()
     }
 
     pub(super) fn next_here(&mut self) -> Option<TaskId> {
         self.by_callbacks.pop_front()
     }
 
-    pub(super) fn take_next_round(&mut self) -> Vec<(TaskId, bool)> {
-        std::mem::take(&mut self.next_round)
+    pub(super) fn begin_round(&mut self) {
+        self.this_round.extend(self.next_round.drain(..));
+    }
+
+    pub(super) fn next_in_round(&mut self) -> Option<TaskId> {
+        self.this_round.pop_front()
+    }
+
+    /// Whether another thread woke a task since the last call.
+    pub(super) fn take_by_another_thread(&mut self) -> bool {
+        std::mem::take(&mut self.by_another_thread)
     }
 }
 
@@ -102,18 +117,20 @@ impl Wake for TaskWaker {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
+        let mut woken = self.shared.woken();
+        let other = std::thread::current().id() != woken.here;
+        // Also when it is queued: that turn may find what the thread did.
+        woken.by_another_thread |= other;
         // Paired with the swap in `turn`: a wake that finds it queued is
         // answered by that turn, which sees all that was done before the wake.
         if self.queued.swap(true, Ordering::AcqRel) {
             return;
         }
-        let mut woken = self.shared.woken();
-        let other = std::thread::current().id() != woken.here;
         if !other && woken.running != Some(self.id) {
             woken.by_callbacks.push_back(self.id);
             return;
         }
-        woken.next_round.push((self.id, other));
+        woken.next_round.push(self.id);
         drop(woken);
         if other {
             self.shared.wake();

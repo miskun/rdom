@@ -32,6 +32,7 @@
 //! terminal to a usable state.
 
 use std::io;
+use std::time::Instant;
 
 use super::backend::Backend;
 use super::graphics::Uploads;
@@ -54,6 +55,8 @@ pub struct Terminal<B: Backend> {
     force_full_redraw: bool,
     /// The images the terminal holds (IMAGES).
     uploads: Uploads,
+    /// When the last frame was drawn.
+    drawn_at: Option<Instant>,
 }
 
 /// Returned by `draw` so callers can inspect what happened this frame.
@@ -77,6 +80,7 @@ impl<B: Backend> Terminal<B> {
             screen: None,
             force_full_redraw: true,
             uploads: Uploads::default(),
+            drawn_at: None,
         })
     }
 
@@ -190,7 +194,12 @@ impl<B: Backend> Terminal<B> {
 
         // Swap: back becomes the new front.
         std::mem::swap(&mut self.front, &mut self.back);
+        self.drawn_at = Some(Instant::now());
         self.show(true)
+    }
+
+    pub(crate) fn drawn_at(&self) -> Option<Instant> {
+        self.drawn_at
     }
 
     /// Go on with the images on their way to the terminal, and show those

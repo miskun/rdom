@@ -22,7 +22,7 @@ Work beside the app. `rdom-tui` 0.7.1 → **0.8.0**, `rdom-core` 0.6.2 → **0.6
 
 ### Changed — `rdom-tui`
 
-- **The loop wakes at once** for `AppHandle::inject`, `request_redraw` and `quit`, and shows a loaded picture at once, on Unix. Each waited for the next tick, up to 50 ms; on Windows it still does.
+- **The loop wakes at once** for `AppHandle::inject`, `request_redraw` and `quit`, and shows a loaded picture at once, on Unix. Each waited for the next tick, up to 50 ms; on Windows it still does. Nothing else holds a closure back any more: one that injects itself again to run "each tick" now runs without pause; use `request_animation_frame` or `set_interval`. Frames asked for so are drawn at the animation frame rate at most.
 - **Microtasks run after each input event**, tick and injected closure, as in HTML; they ran once after a burst of input, or in the next round.
 
 ### Added — `rdom-core`

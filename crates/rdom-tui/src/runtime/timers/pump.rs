@@ -92,21 +92,20 @@ pub(crate) fn pump_raf(scheduler: &SharedScheduler, dom: &mut TuiDom) -> bool {
 }
 
 /// Run a turn of each task the loop is to go on with, a task of its own in
-/// HTML's sense: a microtask checkpoint after each. Returns whether any was
-/// woken by another thread.
+/// HTML's sense: a microtask checkpoint after each. Returns whether another
+/// thread woke any since the last call.
 pub(crate) fn pump_woken(scheduler: &SharedScheduler, dom: &mut TuiDom) -> bool {
-    let woken = scheduler.borrow().shared.woken().take_next_round();
-    if woken.is_empty() {
-        return false;
-    }
+    let shared = scheduler.borrow().shared.clone();
+    shared.woken().begin_round();
     let _current = SchedulerGuard::install(scheduler);
-    let mut by_another_thread = false;
-    for (task, other) in woken {
-        by_another_thread |= other;
+    loop {
+        // Taken one at a time: a panic leaves the others where they are.
+        let next = shared.woken().next_in_round();
+        let Some(task) = next else { break };
         crate::runtime::tasks::turn(scheduler, dom, task);
         drain_microtasks(scheduler, dom);
     }
-    by_another_thread
+    shared.woken().take_by_another_thread()
 }
 
 /// Drain microtask queue to empty. Microtasks queued *during*
