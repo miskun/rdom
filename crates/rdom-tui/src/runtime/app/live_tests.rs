@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use rdom_core::{ListenerOptions, NodeId};
 
 use crate::render::{Terminal, TestBackend};
-use crate::runtime::app::{App, ControlFlow};
+use crate::runtime::app::{App, AppHandle, ControlFlow};
 use crate::runtime::input::InputReader;
 use crate::runtime::timers::TuiTimers;
 use crate::{Stylesheet, TuiDom, TuiEventCtx};
@@ -230,9 +230,11 @@ fn a_storm_of_redraws_is_drawn_at_the_frame_rate() {
         .set_attribute(canvas, "style", "width: 4; height: 1")
         .unwrap();
     l.app.dom_mut().append_child(root, canvas).unwrap();
-    let d = drawn.clone();
+    let last = Rc::new(Cell::new(Instant::now()));
+    let (d, at) = (drawn.clone(), last.clone());
     crate::runtime::builtins::canvas::set_paint(l.app.dom_mut(), canvas, move |_, _| {
         d.set(d.get() + 1);
+        at.set(Instant::now());
     });
     crate::cssom::seed_inline_styles(l.app.dom_mut());
     let handle = l.app.handle();
@@ -242,11 +244,12 @@ fn a_storm_of_redraws_is_drawn_at_the_frame_rate() {
             handle.request_redraw();
             std::thread::sleep(Duration::from_micros(200));
         }
-        // Long enough for the last of them.
-        std::thread::sleep(Duration::from_millis(60));
+        // The last of them is drawn in here, not as the app ends.
+        std::thread::sleep(Duration::from_millis(500));
         handle.quit();
     });
     let frames = l.run().as_millis() / 16 + 2;
+    assert!(last.get().elapsed() > Duration::from_millis(200));
     other.join().unwrap();
     assert!((3..=frames).contains(&drawn.get()), "{}", drawn.get());
     assert!(
@@ -255,6 +258,43 @@ fn a_storm_of_redraws_is_drawn_at_the_frame_rate() {
             .redraw_requested
             .load(std::sync::atomic::Ordering::Relaxed)
     );
+}
+
+/// Nor does a closure that hands the app the next one, always there first.
+#[test]
+fn a_tick_comes_in_time_when_a_wake_is_always_there() {
+    fn again(app: AppHandle) {
+        let next = app.clone();
+        app.inject(move |_| again(next));
+    }
+    let mut l = live(|_| {});
+    l.app = l
+        .app
+        .with_tick_rate(Duration::from_millis(40))
+        .with_tick_handler(|_| ControlFlow::Quit);
+    again(l.app.handle());
+    // A tick that never came would hang the test.
+    let (app, start) = (l.app.handle(), Instant::now());
+    std::thread::spawn(move || {
+        std::thread::sleep(SOON);
+        app.quit();
+    });
+    l.run();
+    assert!(start.elapsed() < SOON);
+}
+
+/// A headless wait gives the way to wake the loop back.
+#[test]
+fn a_loop_wakes_at_once_after_a_wait_until() {
+    let mut l = live(|_| {});
+    assert!(!l.app.wait_until(Duration::ZERO, |_| false).unwrap());
+    let app = l.app.handle();
+    let other = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        app.inject(|ctx| ctx.quit());
+    });
+    assert!(l.run() < SOON);
+    other.join().unwrap();
 }
 
 /// An idle app with tasks that wait does nothing at all until a tick.
