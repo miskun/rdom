@@ -21,6 +21,7 @@ pub mod images;
 pub mod inline_formatting;
 pub mod interval_counter;
 pub mod lists_generated;
+pub mod live_search;
 pub mod mutation_observer;
 pub mod parse_and_render;
 pub mod permission_dialog;

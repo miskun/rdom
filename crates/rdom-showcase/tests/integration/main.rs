@@ -32,6 +32,7 @@ mod details_toggle_regression;
 mod file_sizes;
 mod image_goldens;
 mod keyboard_nav;
+mod live_search;
 mod mutation_observer_demo;
 mod paint_trace;
 mod resize_integration;

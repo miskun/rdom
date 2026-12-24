@@ -1,12 +1,13 @@
 //! The author-stylesheet stack of an [`App`]: registration
 //! ([`App::set_stylesheet`] / [`App::push_stylesheet`] /
 //! [`App::remove_stylesheet`]), the opaque [`StylesheetId`] and its one
-//! allocator (shared with every [`AppContext`](super::AppContext)),
-//! the [`App::style_sheets`] accessor, applying the intents an
-//! [`AppContext`](super::AppContext) queued, and the cascade
+//! allocator (`SheetRequests`, shared with every context a handler gets),
+//! the [`App::style_sheets`] accessor, applying the changes
+//! handlers asked for, and the cascade
 //! invalidation that a stack change implies.
 
-use super::{App, context};
+use super::App;
+use super::context::StylesheetIntent;
 use crate::render::backend::Backend;
 use crate::style::Stylesheet;
 
@@ -21,21 +22,41 @@ use crate::style::Stylesheet;
 #[derive(Copy, Clone, Eq, PartialEq, Debug, Hash)]
 pub struct StylesheetId(u64);
 
-/// Hands out [`StylesheetId`]s, monotonically, never reusing one. An
-/// [`App`] owns exactly one; its [`AppContext`](super::AppContext)s
-/// borrow it, so every id — from a direct call or a handler's intent —
-/// comes from the same counter. u64 is overkill for in-process
-/// lifetimes — chosen for simplicity.
-#[derive(Debug, Default)]
-pub(super) struct StylesheetIdAllocator {
+/// The stylesheet changes the contexts of an [`App`] asked for and it has
+/// not made yet, and its one allocator of [`StylesheetId`]s: every id, from a
+/// direct call or a handler's, comes from here, monotonically, never reused,
+/// so a handler has the id its sheet will be registered under.
+#[derive(Default)]
+pub(crate) struct SheetRequests {
     next: u64,
+    intents: Vec<StylesheetIntent>,
 }
 
-impl StylesheetIdAllocator {
+impl SheetRequests {
     pub(super) fn allocate(&mut self) -> StylesheetId {
         let id = StylesheetId(self.next);
         self.next += 1;
         id
+    }
+
+    pub(crate) fn set(&mut self, sheet: Stylesheet) -> StylesheetId {
+        let id = self.allocate();
+        self.intents.push(StylesheetIntent::Set(id, sheet));
+        id
+    }
+
+    pub(crate) fn push(&mut self, sheet: Stylesheet) -> StylesheetId {
+        let id = self.allocate();
+        self.intents.push(StylesheetIntent::Push(id, sheet));
+        id
+    }
+
+    pub(crate) fn remove(&mut self, id: StylesheetId) {
+        self.intents.push(StylesheetIntent::Remove(id));
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.intents.is_empty()
     }
 }
 
@@ -52,7 +73,7 @@ impl<B: Backend> App<B> {
     /// For incremental sheet management (adding a per-screen sheet
     /// without losing the base sheet), use [`Self::push_stylesheet`].
     pub fn set_stylesheet(&mut self, sheet: Stylesheet) -> StylesheetId {
-        let id = self.stylesheet_ids.allocate();
+        let id = self.scheduler.borrow_mut().sheets.allocate();
         self.replace_stylesheets(id, sheet);
         id
     }
@@ -70,7 +91,7 @@ impl<B: Backend> App<B> {
     ///
     /// The next paint runs a full re-cascade.
     pub fn push_stylesheet(&mut self, sheet: Stylesheet) -> StylesheetId {
-        let id = self.stylesheet_ids.allocate();
+        let id = self.scheduler.borrow_mut().sheets.allocate();
         self.append_stylesheet(id, sheet);
         id
     }
@@ -104,16 +125,15 @@ impl<B: Backend> App<B> {
         }
     }
 
-    /// Apply the stylesheet-stack changes a handler requested through
-    /// its [`AppContext`], in order. Each sheet is registered under the
-    /// id the context allocated (from this App's allocator) and handed
-    /// back to the handler.
-    pub(super) fn apply_stylesheet_intents(&mut self, intents: Vec<context::StylesheetIntent>) {
+    /// Apply the stylesheet-stack changes the handlers that just ran asked
+    /// for, in order, each under the id its context allocated.
+    pub(super) fn apply_stylesheet_requests(&mut self) {
+        let intents = std::mem::take(&mut self.scheduler.borrow_mut().sheets.intents);
         for intent in intents {
             match intent {
-                context::StylesheetIntent::Set(id, sheet) => self.replace_stylesheets(id, sheet),
-                context::StylesheetIntent::Push(id, sheet) => self.append_stylesheet(id, sheet),
-                context::StylesheetIntent::Remove(id) => self.remove_stylesheet(id),
+                StylesheetIntent::Set(id, sheet) => self.replace_stylesheets(id, sheet),
+                StylesheetIntent::Push(id, sheet) => self.append_stylesheet(id, sheet),
+                StylesheetIntent::Remove(id) => self.remove_stylesheet(id),
             }
         }
     }

@@ -108,8 +108,7 @@ fn run(initial_idx: usize) -> std::io::Result<()> {
     let state = assemble(&mut dom, initial_idx);
     // Construct the App with the shell's base stylesheet, then
     // register the mounted demo's sheet. Only that one is on the stack:
-    // every later `mount_demo` (from the sidebar listener) swaps it
-    // through the `AppContext` stylesheet intents.
+    // the sidebar's listener swaps it with the demo.
     let mut app = App::new(dom, base_stylesheet())?;
     state.borrow_mut().attach_sheet(&mut app);
 

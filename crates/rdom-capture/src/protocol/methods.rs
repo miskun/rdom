@@ -41,6 +41,10 @@ pub(crate) const METHODS: &[MethodInfo] = &[
         summary: "Move the virtual clock. Params: {ms: integer}. Returns the Change.",
     },
     MethodInfo {
+        name: "settle",
+        summary: "Wait in real time until the app's async tasks have ended, and draw what they changed; the virtual clock stands still, so advance it for a task that waits for a timer. Params: {limit_ms?: 5000, at most 60000}. Returns the Change; its pending_tasks counts the tasks that are left (absent: none).",
+    },
+    MethodInfo {
         name: "capture",
         summary: "Capture the current frame. Params: {layers?: [\"grid\" | \"owners\" | \"boxes\" | \"nodes\"], text?: {bg?, fg?, owners?}, png?: {profile?: name (describe lists them), scale?: 1-4}, out?: path}. Layers that name elements bring a nodes table. The png view is the frame drawn by rdom's rasterizer at the profile's cell size (8x16 per cell at scale 1), with the glyphs the font lacks listed; an <img> or a <canvas> is half blocks in it, or real pixels when opened with env {\"images\": \"pixels\"}. With out, writes <out>.json (and <out>.txt, <out>.png) and returns their paths instead of the content; without it, the png comes back as base64.",
     },
@@ -168,6 +172,18 @@ pub(crate) struct AdvanceParams {
     pub ms: u64,
 }
 
+/// `settle`'s parameters.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SettleParams {
+    #[serde(default = "settle_limit")]
+    pub limit_ms: u64,
+}
+
+fn settle_limit() -> u64 {
+    5000
+}
+
 /// `params` as `T`; absent params read as `{}`.
 pub(crate) fn params<T: DeserializeOwned>(params: Option<Value>) -> Result<T, RpcError> {
     let value = params.unwrap_or_else(|| Value::Object(Default::default()));
@@ -229,6 +245,10 @@ pub(crate) fn dispatch<A: CaptureApp>(
         "advance" => {
             let p: AdvanceParams = params(p)?;
             json(session.advance(p.ms)?)
+        }
+        "settle" => {
+            let p: SettleParams = params(p)?;
+            json(session.settle(p.limit_ms)?)
         }
         "capture" => super::capture::capture(session, params(p)?),
         "report" => super::capture::report(session, params(p)?),

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::css_phase15::{by_id, doc, row, sheet};
 use rdom_core::{ListenerOptions, NodeId};
@@ -93,14 +93,16 @@ fn log(dom: &mut TuiDom, img: NodeId) -> Rc<RefCell<Vec<&'static str>>> {
     log
 }
 
-/// Draw frames until `done`, as the live loop does.
-fn draw_until(app: &mut App<TestBackend>, done: impl Fn(&App<TestBackend>) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !done(app) {
-        assert!(Instant::now() < deadline, "it never came");
-        std::thread::sleep(Duration::from_millis(2));
-        app.draw_if_dirty().unwrap();
-    }
+/// Run the app until `done`, as the live loop would.
+fn run_until(app: &mut App<TestBackend>, done: impl Fn(&App<TestBackend>) -> bool) {
+    let limit = Duration::from_secs(5);
+    assert!(app.wait_until(limit, done).unwrap(), "it never came");
+}
+
+/// Run it for a while in which nothing should happen.
+fn run_on(app: &mut App<TestBackend>) {
+    app.wait_until(Duration::from_millis(40), |_| false)
+        .unwrap();
 }
 
 // ── Where a picture comes from ──────────────────────────────────────
@@ -197,7 +199,7 @@ fn alt_shows_while_it_loads() {
     assert_eq!(top(&app), "wait");
     assert!(events.borrow().is_empty());
     go.send(()).unwrap();
-    draw_until(&mut app, |app| status(app.dom(), i) != ImageStatus::Loading);
+    run_until(&mut app, |app| status(app.dom(), i) != ImageStatus::Loading);
     assert_eq!(top(&app), "▀▀");
     assert_eq!(*events.borrow(), ["load"]);
 }
@@ -219,13 +221,13 @@ fn a_new_src_replaces_the_picture_when_it_is_ready() {
         }
     }));
     go.send(()).unwrap();
-    draw_until(&mut app, |app| top(app) == "▀▀");
+    run_until(&mut app, |app| top(app) == "▀▀");
     app.dom_mut().set_attribute(i, "src", "ex:two").unwrap();
     app.draw_if_dirty().unwrap();
     assert_eq!(status(app.dom(), i), ImageStatus::Loading);
     assert_eq!(top(&app), "▀▀");
     go.send(()).unwrap();
-    draw_until(&mut app, |app| status(app.dom(), i) != ImageStatus::Loading);
+    run_until(&mut app, |app| status(app.dom(), i) != ImageStatus::Loading);
     assert_eq!(top(&app), "alt");
     assert_eq!(*events.borrow(), ["load", "error"]);
 }
@@ -255,13 +257,10 @@ fn the_result_of_an_earlier_src_is_dropped() {
     // One no thread has started is not loaded at all.
     starts.recv_timeout(Duration::from_secs(5)).unwrap();
     app.dom_mut().set_attribute(i, "src", "ex:quick").unwrap();
-    draw_until(&mut app, |app| status(app.dom(), i) == ImageStatus::Ready);
+    run_until(&mut app, |app| status(app.dom(), i) == ImageStatus::Ready);
     go.send(()).unwrap();
-    draw_until(&mut app, |_| finished.load(Ordering::SeqCst) == 2);
-    for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(2));
-        app.draw_if_dirty().unwrap();
-    }
+    run_until(&mut app, |_| finished.load(Ordering::SeqCst) == 2);
+    run_on(&mut app);
     assert_eq!(image(app.dom(), i).unwrap().rgba()[..3], [0, 0, 255]);
     assert_eq!(*events.borrow(), ["load"]);
 }
@@ -286,14 +285,11 @@ fn an_earlier_result_does_not_pass_for_the_new_one() {
     // No frame runs between the first one's end and the new `src`.
     starts.recv_timeout(Duration::from_secs(5)).unwrap();
     app.dom_mut().set_attribute(i, "src", "ex:second").unwrap();
-    for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(2));
-        app.draw_if_dirty().unwrap();
-    }
+    run_on(&mut app);
     assert_eq!(status(app.dom(), i), ImageStatus::Loading);
     assert!(events.borrow().is_empty());
     go.send(()).unwrap();
-    draw_until(&mut app, |app| status(app.dom(), i) == ImageStatus::Ready);
+    run_until(&mut app, |app| status(app.dom(), i) == ImageStatus::Ready);
     assert_eq!(image(app.dom(), i).unwrap().rgba()[..3], [0, 0, 255]);
 }
 
@@ -364,10 +360,7 @@ fn an_image_removed_while_it_loads() {
     let other = app.dom_mut().create_element("img");
     app.dom_mut().append_child(p, other).unwrap();
     go.send(()).unwrap();
-    for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(2));
-        app.draw_if_dirty().unwrap();
-    }
+    run_on(&mut app);
     assert!(events.borrow().is_empty());
     assert_eq!(status(app.dom(), other), ImageStatus::Empty);
 }
@@ -390,7 +383,7 @@ fn a_clone_loads_what_its_src_names() {
         }
         Ok(swatch([255, 0, 0]).into())
     }));
-    draw_until(&mut app, |_| events.borrow().len() == 1);
+    run_until(&mut app, |_| events.borrow().len() == 1);
     let same = app.dom_mut().clone_node(i, true);
     app.dom_mut().append_child(p, same).unwrap();
     app.dom_mut().set_attribute(i, "src", "ex:b").unwrap();
@@ -401,7 +394,7 @@ fn a_clone_loads_what_its_src_names() {
     assert_eq!(status(app.dom(), same), ImageStatus::Ready);
     assert_eq!(status(app.dom(), copy), ImageStatus::Loading);
     (0..2).for_each(|_| go.send(()).unwrap());
-    draw_until(&mut app, |app| {
+    run_until(&mut app, |app| {
         status(app.dom(), copy) == ImageStatus::Ready
     });
     assert_eq!(image(app.dom(), copy).unwrap().rgba()[..3], [0, 0, 255]);

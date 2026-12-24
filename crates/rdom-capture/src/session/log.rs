@@ -29,6 +29,8 @@ pub enum Step {
     Input { inputs: Vec<Input> },
     /// [`Session::advance`].
     Advance { ms: u64 },
+    /// [`Session::settle`].
+    Settle { limit_ms: u64 },
     /// [`Session::edit`].
     Edit {
         target: EditTarget,
@@ -154,6 +156,7 @@ impl<A: CaptureApp> Session<A> {
         match step {
             Step::Input { inputs } => self.input(inputs).map(drop),
             Step::Advance { ms } => self.advance(*ms).map(drop),
+            Step::Settle { limit_ms } => self.settle(*limit_ms).map(drop),
             Step::Edit {
                 target,
                 property,

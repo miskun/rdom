@@ -135,8 +135,9 @@ fn the_queue_drops_jobs_not_started() {
         })),
     };
     let mut workers = Workers::default();
+    let app = crate::runtime::app::handle::AppShared::new();
     for id in 0..6 {
-        workers.submit(id, format!("ex:{id}"), from.clone());
+        workers.submit(id, format!("ex:{id}"), from.clone(), &app);
     }
     let mut running: Vec<String> = (0..4)
         .map(|_| {

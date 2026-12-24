@@ -208,6 +208,7 @@ Focused demos, five of them for the STABILIZE-2026-09 Phase 6 / 7 substrate work
 - **Animations → Smooth scroll + live style** (`animations/scroll-live-style`): `scroll-behavior: smooth`, `scrollIntoView()` / `scrollIntoView(false)`, and a button that rewrites a `<style>` element's text.
 
 - **Built-ins → Images** (`built-ins/images`, IMAGES phase 5): framed pictures from `set_image` and `<img src>` with `filter`, `opacity` and `object-fit`, one whose file is missing, and a `<canvas>` chart in pixels with a label over it.
+- **Events → Search as you type** (`events/live-search`, ASYNC): a search over a slow service with `ctx.spawn`; a newer key ends the one before with an `AbortSignal`; searching, found and failed states.
 
 The demo tests read the App's paint through `VirtualScreen`, so `rdom-showcase` dev-depends on `rdom-tui` with `test-util`.
 

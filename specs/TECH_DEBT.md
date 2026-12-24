@@ -11,8 +11,8 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | File | Lines |
   |---|---|
   | `render/virtual_screen/tests/terminal.rs` (test code the rule counts by name) | 565 |
-  | `runtime/app/mod.rs` | 574 |
-  | `runtime/app/frame.rs` | 569 |
+  | `runtime/app/mod.rs` | 575 |
+  | `runtime/app/frame.rs` | 571 |
   | `style/cascade/matching.rs` | 540 / 560 |
   | `render/layout_pass/grid/subgrid.rs` | 534 |
   | `style/cascade/walk.rs` | 532 |
@@ -38,6 +38,8 @@ For the durable architectural divergences (web-platform departures shipped on pu
 - **`PARTIAL-RELAYOUT-1` — no layout pass re-lays out only what changed (post-0.6).** `layout_dom` is a whole-tree pass: a style or text change, a running geometry transition or animation (`ANIM-RELAYOUT-1`) and a resize lay the whole document out, multi-column balancing and anchor fallbacks included. A scroll no longer does (C15G-SCROLL-NO-RELAYOUT: the scrolled boxes are moved, `layout_pass::scroll_update`). The pay-down is a pass that re-lays out the dirty subtrees and what their size changes reach — the subtree boundaries `contain: layout` / size containment already mark (CSS Containment 2 §3) and the translation invariance the scroll update relies on. Named by the Phase 15 gate (architect, program health); scheduled after 0.6.
 
 - **`IMG-REDECODE-1` — outside `App::run`, an effect or a box size that keeps changing decodes a large picture in the frame** (0.7.1 review). Its pixels are let go once a frame is settled, and of its tiles only those of up to 262,144 pixels are kept unedited (`tiles::MAX_DRAWN`). `App::run` makes tiles on threads, so there it costs a thread's time and not a frame's; an app that drives `App::advance` or `tick` itself pays about 100 ms for a 16-megapixel photo at each change. *Workaround:* `ImageData::rgba()` once keeps the pixels. *Fix:* keep them until the picture has stayed the same for a while.
+
+- **`ASYNC-WAKE-1` — on Windows a result from another thread shows at the next tick**, 50 ms at most by default (ASYNC). There rdom reads input through crossterm, whose `poll` nothing can end from outside; on Unix the loop wakes at once. Paid down with an input reader of rdom's own for Windows, which waits on the console and an event.
 
 - **`ABS-MARGIN-1` — a positioned box between two insets keeps its margins outside the sum** (found in IMAGES 0.7.1). With `top`, `bottom` and `height: auto` (or `left`, `right`, `width: auto`) the size should be the containing block's less the insets *and* the margins (CSS 2.1 §10.6.4, §10.3.7); `positioning::rect::resolve_size_axis` takes only the insets off, so a margin moves the box past its far inset. `replaced::between_insets` follows it.
 

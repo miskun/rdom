@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use super::{ImageLoadError, ImageSources, fetch};
+use crate::runtime::app::handle::AppShared;
 use crate::runtime::builtins::image::ImageData;
 
 /// How many pictures load at a time — also what bounds the memory loading
@@ -80,10 +81,18 @@ impl Default for Workers {
 }
 
 impl Workers {
-    pub(crate) fn submit(&mut self, id: u64, src: String, from: ImageSources) {
+    /// Load `src`; `app` is woken when it is done.
+    pub(crate) fn submit(
+        &mut self,
+        id: u64,
+        src: String,
+        from: ImageSources,
+        app: &Arc<AppShared>,
+    ) {
         self.pending += 1;
         if self.threads < MAX_THREADS && self.threads < self.pending {
             let (shared, send) = (self.shared.clone(), self.send.clone());
+            let app = app.clone();
             let started = std::thread::Builder::new()
                 .name("rdom-image".into())
                 .spawn(move || {
@@ -92,6 +101,7 @@ impl Workers {
                         if send.send(Done { id: job.id, result }).is_err() {
                             return;
                         }
+                        app.wake();
                     }
                 });
             match started {

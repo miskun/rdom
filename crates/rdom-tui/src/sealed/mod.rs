@@ -16,6 +16,7 @@ impl Sealed for Dom<TuiExt> {}
 impl Sealed for NodeRef<'_, TuiExt> {}
 impl Sealed for NodeMut<'_, TuiExt> {}
 impl Sealed for EventCtx<'_, TuiExt> {}
+impl Sealed for crate::AppContext<'_> {}
 
 /// Each sealed trait, implemented in full outside rdom-tui, fails to
 /// compile.

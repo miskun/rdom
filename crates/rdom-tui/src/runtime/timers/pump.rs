@@ -2,6 +2,7 @@
 //! [`TimerCtx`], with the scheduler installed as current and a
 //! microtask checkpoint after each task (HTML §8.1.7.3).
 
+use super::scheduler::Microtask;
 use super::{SchedulerGuard, SharedScheduler, TimerCtx, TimerId};
 use crate::TuiDom;
 
@@ -90,6 +91,24 @@ pub(crate) fn pump_raf(scheduler: &SharedScheduler, dom: &mut TuiDom) -> bool {
     ran
 }
 
+/// Run a turn of each task the loop is to go on with, a task of its own in
+/// HTML's sense: a microtask checkpoint after each. Returns whether any was
+/// woken by another thread.
+pub(crate) fn pump_woken(scheduler: &SharedScheduler, dom: &mut TuiDom) -> bool {
+    let woken = scheduler.borrow().shared.woken().take_next_round();
+    if woken.is_empty() {
+        return false;
+    }
+    let _current = SchedulerGuard::install(scheduler);
+    let mut by_another_thread = false;
+    for (task, other) in woken {
+        by_another_thread |= other;
+        crate::runtime::tasks::turn(scheduler, dom, task);
+        drain_microtasks(scheduler, dom);
+    }
+    by_another_thread
+}
+
 /// Drain microtask queue to empty. Microtasks queued *during*
 /// this drain are appended and drained in the same loop —
 /// matches HTML spec. Returns whether any microtask ran.
@@ -98,10 +117,12 @@ pub(crate) fn drain_microtasks(scheduler: &SharedScheduler, dom: &mut TuiDom) ->
     let mut ran = false;
     loop {
         let next = scheduler.borrow_mut().pop_microtask();
-        let Some(cb) = next else { break };
+        let Some(microtask) = next else { break };
         ran = true;
-        let mut ctx = TimerCtx::new(dom, scheduler.clone());
-        cb(&mut ctx);
+        match microtask {
+            Microtask::Callback(cb) => cb(&mut TimerCtx::new(dom, scheduler.clone())),
+            Microtask::Turn(task) => crate::runtime::tasks::turn(scheduler, dom, task),
+        }
     }
     ran
 }

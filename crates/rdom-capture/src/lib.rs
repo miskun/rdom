@@ -77,7 +77,7 @@ pub use protocol::serve;
 pub use query::Detail;
 pub use raster::{Image, Raster, RasterError};
 pub use session::{
-    CaptureRequest, Change, MAX_ADVANCE_MS, Session, SessionError, Step, Suppressed,
+    CaptureRequest, Change, MAX_ADVANCE_MS, MAX_SETTLE_MS, Session, SessionError, Step, Suppressed,
 };
 pub use variants::diff::{Diff, Snapshot};
 

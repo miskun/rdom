@@ -26,6 +26,21 @@
 //! assert_eq!(computed.padding, Padding::all(1));
 //! ```
 //!
+//! ## Work that takes time
+//!
+//! A listener that waits holds up the app. It starts the work and returns:
+//!
+//! | The work | Use |
+//! |---|---|
+//! | is `async` (a request, a query, a channel) | [`ctx.spawn`](TuiTimers::spawn) |
+//! | blocks (a big file, heavy computing) | a thread, then [`AppHandle::inject`] |
+//! | sends results for as long as the app runs | one [`ctx.spawn`](TuiTimers::spawn) that loops over a channel |
+//! | is only "later" or "every so often" | [`ctx.set_timeout`](TuiTimers::set_timeout), [`ctx.set_interval`](TuiTimers::set_interval) |
+//! | is replaced by newer work | the above, with an [`AbortSignal`] |
+//!
+//! [`TuiTimers::spawn`] has an example; the chapter "Background work" of
+//! `docs/RECIPES.md`, in this crate's source, has one for each row.
+//!
 //! ## What's here
 //!
 //! - **`TuiExt`** — per-element presentation data (inline style,
@@ -158,11 +173,12 @@ pub use runtime::builtins::validation::ValidityState;
 pub use runtime::focus::FocusOptions;
 pub use runtime::image_loader::{ImageLoadError, ImageLoader, LoadedImage};
 pub use runtime::pointer_shape::PointerShapes;
-/// The timer API on event contexts (`set_timeout`, `request_animation_frame`, …).
+/// What `window` offers a script, on event contexts: `set_timeout`,
+/// `request_animation_frame`, `spawn`, …
 pub use runtime::timers::TuiTimers;
 pub use runtime::{
-    App, AppContext, AppHandle, ControlFlow, HitTestExt, MediaListenerId, MediaQueryList,
-    MediaQueryListEvent, RouteOutcome, Router, StylesheetId,
+    App, AppContext, AppHandle, ControlFlow, DomHandle, DomHandleError, HitTestExt,
+    MediaListenerId, MediaQueryList, MediaQueryListEvent, RouteOutcome, Router, StylesheetId,
 };
 /// The `transition-*` vocabulary (CSS Transitions 1 / 2, CSS Easing 1 /
 /// 2), beside the `@keyframes` types.
@@ -209,13 +225,14 @@ pub use rdom_core as core_api;
 /// `core_api::selectors::SimpleSelector::Attribute`.
 pub use rdom_core::selectors::AttrCase;
 pub use rdom_core::{
-    AdjacentPosition, AnimationDetail, ContentEditableState, ControlState, Directionality,
-    DocumentPosition, DomError, Event, EventDetail, EventPhase, FormEnctype, FormMethod, Highlight,
-    HighlightRegistry, HighlightType, HighlightsMut, InputDetail, InputType, InputTypeState,
-    InteractionKind, KeyboardDetail, KeyboardModifiers, ListenerId, ListenerOptions, MouseButton,
-    MouseDetail, Mutation, MutationObserver, NodeData, NodeId, NodeType, ObserverId, Position,
-    Range, Result, Selection, SelectionSerial, SubmitDetail, ToggleDetail, ToggleState,
-    TopLayerKind, TransitionDetail, ValidityHook,
+    AbortController, AbortError, AbortSignal, AdjacentPosition, AnimationDetail,
+    ContentEditableState, ControlState, Directionality, DocumentPosition, DomError, Event,
+    EventDetail, EventPhase, FormEnctype, FormMethod, Highlight, HighlightRegistry, HighlightType,
+    HighlightsMut, InputDetail, InputType, InputTypeState, InteractionKind, KeyboardDetail,
+    KeyboardModifiers, ListenerId, ListenerOptions, MouseButton, MouseDetail, Mutation,
+    MutationObserver, NodeData, NodeId, NodeType, ObserverId, Position, Range, Result, Selection,
+    SelectionSerial, SubmitDetail, ToggleDetail, ToggleState, TopLayerKind, TransitionDetail,
+    ValidityHook,
 };
 
 #[cfg(test)]

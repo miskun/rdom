@@ -36,7 +36,7 @@ use std::sync::LazyLock;
 
 use rdom_parser::parse_into;
 use rdom_tui::render::Backend;
-use rdom_tui::{App, ListenerOptions, NodeId, Stylesheet, TuiDom};
+use rdom_tui::{App, ListenerOptions, NodeId, Stylesheet, TuiDom, TuiTimers};
 
 use crate::{Category, Demo, Source};
 
@@ -220,8 +220,7 @@ pub fn run_standalone(page: u8) -> io::Result<()> {
 /// the stage-2 tiles', which take the pointer and the keys as the steps
 /// drive them. Queues `page`'s own load scripts too.
 pub fn page_through<B: Backend>(app: &mut App<B>, page: u8) {
-    let handle = app.handle();
-    queue_scripts(&handle, page);
+    app.handle().inject(move |ctx| queue_scripts(ctx, page));
     let mut current = page;
     let root = app.dom().root();
     app.dom_mut()
@@ -240,7 +239,7 @@ pub fn page_through<B: Backend>(app: &mut App<B>, page: u8) {
             current = next;
             swap_page(ctx.dom, next);
             pager::show_page(ctx.dom, next);
-            queue_scripts(&handle, next);
+            queue_scripts(ctx, next);
             ctx.event.prevent_default();
         })
         .unwrap();
@@ -259,13 +258,11 @@ fn swap_page(dom: &mut TuiDom, page: u8) {
     dom.append_child(root, page_root).unwrap();
 }
 
-/// Queue `page`'s load scripts for the loop's second iteration from now —
-/// after it has drawn the page once, as they need its layout.
-fn queue_scripts(handle: &rdom_tui::AppHandle, page: u8) {
-    let next = handle.clone();
-    handle.inject(move |_| {
-        next.inject(move |ctx| run_scripts(ctx.dom, page));
-        next.request_redraw();
+/// Run `page`'s load scripts once it has been drawn, as they need its
+/// layout: the first callback runs before that frame, the second after it.
+fn queue_scripts(ctx: &mut impl TuiTimers, page: u8) {
+    ctx.request_animation_frame(move |ctx, _| {
+        ctx.request_animation_frame(move |ctx, _| run_scripts(ctx.dom, page));
     });
 }
 

@@ -65,6 +65,10 @@
 #[cfg(any(test, feature = "test-util"))]
 pub use crate::VirtualScreen;
 pub use crate::{
+    // Ending listeners and work (`AbortSignal::until_aborted`)
+    AbortController,
+    AbortError,
+    AbortSignal,
     // Selected rdom-core re-exports most apps will need
     AdjacentPosition,
     // Ext + layout
@@ -115,6 +119,8 @@ pub use crate::{
     DirtyTracker,
     Display,
     DomError,
+    // What a spawned task reaches the DOM through
+    DomHandle,
     Event,
     EventPhase,
     FilterFunction,
@@ -214,7 +220,7 @@ pub use crate::{
     TuiNodeMutExt,
     TuiNodeRef,
     TuiStyle,
-    // `request_animation_frame` and the other timers on an event context
+    // `spawn`, `request_animation_frame` and the other timers on an event context
     TuiTimers,
     UserSelect,
     Value,

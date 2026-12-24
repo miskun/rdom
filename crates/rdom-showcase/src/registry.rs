@@ -16,6 +16,7 @@ use crate::demos::images::Images;
 use crate::demos::inline_formatting::InlineFormatting;
 use crate::demos::interval_counter::IntervalCounter;
 use crate::demos::lists_generated::ListsGenerated;
+use crate::demos::live_search::LiveSearch;
 use crate::demos::mutation_observer::MutationObserverDemo;
 use crate::demos::parse_and_render::ParseAndRender;
 use crate::demos::permission_dialog::PermissionDialog;
@@ -63,6 +64,7 @@ pub const DEMOS: &[&dyn Demo] = &[
     &ListsGenerated,
     &ScrollLiveStyle,
     &Images,
+    &LiveSearch,
     &Acid,
 ];
 
@@ -101,7 +103,7 @@ mod tests {
     #[test]
     fn every_demo_stylesheet_uses_only_class_scoped_selectors() {
         // Only the mounted demo's stylesheet is on the App's stack
-        // (`crate::demo_sheet` swaps it on every switch), so demos no
+        // (`crate::nav` swaps it on every switch), so demos no
         // longer collide with each other. The sheet still applies to
         // the whole document while its demo is mounted — the shell
         // chrome (sidebar, header, status bar, source disclosure)

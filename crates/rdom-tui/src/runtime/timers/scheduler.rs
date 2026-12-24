@@ -5,7 +5,14 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use std::sync::Arc;
+
+use rdom_core::{AbortController, AbortError, AbortSignal};
+
 use super::{TimerCtx, TimerId};
+use crate::runtime::app::handle::AppShared;
+use crate::runtime::app::stylesheets::SheetRequests;
+use crate::runtime::tasks::{TaskId, Tasks};
 
 pub(super) type OneShotCb = Box<dyn FnOnce(&mut TimerCtx<'_>) + 'static>;
 pub(super) type IntervalCb = Box<dyn FnMut(&mut TimerCtx<'_>) -> bool + 'static>;
@@ -33,11 +40,16 @@ pub(super) struct RafEntry {
     pub(super) callback: RafCb,
 }
 
-pub(super) struct MicrotaskEntry {
-    pub(super) callback: OneShotCb,
+/// What a microtask checkpoint runs.
+pub(super) enum Microtask {
+    Callback(OneShotCb),
+    /// A task goes on (`runtime::tasks`).
+    Turn(TaskId),
 }
 
-/// The scheduler. Owned by `App`; one per app instance.
+/// The scheduler. Owned by `App`; one per app instance. It also holds the
+/// rest of what a context reaches of its App: the tasks, the stylesheet
+/// changes asked for and what the `AppHandle`s share.
 pub(crate) struct Scheduler {
     pub(super) next_id: u32,
     /// The interval whose callback is currently running (its entry is
@@ -59,7 +71,10 @@ pub(crate) struct Scheduler {
     pub(super) timeouts: Vec<TimeoutEntry>,
     pub(super) intervals: Vec<IntervalEntry>,
     pub(super) raf: Vec<RafEntry>,
-    pub(super) microtasks: VecDeque<MicrotaskEntry>,
+    pub(super) microtasks: VecDeque<Microtask>,
+    pub(crate) tasks: Tasks,
+    pub(crate) sheets: SheetRequests,
+    pub(crate) shared: Arc<AppShared>,
 }
 
 impl Scheduler {
@@ -74,6 +89,9 @@ impl Scheduler {
             intervals: Vec::new(),
             raf: Vec::new(),
             microtasks: VecDeque::new(),
+            tasks: Tasks::default(),
+            sheets: SheetRequests::default(),
+            shared: AppShared::new(),
         }
     }
 
@@ -174,9 +192,30 @@ impl Scheduler {
     }
 
     pub fn queue_microtask(&mut self, callback: impl FnOnce(&mut TimerCtx<'_>) + 'static) {
-        self.microtasks.push_back(MicrotaskEntry {
-            callback: Box::new(callback),
-        });
+        self.microtasks
+            .push_back(Microtask::Callback(Box::new(callback)));
+    }
+
+    /// Give the task `id` a turn at the next checkpoint.
+    pub(crate) fn queue_turn(&mut self, id: TaskId) {
+        self.microtasks.push_back(Microtask::Turn(id));
+    }
+
+    /// A signal that aborts when `delay_ms` have passed.
+    pub(crate) fn abort_timeout(&mut self, delay_ms: u32) -> AbortSignal {
+        let controller = AbortController::new();
+        let signal = controller.signal();
+        self.set_timeout(
+            move |_| controller.abort_with(AbortError::TimedOut),
+            delay_ms,
+        );
+        signal
+    }
+
+    /// Whether something waits for the loop's next round, not for time: it
+    /// must not wait for input before.
+    pub(crate) fn has_ready_work(&self) -> bool {
+        !self.microtasks.is_empty() || !self.sheets.is_empty() || !self.shared.woken().is_empty()
     }
 
     /// Earliest deadline across timeouts + intervals. `None` if
@@ -255,8 +294,11 @@ impl Scheduler {
             .collect()
     }
 
-    /// Drain one microtask. Caller loops until empty.
-    pub(crate) fn pop_microtask(&mut self) -> Option<OneShotCb> {
-        self.microtasks.pop_front().map(|e| e.callback)
+    /// The next microtask: what was queued, then the tasks other callbacks
+    /// woke. Caller loops until there is none.
+    pub(super) fn pop_microtask(&mut self) -> Option<Microtask> {
+        self.microtasks
+            .pop_front()
+            .or_else(|| self.shared.woken().next_here().map(Microtask::Turn))
     }
 }

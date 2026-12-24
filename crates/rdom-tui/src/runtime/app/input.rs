@@ -66,7 +66,8 @@ impl<B: Backend> App<B> {
 
     /// Process one crossterm event. Routes mouse events through
     /// `Router`; dispatches key events to the focused element;
-    /// marks redraw on resize.
+    /// marks redraw on resize. The microtasks its listeners queued have run
+    /// when it returns.
     ///
     /// Public so apps that want a custom event loop (e.g.
     /// integrating with an external runtime) can drive the App
@@ -176,5 +177,6 @@ impl<B: Backend> App<B> {
                 // Paste, etc. — currently ignored.
             }
         }
+        self.checkpoint();
     }
 }
