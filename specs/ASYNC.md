@@ -97,9 +97,10 @@ what it waited for. The swap cost 41 ns a turn on a busy machine.
 
 ## Making it the way people write it
 
-App developers, and the agents that write for them, copy the first pattern they find. Today they find none: neither README
-nor the recipes mention background work, and only the doc comment of `AppHandle::inject` does. So each phase ships its
-docs in the same commit, inside the published crate, where an agent reading the dependency's source finds them.
+App developers, and the agents that write for them, copy the first pattern they find. Today that is the wrong one: the
+main-loop example in rdom-tui's README says to "drain background channels" in the tick handler, which is polling. The
+recipes say nothing. So each phase ships its docs in the same commit, inside the published crate, where an agent reading
+the dependency's source finds them.
 
 - **One rule for choosing**, in the same words in rdom-tui's README, the crate docs and the recipe:
 
@@ -119,6 +120,19 @@ docs in the same commit, inside the published crate, where an agent reading the 
 - **The item's own docs lead there**: `spawn`, `inject`, `app_handle`, `with_tick_handler`, `set_interval` and `AbortSignal` each say
   when to use another one, and link the chapter. An agent often sees only these.
 - **One runnable example** in rdom-tui, `background_work`: a search with loading, error and cancel, on threads only.
+- **Everything we ship uses it.** Every example, demo, README snippet and integration test that waits for something does it
+  the way the table says; one with nothing to wait for stays plain. Unit tests of the loop, the timers and the wake keep
+  using the parts directly, as those are what they test. Found on 2026-12-24, to change with the phase that makes it
+  possible:
+  - `rdom-tui/README.md`, the main-loop example: drains channels in the tick handler. The first thing people copy.
+  - `rdom-showcase/src/demo_sheet.rs`: `inject` and an `Arc<Mutex>` from the app's own thread, only because a listener
+    cannot change stylesheets. A `spawn` alone does not mend it: `TimerCtx` cannot either, so
+    phase 1 decides how a listener changes a stylesheet, as `document.adoptedStyleSheets` lets a script do.
+  - `rdom-showcase/src/demos/acid/mod.rs`: an `inject` inside an `inject`, to run after the next frame;
+    `request_animation_frame` is the web's way.
+  - `rdom-tui/tests/integration/image_src.rs`: sleeps and draws in loops until a picture has loaded. Tests of apps need
+    one shared way to run an `App` until its work is done.
+  - Nothing shipped shows a thread, a request, or an `AbortSignal` that ends slow work.
 
 ## Invariants, and what must not break them
 
