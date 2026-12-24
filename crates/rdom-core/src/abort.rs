@@ -42,21 +42,115 @@
 //!   completion (synchronous dispatch). *Subsequent* listeners on
 //!   the current node and later nodes see the aborted flag and skip.
 //!
+//! ## More than listeners
+//!
+//! A signal ends any work it is given to. [`AbortSignal::on_abort`] adds
+//! steps to run when it fires (a signal's `abort` event);
+//! [`AbortSignal::until_aborted`] waits for a future only until then, as
+//! `fetch(url, { signal })` does; [`AbortSignal::any`] fires with the first
+//! of several; [`AbortSignal::reason`] says why.
+//!
 //! ## Single-threaded
 //!
-//! rdom-core is single-threaded; we use `Rc<Cell<bool>>` internally.
-//! If the runtime ever gains a threaded backend (unlikely for a TUI),
-//! swap for `Arc<AtomicBool>` — the public API stays the same.
+//! rdom-core is single-threaded, and so is a signal: it is not `Send`. Work
+//! on another thread is told by a step that tells it.
 //!
 //! [`ListenerId`]: crate::ListenerId
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::pin::Pin;
+use std::rc::{Rc, Weak};
+use std::task::{Context, Poll, Waker};
 
-/// Shared aborted-flag backing a controller + its signals.
-#[derive(Debug, Default)]
+/// Why a signal aborted (`signal.reason`), and what a wait it ended answers
+/// ([`AbortSignal::until_aborted`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum AbortError {
+    /// Someone called [`AbortController::abort`]: the web's `"AbortError"`.
+    Aborted,
+    /// Its time was up: the web's `"TimeoutError"`.
+    TimedOut,
+}
+
+impl std::fmt::Display for AbortError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Aborted => "the operation was aborted",
+            Self::TimedOut => "the operation timed out",
+        })
+    }
+}
+
+impl std::error::Error for AbortError {}
+
+/// What a controller and its signals share.
+#[derive(Default)]
 struct AbortState {
     aborted: Cell<bool>,
+    reason: RefCell<Option<AbortError>>,
+    /// To run when it aborts, in order.
+    steps: RefCell<Vec<Box<dyn FnOnce()>>>,
+    /// The waits on it ([`UntilAborted`]), by id.
+    waits: RefCell<Vec<(u64, Waker)>>,
+    next_wait: Cell<u64>,
+    /// The signals of [`AbortSignal::any`] that abort with it.
+    dependents: RefCell<Vec<Weak<AbortState>>>,
+    /// Those with steps, which run although nobody else holds the signal.
+    kept: RefCell<Vec<Rc<AbortState>>>,
+    /// What it aborts with, on a signal of `any`; none of them depends on
+    /// another.
+    sources: Vec<Weak<AbortState>>,
+}
+
+impl std::fmt::Debug for AbortState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AbortState")
+            .field("reason", &self.reason.borrow())
+            .finish_non_exhaustive()
+    }
+}
+
+impl AbortState {
+    /// Mark it aborted; `false` if it was.
+    fn mark(&self, reason: &AbortError) -> bool {
+        if self.aborted.replace(true) {
+            return false;
+        }
+        *self.reason.borrow_mut() = Some(reason.clone());
+        true
+    }
+
+    /// Run what waited for the abort. Nothing is borrowed meanwhile: a step
+    /// may use the signal.
+    fn run(&self) {
+        for step in self.steps.take() {
+            step();
+        }
+        for (_, waker) in self.waits.take() {
+            waker.wake();
+        }
+    }
+
+    /// "Signal abort" (DOM §3.1): it and what depends on it are marked
+    /// before any step runs.
+    fn abort(&self, reason: AbortError) {
+        if !self.mark(&reason) {
+            return;
+        }
+        let dependents: Vec<_> = self
+            .dependents
+            .take()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter(|d| d.mark(&reason))
+            .collect();
+        self.kept.take();
+        self.run();
+        for dependent in dependents {
+            dependent.run();
+        }
+    }
 }
 
 /// The *write* end of an abort pair — fires the signal via
@@ -87,12 +181,19 @@ impl AbortController {
         }
     }
 
-    /// Fire the abort. Every listener whose signal was spawned from
+    /// Fire the abort: its steps run and its waits end. Every listener whose signal was spawned from
     /// this controller will be skipped + removed on the next
     /// dispatch visit. Idempotent — calling twice has no additional
     /// effect.
     pub fn abort(&self) {
-        self.state.aborted.set(true);
+        self.abort_with(AbortError::Aborted);
+    }
+
+    /// [`abort`](Self::abort) with a `reason` of its own, which
+    /// [`AbortSignal::reason`] gives and every wait it ends answers. The
+    /// first abort's stays.
+    pub fn abort_with(&self, reason: AbortError) {
+        self.state.abort(reason);
     }
 
     /// Has the signal been aborted?
@@ -122,64 +223,151 @@ impl AbortSignal {
     pub fn is_aborted(&self) -> bool {
         self.state.aborted.get()
     }
+
+    /// Why it aborted; `None` while it has not.
+    pub fn reason(&self) -> Option<AbortError> {
+        self.state.reason.borrow().clone()
+    }
+
+    /// Run `steps` when it aborts, before [`AbortController::abort`]
+    /// returns, after those added earlier: the web's
+    /// `signal.addEventListener("abort", …)`. On a signal that has aborted
+    /// they never run, as there: ask [`is_aborted`](Self::is_aborted) first.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    /// use std::sync::atomic::{AtomicBool, Ordering};
+    /// use rdom_core::AbortController;
+    ///
+    /// let controller = AbortController::new();
+    /// // A thread reads `stop` between two pieces of its work.
+    /// let stop = Arc::new(AtomicBool::new(false));
+    /// let tell = stop.clone();
+    /// controller.signal().on_abort(move || tell.store(true, Ordering::Relaxed));
+    ///
+    /// controller.abort();
+    /// assert!(stop.load(Ordering::Relaxed));
+    /// ```
+    pub fn on_abort(&self, steps: impl FnOnce() + 'static) {
+        if self.is_aborted() {
+            return;
+        }
+        let mut all = self.state.steps.borrow_mut();
+        if all.is_empty() {
+            for source in self.state.sources.iter().filter_map(Weak::upgrade) {
+                source.kept.borrow_mut().push(Rc::clone(&self.state));
+            }
+        }
+        all.push(Box::new(steps));
+    }
+
+    /// A signal that aborts when the first of `signals` does, with its
+    /// reason (`AbortSignal.any()`): a click on Cancel or a time limit, say.
+    /// One that has aborted makes it aborted from the start.
+    pub fn any(signals: impl IntoIterator<Item = AbortSignal>) -> AbortSignal {
+        let signals: Vec<_> = signals.into_iter().collect();
+        if let Some(reason) = signals.iter().find_map(AbortSignal::reason) {
+            let aborted = AbortState::default();
+            aborted.mark(&reason);
+            return AbortSignal {
+                state: Rc::new(aborted),
+            };
+        }
+        // Those of another `any` in its place.
+        let mut sources: Vec<Rc<AbortState>> = Vec::new();
+        for signal in signals {
+            let of_any = signal.state.sources.iter().filter_map(Weak::upgrade);
+            let of_any: Vec<_> = of_any.collect();
+            match of_any.is_empty() {
+                true => sources.push(signal.state),
+                false => sources.extend(of_any),
+            }
+        }
+        let state = Rc::new(AbortState {
+            sources: sources.iter().map(Rc::downgrade).collect(),
+            ..Default::default()
+        });
+        for source in sources {
+            let mut dependents = source.dependents.borrow_mut();
+            dependents.retain(|d| d.strong_count() > 0);
+            dependents.push(Rc::downgrade(&state));
+        }
+        AbortSignal { state }
+    }
+
+    /// Wait for `future` until the signal aborts: its answer, or the
+    /// [`reason`](Self::reason) and `future` is dropped, which ends a request
+    /// or a query of most crates. As a web API given a `signal` does; one
+    /// that has aborted starts nothing.
+    ///
+    /// ```
+    /// # use rdom_core::{AbortController, AbortError};
+    /// # async fn load() -> u32 { 7 }
+    /// # async fn show() {
+    /// let controller = AbortController::new();
+    /// match controller.signal().until_aborted(load()).await {
+    ///     Ok(answer) => assert_eq!(answer, 7),
+    ///     Err(AbortError::TimedOut) => { /* say so */ }
+    ///     Err(_) => { /* nobody wants it any more */ }
+    /// }
+    /// # }
+    /// ```
+    pub fn until_aborted<F: IntoFuture>(
+        &self,
+        future: F,
+    ) -> impl Future<Output = std::result::Result<F::Output, AbortError>> + use<F> {
+        let id = self.state.next_wait.get();
+        self.state.next_wait.set(id + 1);
+        UntilAborted {
+            signal: self.clone(),
+            id,
+            future: Some(Box::pin(future.into_future())),
+        }
+    }
+}
+
+/// The wait of [`AbortSignal::until_aborted`].
+struct UntilAborted<F> {
+    signal: AbortSignal,
+    id: u64,
+    /// Gone once it has answered or the signal has aborted.
+    future: Option<Pin<Box<F>>>,
+}
+
+impl<F: Future> Future for UntilAborted<F> {
+    type Output = std::result::Result<F::Output, AbortError>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        if let Some(reason) = self.signal.reason() {
+            self.future = None;
+            return Poll::Ready(Err(reason));
+        }
+        let future = self.future.as_mut().expect("polled after it answered");
+        if let Poll::Ready(answer) = future.as_mut().poll(cx) {
+            self.future = None;
+            return Poll::Ready(Ok(answer));
+        }
+        // What it waits for may have aborted the signal itself.
+        if let Some(reason) = self.signal.reason() {
+            self.future = None;
+            return Poll::Ready(Err(reason));
+        }
+        let mut waits = self.signal.state.waits.borrow_mut();
+        match waits.iter_mut().find(|(id, _)| *id == self.id) {
+            Some((_, waker)) => waker.clone_from(cx.waker()),
+            None => waits.push((self.id, cx.waker().clone())),
+        }
+        Poll::Pending
+    }
+}
+
+impl<F> Drop for UntilAborted<F> {
+    fn drop(&mut self) {
+        let mut waits = self.signal.state.waits.borrow_mut();
+        waits.retain(|(id, _)| *id != self.id);
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn new_controller_not_aborted() {
-        let c = AbortController::new();
-        assert!(!c.is_aborted());
-        assert!(!c.signal().is_aborted());
-    }
-
-    #[test]
-    fn abort_flips_controller_and_signals() {
-        let c = AbortController::new();
-        let s1 = c.signal();
-        let s2 = c.signal();
-        c.abort();
-        assert!(c.is_aborted());
-        assert!(s1.is_aborted());
-        assert!(s2.is_aborted());
-    }
-
-    #[test]
-    fn signal_clone_shares_state() {
-        let c = AbortController::new();
-        let s = c.signal();
-        let s_clone = s.clone();
-        c.abort();
-        assert!(s.is_aborted());
-        assert!(s_clone.is_aborted());
-    }
-
-    #[test]
-    fn controller_clone_shares_state() {
-        let c1 = AbortController::new();
-        let c2 = c1.clone();
-        let sig = c1.signal();
-        c2.abort();
-        // Aborting either clone fires the shared signal.
-        assert!(c1.is_aborted());
-        assert!(c2.is_aborted());
-        assert!(sig.is_aborted());
-    }
-
-    #[test]
-    fn default_constructs_unaborted() {
-        let c: AbortController = Default::default();
-        assert!(!c.is_aborted());
-    }
-
-    #[test]
-    fn abort_is_idempotent() {
-        let c = AbortController::new();
-        c.abort();
-        c.abort();
-        c.abort();
-        assert!(c.is_aborted());
-    }
-}
+#[path = "abort_tests.rs"]
+mod tests;
