@@ -18,8 +18,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rdom_tui::prelude::{Location, NavigationType};
-use rdom_tui::runtime::timers::TimerCtx;
+use rdom_tui::prelude::{Location, TimerCtx};
 use rdom_tui::{
     ListenerOptions, NodeId, ScrollIntoViewOptions, ScrollLogicalPosition, StylesheetId,
     TuiAccessorsMut, TuiDocAccessors, TuiDom, TuiNavigate,
@@ -50,21 +49,18 @@ pub fn wire_screens(dom: &mut TuiDom, shell: ShellHandles) {
     let sheet: Rc<Cell<Option<StylesheetId>>> = Rc::default();
     let root = dom.root();
     dom.add_event_listener(root, "navigate", ListenerOptions::default(), move |ctx| {
-        let to = ctx.event.detail.as_navigate().expect("a `navigate` event");
-        // The start keeps the sidebar at its top.
-        let reveals = to.navigation_type != NavigationType::Replace;
         let sheet = Rc::clone(&sheet);
-        ctx.intercept(async move |page| {
-            page.with(|ctx| {
-                show(ctx, shell, &sheet);
-                if reveals {
-                    // After the navigation has put the scroll offsets back.
-                    ctx.request_animation_frame(move |ctx, _| {
-                        reveal_tree_cursor(ctx.dom, shell.sidebar);
-                    });
-                }
-            });
-        });
+        ctx.intercept(async move |page| page.with(|ctx| show(ctx, shell, &sheet)));
+    })
+    .expect("dom.root() is valid");
+    // The navigation has put the scroll offsets back.
+    let there = "navigatesuccess";
+    dom.add_event_listener(root, there, ListenerOptions::default(), move |ctx| {
+        // The start keeps the sidebar at its top.
+        let mut navigation = ctx.dom.navigation();
+        if navigation.can_go_back() || navigation.can_go_forward() {
+            reveal_tree_cursor(ctx.dom, shell.sidebar);
+        }
     })
     .expect("dom.root() is valid");
 }

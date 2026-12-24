@@ -49,7 +49,9 @@ fn mount_demo_runs_autofocus_on_demo_subtree() {
     let (start, _) = app_at("/forms/permission-dialog");
     let (mut switched, _) = app_at("/");
     switched.navigate("/forms/permission-dialog").unwrap();
-    for app in [start, switched] {
+    for mut app in [start, switched] {
+        // The frame that styles the demo focuses it.
+        app.draw_if_dirty().unwrap();
         assert_first_radio_focused(app.dom());
     }
 }

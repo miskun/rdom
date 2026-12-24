@@ -125,7 +125,10 @@ An agent copies the first pattern it finds, so what ships has only this one.
 - **`crates/rdom-tui/docs/APPS.md`, "Building an app"**: from an empty project to a finished app, every snippet a doctest.
 - **`examples/app.rs`**, the guide's finished app: list, detail, edit form, settings; and its tests.
 - **Moved to it**: the showcase's sidebar and `--demo`, the acid example's pager.
-- **Stay plain**, with a line that points to the guide: the examples with one screen.
+- **Stay plain**, with a line that points to the guide: the examples with one screen. Also plain: the showcase's sidebar
+  rows are treeitems and no links, as a tree is one Tab stop; the demos, each one screen; `scroll_live_style` switches a
+  style, `tree_nav` opens a branch, `live_search` replaces its results, `image_files` steps through pictures: nobody goes
+  Back to those.
 - `CLAUDE.md` holds the rule, beside "Work That Waits".
 
 **Done when**, beyond the tests: a fresh agent given only the published crate and "build an app with a list, a detail
