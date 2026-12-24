@@ -89,7 +89,7 @@ mod tree;
 mod tree_move_tests;
 mod validate;
 
-pub use abort::{AbortController, AbortSignal};
+pub use abort::{AbortController, AbortError, AbortSignal};
 pub use accessor::{ChildIter, ElementChildIter, NodeMut, NodeRef};
 pub use constraint::ValidityHook;
 pub use content_editable::ContentEditableState;
