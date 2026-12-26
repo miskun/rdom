@@ -10,7 +10,10 @@ use crate::runtime::focus::{self, FocusOptions, tabindex::is_focusable};
 use crate::runtime::layout_flush::flush_layout;
 use crate::runtime::layout_flush::pending::{Scroll, scroll_now_or_at_layout};
 use crate::runtime::scrollbar::scroll_bounds;
-use crate::runtime::smooth_scroll::{ScrollIntoViewOptions, ScrollLogicalPosition, destination};
+use crate::runtime::smooth_scroll::{
+    ScrollBehaviorOption, ScrollIntoViewOptions, ScrollLogicalPosition, ScrollToOptions,
+    destination,
+};
 
 /// An element, to be found again in a screen that was built anew.
 struct Place {
@@ -168,7 +171,11 @@ pub(super) fn finish(
         }
     }
     for (n, to) in offsets {
-        scroll_now_or_at_layout(dom, Scroll::Offsets(n, to));
+        let to = ScrollToOptions::new()
+            .left(to.0)
+            .top(to.1)
+            .behavior(ScrollBehaviorOption::Instant);
+        scroll_now_or_at_layout(dom, Scroll::To(n, to));
     }
     if let Some(n) = reveal {
         let options = ScrollIntoViewOptions::new().block(ScrollLogicalPosition::Start);

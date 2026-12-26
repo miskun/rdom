@@ -12,6 +12,19 @@ use crate::render::backend::Backend;
 use crate::{TuiDom, TuiEvent};
 
 impl<B: Backend> App<B> {
+    /// Fire `beforeunload` (HTML §7.4.2) at the root, which stands for the
+    /// window: whether the person may leave. `prevent_default()` holds
+    /// them; asking is the app's.
+    fn may_unload(&mut self) -> bool {
+        let root = self.dom.root();
+        let mut tui = TuiEvent::new("beforeunload");
+        tui.event.bubbles = false;
+        crate::tui_event::dispatch_to_live(&mut self.dom, root, &mut tui);
+        self.redraw
+            .note_if(tui.event.redraw_requested(), Redraw::Cascade);
+        !tui.event.default_prevented()
+    }
+
     /// Process one crossterm key event: `keyup` on release, otherwise
     /// the clipboard intercept, the Ctrl-C exit, `keydown` dispatch to
     /// the focused element (or root), Shift+F10 `contextmenu`, and the
@@ -44,10 +57,15 @@ impl<B: Backend> App<B> {
             return;
         }
 
-        // Ctrl-C: universal exit. Handler listeners don't
-        // even see this — the runtime owns it.
+        // Ctrl-C: universal exit. It is no `keydown`, so an app that
+        // takes every key can still be left; one that has something to
+        // lose listens for `beforeunload`.
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.should_quit = true;
+            // Held down it is one Ctrl-C: its repeats answer no question
+            // the first asked.
+            if key.kind != KeyEventKind::Repeat {
+                self.should_quit |= self.may_unload();
+            }
             return;
         }
 

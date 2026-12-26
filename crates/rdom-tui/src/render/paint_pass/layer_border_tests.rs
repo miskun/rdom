@@ -424,3 +424,126 @@ fn a_recolored_collapsed_edge_keeps_its_junctions() {
         assert_eq!(buf.cell(0, y).unwrap().fg, RED, "row {y}\n{s}");
     }
 }
+
+// ── Everything a later layer draws covers the borders beneath it ─
+
+/// A bordered card, and over its left edge what `over` is.
+fn over_a_card(over: &str, css: &str, after: impl FnOnce(&mut TuiDom)) -> Buffer {
+    let mut dom = TuiDom::new();
+    let root = dom.root();
+    let html = format!(r#"<div class="card"></div>{over}"#);
+    rdom_parser::parse_into(&mut dom, &html, root).expect("markup parses");
+    after(&mut dom);
+    let css = format!(
+        ".card {{ position: absolute; left: 2; top: 0; width: 8; height: 5; border: solid; color: red }} {css}"
+    );
+    let sheet = rdom_css::from_css_strict(&css).expect("css parses");
+    let viewport = Rect::new(0, 0, 14, 6);
+    dom.cascade(&sheet);
+    dom.layout_dom(viewport);
+    let mut buf = Buffer::empty(viewport);
+    dom.paint_dom(&mut buf, viewport);
+    buf
+}
+
+#[test]
+fn a_canvas_covers_the_borders_beneath_its_cells() {
+    // What it draws covers — a cell at a time, a string, a blank — and
+    // where it draws nothing the card shows.
+    let buf = over_a_card(
+        "<canvas></canvas>",
+        "canvas { position: absolute; left: 0; top: 0; width: 6; height: 5; z-index: 2 }",
+        |dom| {
+            let canvas = dom.query_selector("canvas").unwrap().id();
+            crate::runtime::builtins::canvas::set_paint(dom, canvas, |_, ctx| {
+                for x in 0..ctx.width() {
+                    ctx.set(x, 0, '█', Style::new());
+                }
+                ctx.text(1, 1, "中文", Style::new());
+                ctx.rect(1, 2, 3, 1, Style::new());
+                ctx.sub(1, 3, 3, 1).fill(Style::new().bg(BLUE));
+            });
+        },
+    );
+    let s = screen(&buf);
+    assert_eq!(row(&buf, 0), "██████─────┐", "{s}");
+    assert_eq!(row(&buf, 1), " 中文      │", "{s}");
+    assert_eq!(row(&buf, 2), "           │", "{s}");
+    assert_eq!(row(&buf, 3), "           │", "{s}");
+    assert_eq!(row(&buf, 4), "  │        │", "{s}");
+}
+
+#[test]
+fn a_canvas_glyph_in_no_color_covers_nothing() {
+    // CSS Color 4 §6.3: a fully transparent glyph is not there.
+    let buf = over_a_card(
+        "<canvas></canvas>",
+        "canvas { position: absolute; left: 0; top: 0; width: 6; height: 5; z-index: 2 }",
+        |dom| {
+            let canvas = dom.query_selector("canvas").unwrap().id();
+            crate::runtime::builtins::canvas::set_paint(dom, canvas, |_, ctx| {
+                ctx.set(2, 1, 'x', Style::new().fg(Color::TRANSPARENT));
+            });
+        },
+    );
+    assert_eq!(row(&buf, 1), "  │        │", "{}", screen(&buf));
+}
+
+#[test]
+fn a_canvas_keeps_its_own_border() {
+    let buf = over_a_card(
+        "<canvas></canvas>",
+        "canvas { position: absolute; left: 0; top: 0; width: 6; height: 4; border: solid; z-index: 2 }",
+        |dom| {
+            let canvas = dom.query_selector("canvas").unwrap().id();
+            crate::runtime::builtins::canvas::set_paint(dom, canvas, |_, ctx| {
+                ctx.fill(Style::new());
+            });
+        },
+    );
+    let s = screen(&buf);
+    assert_eq!(row(&buf, 0), "┌──────┐───┐", "{s}");
+    assert_eq!(row(&buf, 1), "│      │   │", "{s}");
+    assert_eq!(row(&buf, 5), "└──────┘   │", "{s}");
+}
+
+#[test]
+fn a_scrollbar_covers_the_borders_beneath_it() {
+    // The bar's column is the card's left edge; its track is a `│` too, in
+    // a gray of its own.
+    let buf = over_a_card(
+        r#"<div class="s"><p>a</p><p>b</p><p>c</p><p>d</p><p>e</p><p>f</p></div>"#,
+        ".s { position: absolute; left: 0; top: 0; width: 3; height: 5; overflow-y: scroll; z-index: 2 }",
+        |_| {},
+    );
+    let s = screen(&buf);
+    for y in 0..5 {
+        let cell = buf.cell(2, y).unwrap();
+        assert_ne!(cell.fg, RED, "row {y}\n{s}");
+    }
+}
+
+#[test]
+fn a_resize_grip_covers_the_border_beneath_it() {
+    let buf = over_a_card(
+        r#"<div class="s"></div>"#,
+        ".s { position: absolute; left: 0; top: 0; width: 3; height: 2; overflow: hidden; resize: both; z-index: 2 }",
+        |_| {},
+    );
+    let s = screen(&buf);
+    assert_ne!(buf.cell(2, 1).unwrap().symbol(), "│", "{s}");
+}
+
+#[test]
+fn a_bar_caret_covers_the_border_beneath_it() {
+    let buf = over_a_card(
+        r#"<input>"#,
+        "input { position: absolute; left: 1; top: 1; width: 6; background: transparent; caret-shape: bar; z-index: 2 }",
+        |dom| {
+            crate::runtime::builtins::input::seed_all(dom);
+            let input = dom.query_selector("input").unwrap().id();
+            dom.node_mut(input).focus();
+        },
+    );
+    assert_eq!(buf.cell(2, 1).unwrap().symbol(), "▏", "{}", screen(&buf));
+}

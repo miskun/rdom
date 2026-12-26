@@ -112,7 +112,8 @@ fn modifier_key_to_string(m: ModifierKeyCode) -> &'static str {
         ModifierKeyCode::LeftShift | ModifierKeyCode::RightShift => "Shift",
         ModifierKeyCode::LeftControl | ModifierKeyCode::RightControl => "Control",
         ModifierKeyCode::LeftAlt | ModifierKeyCode::RightAlt => "Alt",
-        ModifierKeyCode::LeftSuper | ModifierKeyCode::RightSuper => "Super",
+        // Cmd and the Windows key, which browsers call "Meta".
+        ModifierKeyCode::LeftSuper | ModifierKeyCode::RightSuper => "Meta",
         ModifierKeyCode::LeftHyper | ModifierKeyCode::RightHyper => "Hyper",
         ModifierKeyCode::LeftMeta | ModifierKeyCode::RightMeta => "Meta",
         ModifierKeyCode::IsoLevel3Shift | ModifierKeyCode::IsoLevel5Shift => "AltGraph",
@@ -348,8 +349,8 @@ mod tests {
         );
         assert_eq!(key_code_to_string(KeyCode::Modifier(LeftAlt)), "Alt");
         assert_eq!(key_code_to_string(KeyCode::Modifier(RightAlt)), "Alt");
-        assert_eq!(key_code_to_string(KeyCode::Modifier(LeftSuper)), "Super");
-        assert_eq!(key_code_to_string(KeyCode::Modifier(RightSuper)), "Super");
+        assert_eq!(key_code_to_string(KeyCode::Modifier(LeftSuper)), "Meta");
+        assert_eq!(key_code_to_string(KeyCode::Modifier(RightSuper)), "Meta");
         assert_eq!(key_code_to_string(KeyCode::Modifier(LeftHyper)), "Hyper");
         assert_eq!(key_code_to_string(KeyCode::Modifier(RightHyper)), "Hyper");
         assert_eq!(key_code_to_string(KeyCode::Modifier(LeftMeta)), "Meta");

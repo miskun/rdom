@@ -128,7 +128,7 @@ pub(in crate::render::paint_pass) fn paint_caret_if_editable(
     match computed.ui.caret_shape {
         crate::layout::CaretShape::Auto | crate::layout::CaretShape::Block => {}
         crate::layout::CaretShape::Bar if blank => {
-            buf.set_symbol(x, y, "▏", Style::new().fg(caret_bg));
+            buf.put_symbol(x, y, "▏", Style::new().fg(caret_bg));
             return;
         }
         crate::layout::CaretShape::Bar | crate::layout::CaretShape::Underscore => {

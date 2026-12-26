@@ -243,3 +243,43 @@ fn redraw_repaints_cells() {
     canvas::redraw(app.dom_mut(), c);
     assert_eq!(frame(&mut app), [Op::Text((0, 0), 'b')]);
 }
+
+/// `px.color` is the theme's, and a kept picture follows it: a new value
+/// draws it again, a restyle that changes no color does not.
+#[test]
+fn a_pixel_drawing_follows_the_themes_colors() {
+    let mut dom = doc(r#"<canvas id="c">none</canvas>"#);
+    let c = by_id(&dom, "c");
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let log = seen.clone();
+    canvas::set_pixels(&mut dom, c, move |_, px| {
+        let asked = [
+            "var(--ok)",
+            "rgb(1 2 3 / 50%)",
+            "canvas",
+            "canvastext",
+            "nope",
+        ];
+        log.borrow_mut().push(asked.map(|a| px.color(a)));
+    });
+    let css = "#c { width: 4; height: 2; --ok: #010203 } #c.hot { --ok: #040506 } #c.calm { --step: 2; color: red }";
+    let terminal = Terminal::new(TestBackend::new(10, 4)).unwrap();
+    let mut app = App::with_backend(dom, sheet(css), terminal).unwrap();
+    app.draw_if_dirty().unwrap();
+    let rest = [
+        Some([1, 2, 3, 128]),
+        Some([0, 0, 0, 255]),
+        Some([255, 255, 255, 255]),
+        None,
+    ];
+    let with = |ok| [ok, rest[0], rest[1], rest[2], rest[3]];
+    assert_eq!(*seen.borrow(), [with(Some([1, 2, 3, 255]))]);
+
+    app.dom_mut().set_attribute(c, "class", "calm").unwrap();
+    app.draw_if_dirty().unwrap();
+    assert_eq!(seen.borrow().len(), 1, "none it asked for changed");
+
+    app.dom_mut().set_attribute(c, "class", "hot").unwrap();
+    app.draw_if_dirty().unwrap();
+    assert_eq!(seen.borrow()[1..], [with(Some([4, 5, 6, 255]))]);
+}

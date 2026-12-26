@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-26
+
+`rdom-tui` 0.9.1 → **0.9.2**; the other crates are unchanged. Existing code compiles unchanged.
+
+### Fixed
+
+- **What a `<canvas>` draws covers the borders beneath it.** A canvas over a bordered box showed the box's border through its cells. The same for a scrollbar, a resize grip and a `bar` caret. A space covers too, as in text; where the drawing writes nothing, what is beneath still shows.
+- **`scroll_to`, `scroll_by`, `scroll_with`, `scroll_by_with`, `set_scroll_top` and `set_scroll_left` reach rows added in the same handler.** They stopped at the end of the last layout, so a list that was rebuilt and scrolled stayed at the top. As in a browser, and as `scroll_into_view` did, the layout is brought up to date first. Before the first frame and after a resize the scroll waits for the next layout, and `scroll_top()` reads the old offset until then.
+- The `keyup` of a modifier no longer reports that modifier as held, and ⌘ or the Windows key pressed alone is `"Meta"`, as in browsers (it was `"Super"`). Letting go of a key or pressing a modifier alone no longer counts as typing (a screen's `autofocus`) or shows the focus (`:focus-visible`).
+
+### Added
+
+- **`ctx.color("var(--success)")` in a canvas drawing**, on `RenderContext` and `PixelContext`: any CSS color as if it were written on the canvas, so a drawing follows the theme. A `set_pixels` picture is drawn again when a color it asked for changes.
+- **`beforeunload` at the root on Ctrl-C**: `prevent_default()` holds a person with unsaved changes; the app asks and quits. Without a listener Ctrl-C quits as before. `docs/APPS.md` and `examples/app.rs` show it.
+- **`App::with_modifier_keys(true)`**: `keydown` and `keyup` for Ctrl, Shift, Alt and Meta pressed alone, in terminals with the kitty keyboard protocol. Off by default.
+
 ## [0.9.1] - 2026-12-26
 
 `rdom-tui` 0.9.0 → **0.9.1**, `rdom-style` 0.7.0 → **0.7.1**; the other crates are unchanged. Existing code compiles unchanged.

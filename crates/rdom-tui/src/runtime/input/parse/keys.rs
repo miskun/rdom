@@ -205,8 +205,10 @@ pub(super) fn special(buf: &[u8]) -> Step {
     Step::key(KeyEvent::new_with_kind_and_state(code, mods, kind, state))
 }
 
-/// `CSI code[:shifted] [; mods[:type]] u` — fixterms / the kitty
-/// keyboard protocol.
+/// `CSI code[:shifted] [; mods[:type] [; text]] u` — fixterms / the kitty
+/// keyboard protocol. `text` ("report associated text", with "report all
+/// keys": `App::with_modifier_keys`) is what a key types; without a key
+/// (code 0) it was composed.
 pub(super) fn csi_u(buf: &[u8]) -> Step {
     let Some(s) = params(buf) else {
         return Step::Invalid;
@@ -220,7 +222,14 @@ pub(super) fn csi_u(buf: &[u8]) -> Step {
         Some((mask, code)) => (modifiers(mask), kind(code), lock_state(mask)),
         None => (KeyModifiers::NONE, KeyEventKind::Press, KeyEventState::NONE),
     };
-    let (mut code, keypad) = if let Some(functional) = functional_key(codepoint) {
+    let text = typed(split.next());
+    if codepoint == 0 {
+        return match text.is_empty() || kind == KeyEventKind::Release {
+            true => Step::consumed(),
+            false => Step::Keys(text.into_iter().map(char_key).collect()),
+        };
+    }
+    let (code, keypad) = if let Some(functional) = functional_key(codepoint) {
         functional
     } else if let Some(c) = char::from_u32(codepoint) {
         let code = match c {
@@ -235,7 +244,9 @@ pub(super) fn csi_u(buf: &[u8]) -> Step {
     } else {
         return Step::Invalid;
     };
-    if let KeyCode::Modifier(m) = code {
+    if let KeyCode::Modifier(m) = code
+        && kind != KeyEventKind::Release
+    {
         use ModifierKeyCode as M;
         let held = match m {
             M::LeftAlt | M::RightAlt => KeyModifiers::ALT,
@@ -248,24 +259,50 @@ pub(super) fn csi_u(buf: &[u8]) -> Step {
         };
         mods |= held;
     }
-    // "Report alternate keys": with Shift held, the shifted character
-    // follows the code after a `:`; it replaces the key, and Shift is
-    // consumed by it.
-    if mods.contains(KeyModifiers::SHIFT)
-        && let Some(shifted) = codepoints
-            .next()
-            .and_then(|c| c.parse::<u32>().ok())
-            .and_then(char::from_u32)
-    {
-        code = KeyCode::Char(shifted);
-        mods.remove(KeyModifiers::SHIFT);
+    let event = |code, mods| KeyEvent::new_with_kind_and_state(code, mods, kind, keypad | lock);
+    // "Report alternate keys": the character Shift makes of the key. It
+    // tells what the text is; the key stays as it is without the flag.
+    let shifted = codepoints
+        .next()
+        .and_then(|c| char::from_u32(c.parse().ok()?));
+    if !types(code, shifted, mods, &text) {
+        return Step::key(event(code, mods));
     }
-    Step::key(KeyEvent::new_with_kind_and_state(
-        code,
-        mods,
-        kind,
-        keypad | lock,
-    ))
+    let as_plain = |c| {
+        let key = char_key(c);
+        event(key.code, key.modifiers)
+    };
+    Step::Keys(text.into_iter().map(as_plain).collect())
+}
+
+/// The characters of a `text` field, code points joined by `:`.
+fn typed(field: Option<&str>) -> Vec<char> {
+    let points = field.unwrap_or("").split(':');
+    points
+        .filter_map(|c| char::from_u32(c.parse().ok()?))
+        .filter(|c| !c.is_control())
+        .collect()
+}
+
+/// Whether the key `code` types `text`: then it is the key its plain
+/// character is, the modifiers that made it used up. Not a shortcut
+/// (terminals differ in the text they add to one), but Alt with a text
+/// that is not the key's own, with Shift or without, is Option or AltGr. A space is the
+/// same key with Shift and keeps it.
+fn types(code: KeyCode, shifted: Option<char>, mods: KeyModifiers, text: &[char]) -> bool {
+    let KeyCode::Char(key) = code else {
+        return false;
+    };
+    let own = match text {
+        [c] => Some(*c) == shifted || c.to_lowercase().eq(key.to_lowercase()),
+        _ => false,
+    };
+    let shift = KeyModifiers::SHIFT;
+    match mods - shift {
+        KeyModifiers::NONE => !text.is_empty() && text != [' '],
+        KeyModifiers::ALT => !text.is_empty() && !own,
+        _ => false,
+    }
 }
 
 /// The kitty protocol's functional-key code points (Private Use Area):

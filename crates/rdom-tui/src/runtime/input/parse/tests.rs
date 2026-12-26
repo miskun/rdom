@@ -244,9 +244,89 @@ fn csi_u_keys() {
         event(b"\x1b[49;129u"),
         state(KeyCode::Char('1'), NONE, KeyEventState::NUM_LOCK)
     );
-    // Alternate keys: A-S-9 is A-(.
-    assert_eq!(event(b"\x1b[57:40;4u"), key(KeyCode::Char('('), ALT));
-    assert_eq!(event(b"\x1b[45:95;4u"), key(KeyCode::Char('_'), ALT));
+    // Alternate keys: A-S-9 is that, as without the shifted key —
+    // crossterm makes it A-( — so a shortcut matches however many flags
+    // the terminal was given.
+    assert_eq!(event(b"\x1b[57:40;4u"), event(b"\x1b[57;4u"));
+    assert_eq!(event(b"\x1b[97:65;6u"), event(b"\x1b[97;6u"));
+}
+
+/// "Report all keys" with "report associated text"
+/// (`App::with_modifier_keys`): a typed character comes in the third
+/// field and is the key rdom gets from the plain byte.
+#[test]
+fn csi_u_typed_text() {
+    assert_eq!(event(b"\x1b[97;;97u"), key(KeyCode::Char('a'), NONE));
+    assert_eq!(event(b"\x1b[97;2;65u"), event(b"A"));
+    assert_eq!(event(b"\x1b[49;2;33u"), event(b"!"));
+    assert_eq!(event(b"\x1b[32;;32u"), event(b" "));
+    // Shift+Space stays one, as without the text.
+    assert_eq!(event(b"\x1b[32;2;32u"), event(b"\x1b[32;2u"));
+    // Caps Lock.
+    assert_eq!(
+        event(b"\x1b[97;65;65u"),
+        state(KeyCode::Char('A'), SHIFT, KeyEventState::CAPS_LOCK)
+    );
+    assert_eq!(
+        event(b"\x1b[97;2:2;65u"),
+        kind(KeyCode::Char('A'), SHIFT, KeyEventKind::Repeat)
+    );
+    // Option+L, AltGr+Q: the text typed, not a shortcut.
+    assert_eq!(event(b"\x1b[108;3;64u"), event(b"@"));
+    assert_eq!(event(b"\x1b[113;;64u"), event(b"@"));
+    // Shortcuts, whatever text a terminal adds.
+    assert_eq!(event(b"\x1b[97;3;97u"), event(b"\x1b[97;3u"));
+    assert_eq!(event(b"\x1b[97;4;65u"), event(b"\x1b[97;4u"));
+    assert_eq!(event(b"\x1b[99;5;99u"), event(b"\x1b[99;5u"));
+    // Alt+Shift+1 with its shifted key: the text is the key's own.
+    assert_eq!(event(b"\x1b[49:33;4;33u"), event(b"\x1b[49;4u"));
+    // Option+Shift+1 types something else.
+    assert_eq!(event(b"\x1b[49:33;4;8260u"), event("⁄".as_bytes()));
+    // The other keys, which come this way too.
+    assert_eq!(event(b"\x1b[13u"), key(KeyCode::Enter, NONE));
+    assert_eq!(event(b"\x1b[9u"), key(KeyCode::Tab, NONE));
+    assert_eq!(event(b"\x1b[127u"), key(KeyCode::Backspace, NONE));
+    // A keypad comma in a German layout.
+    assert_eq!(
+        event(b"\x1b[57409;129;44u"),
+        state(
+            KeyCode::Char(','),
+            NONE,
+            KeyEventState::KEYPAD | KeyEventState::NUM_LOCK
+        )
+    );
+}
+
+/// Composed text (a dead key, an input method) has no key: one key a
+/// character, as when it comes plain. Control characters are not text.
+#[test]
+fn csi_u_composed_text() {
+    assert_eq!(events(b"\x1b[0;;233u"), events("é".as_bytes()));
+    assert_eq!(events(b"\x1b[0;;26085:26412u"), events("日本".as_bytes()));
+    assert_eq!(events(b"\x1b[97;;7u"), events(b"a"));
+    assert_eq!(inputs(&[b"\x1b[0u"]), vec![]);
+    assert_eq!(
+        inputs(&[b"\x1b[0;1:3;97u"]),
+        vec![],
+        "released: typed before"
+    );
+}
+
+/// Kitty: a released modifier's own bit is reset, and a browser's `keyup`
+/// of Control has no `ctrlKey`.
+#[test]
+fn a_released_modifier_is_no_longer_held() {
+    let ctrl = KeyCode::Modifier(ModifierKeyCode::LeftControl);
+    assert_eq!(event(b"\x1b[57442;5u"), key(ctrl, CTRL));
+    assert_eq!(
+        event(b"\x1b[57442u"),
+        key(ctrl, CTRL),
+        "a terminal that forgets"
+    );
+    assert_eq!(
+        event(b"\x1b[57442;1:3u"),
+        kind(ctrl, NONE, KeyEventKind::Release)
+    );
 }
 
 // ── Mouse ────────────────────────────────────────────────────────────

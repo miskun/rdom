@@ -244,6 +244,24 @@ fn a_focus_listener_that_goes_elsewhere_ends_the_restore() {
 
 #[test]
 fn typing_meanwhile_keeps_the_focus() {
+    let x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+    assert!(back_with_a_key_meanwhile(x), "stays in the field");
+}
+
+/// The Enter that led here is let go, or Ctrl is touched: not typing.
+#[test]
+fn a_key_let_go_or_a_modifier_is_not_typing() {
+    use crossterm::event::{KeyEventKind::Release, ModifierKeyCode::LeftControl};
+    let none = KeyModifiers::NONE;
+    let up = KeyEvent::new_with_kind(KeyCode::Enter, none, Release);
+    let ctrl = KeyEvent::new(KeyCode::Modifier(LeftControl), KeyModifiers::CONTROL);
+    assert!(!back_with_a_key_meanwhile(up));
+    assert!(!back_with_a_key_meanwhile(ctrl));
+}
+
+/// Go Back to a link that had the focus while a field has it, with `pressed`
+/// arriving as the screen loads: whether the field keeps it.
+fn back_with_a_key_meanwhile(pressed: KeyEvent) -> bool {
     let gate = Gate::default();
     gate.open();
     let (mut dom, main) = page();
@@ -263,10 +281,12 @@ fn typing_meanwhile_keeps_the_focus() {
     app.dom_mut().node_mut(field).focus();
     gate.0.borrow_mut().0 = false;
     back(&mut app).unwrap();
-    key(&mut app, KeyCode::Char('x'), KeyModifiers::NONE);
+    app.handle_event(crossterm::event::Event::Key(pressed));
     gate.open();
     app.advance(0).unwrap();
-    assert_eq!(app.dom().focused(), Some(field));
+    let focused = app.dom().focused();
+    assert!([Some(field), Some(a)].contains(&focused));
+    focused == Some(field)
 }
 
 #[test]

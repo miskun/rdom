@@ -249,3 +249,19 @@ fn the_scroll_focus_marker_waits_for_visible_focus() {
     app.draw_if_dirty().unwrap();
     assert!(app.dom().node(pane).has_attribute(SCROLL_FOCUS_ATTR));
 }
+
+/// A modifier alone is not yet use of the keyboard: Shift for a
+/// Shift+click leaves a clicked element's focus as it was.
+#[test]
+fn a_modifier_alone_does_not_make_the_focus_evident() {
+    use crossterm::event::ModifierKeyCode::{IsoLevel3Shift, LeftShift};
+    let mut dom = TuiDom::new();
+    dom.set_focus_visible(false);
+    for m in [LeftShift, IsoLevel3Shift] {
+        let key = KeyEvent::new(KeyCode::Modifier(m), KeyModifiers::SHIFT);
+        super::note_key(&mut dom, key);
+        assert!(!dom.focus_visible(), "{m:?}");
+    }
+    super::note_key(&mut dom, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert!(dom.focus_visible());
+}

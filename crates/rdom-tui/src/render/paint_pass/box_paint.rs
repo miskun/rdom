@@ -276,7 +276,7 @@ pub(super) fn paint_content(
         }
         buf.painting(Some(id), PaintPart::Content, |buf| {
             let size = (inner.width, inner.height);
-            if let Some(slot) = drawing.and_then(|d| d.picture(dom, size)) {
+            if let Some(slot) = drawing.and_then(|d| d.picture(dom, id, size)) {
                 let whole = [0.0, 0.0, f64::from(size.0), f64::from(size.1)];
                 pixels::paint(id, &slot, whole, inner, children_clip, buf);
             }
@@ -288,7 +288,8 @@ pub(super) fn paint_content(
                 inner.width,
                 inner.height,
                 children_clip,
-            );
+            )
+            .styled_as(dom, id);
             paint.call(dom, &mut ctx);
         });
         paint_selected_replaced(dom, id, (inner, children_clip), buf);

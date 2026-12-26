@@ -146,6 +146,82 @@ fn ctrl_c_sets_should_quit() {
     assert!(app.should_quit());
 }
 
+/// HTML §7.4.2: before the page goes, `beforeunload` at the window — the
+/// root here — may hold it. Ctrl-C asks; the app's own quit does not.
+#[test]
+fn beforeunload_can_hold_ctrl_c() {
+    use rdom_core::ListenerOptions;
+    let mut dom: TuiDom = TuiDom::new();
+    let root = dom.root();
+    let input = dom.create_element("input");
+    dom.append_child(root, input).unwrap();
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = asked.clone();
+    dom.add_event_listener(
+        root,
+        "beforeunload",
+        ListenerOptions::default(),
+        move |ctx| {
+            count.set(count.get() + 1);
+            assert_eq!(ctx.event.target, Some(root));
+            if count.get() == 1 {
+                ctx.event.prevent_default();
+            }
+        },
+    )
+    .unwrap();
+    let mut app = test_app(dom, Stylesheet::bare(), Rect::new(0, 0, 20, 5));
+    crate::TuiAccessorsMut::focus(&mut app.dom_mut().node_mut(input));
+    app.handle_event(ctrl_c());
+    assert_eq!((asked.get(), app.should_quit()), (1, false), "held");
+    app.handle_event(ctrl_c());
+    assert_eq!((asked.get(), app.should_quit()), (2, true), "let go");
+}
+
+/// Ctrl-C held down is one Ctrl-C: its repeats do not answer the question
+/// the first one asked.
+#[test]
+fn a_held_ctrl_c_asks_once() {
+    use rdom_core::ListenerOptions;
+    let mut dom: TuiDom = TuiDom::new();
+    let root = dom.root();
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = asked.clone();
+    dom.add_event_listener(
+        root,
+        "beforeunload",
+        ListenerOptions::default(),
+        move |ctx| {
+            count.set(count.get() + 1);
+            if count.get() == 1 {
+                ctx.event.prevent_default();
+            }
+        },
+    )
+    .unwrap();
+    let mut app = test_app(dom, Stylesheet::bare(), Rect::new(0, 0, 20, 5));
+    app.handle_event(ctrl_c());
+    let (c, ctrl) = (KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let repeat = KeyEvent::new_with_kind(c, ctrl, crossterm::event::KeyEventKind::Repeat);
+    app.handle_event(CtEvent::Key(repeat));
+    assert_eq!((asked.get(), app.should_quit()), (1, false));
+}
+
+/// A `keydown` listener that takes every key does not take the way out.
+#[test]
+fn a_listener_that_takes_every_key_does_not_hold_ctrl_c() {
+    use rdom_core::ListenerOptions;
+    let mut dom: TuiDom = TuiDom::new();
+    let root = dom.root();
+    dom.add_event_listener(root, "keydown", ListenerOptions::default(), |ctx| {
+        ctx.event.prevent_default();
+    })
+    .unwrap();
+    let mut app = test_app(dom, Stylesheet::bare(), Rect::new(0, 0, 20, 5));
+    app.handle_event(ctrl_c());
+    assert!(app.should_quit());
+}
+
 // ── Key routing to focused element ──────────────────────────────────
 
 #[test]

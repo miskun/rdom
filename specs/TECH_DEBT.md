@@ -11,8 +11,8 @@ For the durable architectural divergences (web-platform departures shipped on pu
   | File | Lines |
   |---|---|
   | `render/virtual_screen/tests/terminal.rs` (test code the rule counts by name) | 565 |
-  | `runtime/app/mod.rs` | 570 |
-  | `runtime/app/frame.rs` | 573 |
+  | `runtime/app/mod.rs` | 550 |
+  | `runtime/app/frame.rs` | 575 |
   | `style/cascade/matching.rs` | 540 / 560 |
   | `render/layout_pass/grid/subgrid.rs` | 534 |
   | `style/cascade/walk.rs` | 532 |

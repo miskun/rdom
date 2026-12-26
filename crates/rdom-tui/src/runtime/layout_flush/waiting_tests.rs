@@ -185,3 +185,66 @@ fn a_waiting_scroll_of_a_removed_element_is_dropped() {
     app.draw_if_dirty().unwrap();
     assert_eq!(top(&app, s), Some(0));
 }
+
+// ---- scroll_to and its siblings --------------------------------------------
+
+/// Before the first frame nothing is laid out: the scrolls are done after
+/// it, in the order asked, `scrollBy` from where the one before it went.
+#[test]
+fn scroll_to_before_the_first_frame_waits_for_it() {
+    let (mut app, s, _, _) = app(CSS, "");
+    app.dom_mut().node_mut(s).scroll_to(0, 2).unwrap();
+    app.dom_mut().node_mut(s).scroll_by(0, 1).unwrap();
+    app.dom_mut().node_mut(s).scroll_by(0, 1).unwrap();
+    assert_eq!(top(&app, s), Some(0));
+    app.draw_if_dirty().unwrap();
+    assert_eq!(top(&app, s), Some(4));
+}
+
+/// An axis `scrollTo(options)` leaves out stays where it is by then.
+#[test]
+fn an_axis_left_out_of_a_waiting_scroll_stays_put() {
+    let (mut app, s, _, _) = app(CSS, "");
+    app.dom_mut().node_mut(s).scroll_to(0, 3).unwrap();
+    app.dom_mut().node_mut(s).set_scroll_left(0).unwrap();
+    app.draw_if_dirty().unwrap();
+    assert_eq!(top(&app, s), Some(3));
+}
+
+/// A `scroll` listener that keeps another scroller in step, on a scroll
+/// that waited for the first frame: both are there after that frame.
+#[test]
+fn a_scroll_made_by_a_waiting_scrolls_listener_is_done_in_the_same_frame() {
+    let mut dom = TuiDom::new();
+    let root = dom.root();
+    let mut pane = |class: &str| {
+        let s = dom.create_element("div");
+        dom.set_attribute(s, "class", class).unwrap();
+        dom.append_child(root, s).unwrap();
+        for _ in 0..8 {
+            let r = dom.create_element("div");
+            dom.set_attribute(r, "class", "r").unwrap();
+            dom.append_child(s, r).unwrap();
+        }
+        s
+    };
+    let (a, b) = (pane("s"), pane("s"));
+    dom.add_event_listener(a, "scroll", ListenerOptions::default(), move |ctx| {
+        let top = ctx.dom.node(a).scroll_top().unwrap();
+        ctx.dom.node_mut(b).set_scroll_top(top).unwrap();
+    })
+    .unwrap();
+    let sheet = rdom_css::from_css_strict(&format!("{CSS} .r {{ height: 1 }}")).unwrap();
+    let terminal = Terminal::new(TestBackend::new(20, 8)).unwrap();
+    let mut app = App::with_backend(dom, sheet, terminal).unwrap();
+    app.dom_mut().node_mut(a).scroll_to(0, 4).unwrap();
+    app.draw_if_dirty().unwrap();
+    assert_eq!((top(&app, a), top(&app, b)), (Some(4), Some(4)));
+
+    // The same in the frame after a resize.
+    app.terminal_mut().backend_mut().resize(22, 8);
+    app.handle_event(CtEvent::Resize(22, 8));
+    app.dom_mut().node_mut(a).scroll_to(0, 2).unwrap();
+    app.draw_if_dirty().unwrap();
+    assert_eq!((top(&app, a), top(&app, b)), (Some(2), Some(2)));
+}

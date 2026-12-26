@@ -68,6 +68,8 @@ pub(super) enum Step {
     /// deliver) — and how many trailing bytes were not part of it and
     /// are read again.
     Done(Option<Input>, usize),
+    /// Keys: what one press or one composed text typed.
+    Keys(Vec<KeyEvent>),
     /// A command string past its length cap: the bytes are dropped, and
     /// the rest of the string is discarded as it arrives.
     Discard,
@@ -152,6 +154,11 @@ impl Parser {
                 self.buf.clear();
                 self.ready.push_back(input);
                 self.paste_discard = Some(discard);
+            }
+            Step::Keys(keys) => {
+                self.buf.clear();
+                let keys = keys.into_iter().map(|k| Input::Event(Event::Key(k)));
+                self.ready.extend(keys);
             }
             Step::Done(input, unread) => {
                 let tail = self.buf.split_off(self.buf.len() - unread);

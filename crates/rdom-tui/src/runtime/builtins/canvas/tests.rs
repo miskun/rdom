@@ -286,3 +286,85 @@ fn canvas_ua_rule_is_baked_in() {
     assert_eq!(computed.width, Size::Fixed(40));
     assert_eq!(computed.height, Size::Fixed(10));
 }
+
+// ── Colors from CSS ─────────────────────────────────────────────
+
+/// What `ctx.color(css)` is for each of `asked`, on a canvas under `css`,
+/// also through `sub()`.
+fn colors(css: &str, scheme: crate::ColorScheme, asked: &'static [&str]) -> Vec<Option<Color>> {
+    let mut dom = TuiDom::new();
+    let root = dom.root();
+    let c = dom.create_element("canvas");
+    dom.append_child(root, c).unwrap();
+    dom.set_color_scheme(scheme);
+    let got = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let out = got.clone();
+    canvas::set_paint(&mut dom, c, move |_, ctx| {
+        *out.borrow_mut() = asked.iter().map(|a| ctx.color(a)).collect();
+        let sub = ctx.sub(0, 0, 1, 1);
+        let inner: Vec<_> = asked.iter().map(|a| sub.color(a)).collect();
+        assert_eq!(*out.borrow(), inner, "a sub-context has the same colors");
+    });
+    let sheet = rdom_css::from_css_strict(css).unwrap();
+    pipeline(&mut dom, &sheet, Rect::new(0, 0, 10, 4));
+    got.take()
+}
+
+const THEME: &str =
+    ":root { --ok: #010203; --alias: var(--ok); --both: light-dark(#111111, #eeeeee); --gap: 3 }
+     canvas { width: 4; height: 2; color: #0a0b0c }";
+
+#[test]
+fn a_drawing_reads_the_themes_colors() {
+    let asked = &[
+        "var(--ok)",
+        "var(--alias)",
+        "var(--none, #040506)",
+        "currentcolor",
+        "color-mix(in srgb, var(--ok), var(--ok))",
+        "red",
+        "canvastext",
+    ];
+    let ok = Some(Color::Rgb(1, 2, 3));
+    assert_eq!(
+        colors(THEME, crate::ColorScheme::Dark, asked),
+        [
+            ok,
+            ok,
+            Some(Color::Rgb(4, 5, 6)),
+            Some(Color::Rgb(10, 11, 12)),
+            ok,
+            Some(Color::Rgb(255, 0, 0)),
+            Some(Color::Reset),
+        ]
+    );
+}
+
+#[test]
+fn a_drawings_colors_follow_the_scheme() {
+    let both = |scheme| colors(THEME, scheme, &["var(--both)"])[0];
+    assert_eq!(
+        both(crate::ColorScheme::Dark),
+        Some(Color::Rgb(238, 238, 238))
+    );
+    assert_eq!(
+        both(crate::ColorScheme::Light),
+        Some(Color::Rgb(17, 17, 17))
+    );
+}
+
+#[test]
+fn what_is_no_color_is_none() {
+    let asked = &[
+        "var(--none)",
+        "var(--gap)",
+        "no-such",
+        "",
+        "inherit",
+        "red; x",
+    ];
+    assert_eq!(colors(THEME, crate::ColorScheme::Dark, asked), [None; 6]);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
+    let ctx = canvas::RenderContext::for_test(&mut buf, Rect::new(0, 0, 2, 1));
+    assert_eq!(ctx.color("red"), None);
+}

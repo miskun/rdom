@@ -24,6 +24,22 @@ impl<B: Backend> App<B> {
         self
     }
 
+    /// Report a modifier pressed alone: `keydown` and `keyup` with the key
+    /// `"Control"`, `"Shift"`, `"Alt"` or `"Meta"`, as browsers do — to show
+    /// the shortcuts while Ctrl is held, say. `keyup` then comes for Enter,
+    /// Tab and Backspace too. Off by default: the terminal then sends every
+    /// key another way ("report all keys as escape codes").
+    ///
+    /// It takes a terminal with the kitty keyboard protocol (kitty, Ghostty,
+    /// WezTerm, foot, iTerm2, Alacritty), not on Windows; elsewhere nothing
+    /// changes. Never the only way to something: many terminals do not
+    /// report it. For [`App::run`]; keys given to
+    /// [`handle_event`](App::handle_event) are taken as they are.
+    pub fn with_modifier_keys(mut self, report: bool) -> Self {
+        self.modifier_keys = report;
+        self
+    }
+
     /// The frame rate while timers, `requestAnimationFrame`,
     /// transitions or animations run: `fps` frames a second, clamped to
     /// 1–120. Default 60 (a 16 ms frame budget). Pass `30` on slower

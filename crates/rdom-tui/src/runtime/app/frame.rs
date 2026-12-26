@@ -521,6 +521,8 @@ fn style_and_layout(
         // re-snaps to it; HTML's focusing steps — a newly focused element
         // scrolls into view against the layout it is shown in; a caret
         // edited out of its box's view is revealed.
+        // Their `scroll` listeners may scroll too: this layout is current.
+        crate::runtime::layout_flush::note_laid_out(dom, area);
         let resnapped = crate::runtime::scroll_snap::resnap(dom);
         let focused = crate::runtime::layout_flush::pending::service(dom);
         let revealed = crate::runtime::scrollbar::service_caret_reveal(dom);
