@@ -992,14 +992,14 @@ dependencies = [
 
 [[package]]
 name = "rdom-style"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rdom-core",
 ]
 
 [[package]]
 name = "rdom-tui"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "arboard",
  "compact_str",

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-26
+
+`rdom-tui` 0.9.0 → **0.9.1**, `rdom-style` 0.7.0 → **0.7.1**; the other crates are unchanged. Existing code compiles unchanged.
+
+### Fixed
+
+- **What a terminal pastes is a paste, not typed keys** (Unix). rdom now asks for bracketed paste, and `App::handle_event` takes `Event::Paste`: one cancelable `paste` event at the focused element, then the text goes into the field as one undo step. Before, ⌘V ran the app's keys, one per letter, and a line break sent the form. An `<input>` takes a paste as one line, as browsers do; Ctrl+V too.
+- **An app can theme the focus of a field.** The tint of a focused `<input>`, `<textarea>` or `<select>` was `!important` in the UA sheet, so no author rule could change it. **Look at your fields**: where an app gives a field a background of its own, that now stays while the field has the focus. Add `input:focus-visible { background: … }` (or an `outline`) to show the focus.
+- **Fields can be read in a light terminal.** `<input>`, `<textarea>` and `<select>` were dark in either color scheme, under the terminal's black text. Under a light one they are now light, with black text, as is the system color `Field`. Dark terminals look the same. **If your app has a dark theme**, say so with `:root { color-scheme: dark }`: a light terminal then gets the dark fields. Without it, a rule that sets only the `color` of a field puts it on the light background.
+- An empty paste no longer deletes the selection, and a `paste` listener's `request_redraw` is honored.
+- An app with an input loop of its own that calls `enter_tui_mode` gets `Event::Paste` too: hand it to `App::handle_event`.
+
 ## [0.9.0] - 2026-12-24
 
 `rdom-tui` 0.8.1 → **0.9.0**, `rdom-core` 0.6.3 → **0.6.4**, `rdom-capture` 0.3.1 → **0.4.0**; the other crates are unchanged.
