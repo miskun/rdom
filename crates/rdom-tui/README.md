@@ -330,7 +330,9 @@ phases:
   pseudo-element paints selected cells — the UA's is white text on a
   highlight background, which an author `::selection` rule overrides.
 - **Clipboard** — Ctrl-C / Ctrl-X / Ctrl-V dispatch `copy` /
-  `cut` / `paste` events (cancelable). Default action writes the
+  `cut` / `paste` events (cancelable), and so does what the terminal
+  itself pastes (⌘V, a middle click; not on Windows): one `paste`, never
+  keys. Default action writes the
   serialized selection to the system clipboard via `arboard`;
   tests inject `MemoryClipboard` via `App::with_clipboard`.
 - **Panic safety** — a process-wide panic hook runs

@@ -120,6 +120,46 @@ impl<B: Backend> App<B> {
         // selection — the dirty tracker recorded; the next frame reads
         // it (frame prelude stage 9, `P7G-OFF-EVENT-PAINT-1`).
     }
+
+    /// Paste `text`: the `paste` event at the focused element (or the
+    /// root), then its default action, which puts the text in the place of
+    /// the selection in an editable; elsewhere there is none, and the event
+    /// is the app's (to open a pasted URL, say). For Ctrl-V, with the
+    /// clipboard's text, and for what the terminal pastes.
+    pub(super) fn paste(&mut self, text: &str) {
+        let target = self.dom.focused().unwrap_or_else(|| self.dom.root());
+        let mut tui = TuiEvent::paste(text);
+        crate::tui_event::dispatch_to_live(&mut self.dom, target, &mut tui);
+        self.redraw
+            .note_if(tui.event.redraw_requested(), Redraw::Cascade);
+        if tui.event.default_prevented() {
+            return;
+        }
+        // Where the listeners left the focus and the caret.
+        let editable = |node| crate::node::nearest_editable_ancestor(&self.dom, node);
+        if self.dom.focused().and_then(editable).is_none() {
+            return;
+        }
+        let Some(field) = self.dom.selection().and_then(|s| editable(s.focus.node)) else {
+            return;
+        };
+        // An `<input>` holds one line: as in Chromium, the line breaks at
+        // the end go and the others are spaces.
+        let line;
+        let text = if self.dom.node(field).tag_name() == Some("input") {
+            let text = text.trim_end_matches(['\r', '\n']);
+            line = text.replace("\r\n", " ").replace(['\r', '\n'], " ");
+            &line
+        } else {
+            text
+        };
+        // Nothing to paste is no edit: it does not delete the selection.
+        if text.is_empty() {
+            return;
+        }
+        let paste = rdom_core::InputType::InsertFromPaste;
+        let _ = crate::runtime::editing::insert_at_selection_as(&mut self.dom, text, paste);
+    }
 }
 
 /// Alt+Left and Alt+Right: back and forward, as in browsers. Not consumed
@@ -243,23 +283,7 @@ fn try_handle_history_key(dom: &mut TuiDom, key: crossterm::event::KeyEvent) -> 
 
 fn do_paste<B: Backend>(app: &mut App<B>) -> bool {
     let text = app.clipboard.read_text().unwrap_or_default();
-    let target = app.dom.focused().unwrap_or_else(|| app.dom.root());
-    let mut tui = TuiEvent::paste(text.clone());
-    crate::tui_event::dispatch_to_live(&mut app.dom, target, &mut tui);
-    // If the paste target is an editable and the event wasn't
-    // prevented, insert the clipboard text at the current selection
-    // (or replace the range if one's active). Non-editable paste is
-    // a no-op at the framework level; apps can still intercept the
-    // event to do something custom (e.g. open a pasted URL).
-    if !tui.event.default_prevented()
-        && crate::node::nearest_editable_ancestor(&app.dom, target).is_some()
-    {
-        let _ = crate::runtime::editing::insert_at_selection_as(
-            &mut app.dom,
-            &text,
-            rdom_core::InputType::InsertFromPaste,
-        );
-    }
+    app.paste(&text);
     true
 }
 

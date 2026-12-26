@@ -12,6 +12,8 @@
 
 use std::io::{self, Write};
 
+#[cfg(unix)]
+use crossterm::event::EnableBracketedPaste;
 use crossterm::event::{
     DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableFocusChange,
     EnableMouseCapture, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
@@ -172,7 +174,9 @@ impl<W: Write> Backend for CrosstermBackend<W> {
 // ─── Mode management (raw mode, alt screen) ─────────────────────────
 
 /// Enable the standard "TUI app" mode: raw input, alternate screen,
-/// cursor hidden, **mouse capture enabled**. Restored by
+/// cursor hidden, **mouse capture enabled**, pastes marked as such
+/// (bracketed paste, on Unix: a loop of your own hands
+/// `Event::Paste` to `App::handle_event`, as it does keys). Restored by
 /// `leave_tui_mode` or the `TerminalGuard` (see `terminal.rs`) on
 /// drop.
 ///
@@ -200,22 +204,7 @@ pub fn enter_tui_mode<W: Write>(writer: &mut W) -> io::Result<()> {
     // and the error simply propagates; the old order enabled raw mode
     // first and a failed write left the user's shell raw with no
     // guard constructed to undo it (HARDENING-2026-09 R11).
-    execute!(
-        writer,
-        terminal::EnterAlternateScreen,
-        cursor::Hide,
-        EnableMouseCapture,
-        EnableFocusChange,
-    )?;
-    // The kitty keyboard protocol is a progressive enhancement: a terminal
-    // API without it (the legacy Windows console) has nothing to push.
-    unless_unsupported(execute!(
-        writer,
-        PushKeyboardEnhancementFlags(
-            KeyboardEnhancementFlags::REPORT_EVENT_TYPES
-                | KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES,
-        ),
-    ))?;
+    enter_modes(writer)?;
     if let Err(e) = terminal::enable_raw_mode() {
         // Raw mode failed after the screen was switched: best-effort
         // undo of the escapes so the caller gets back a normal
@@ -224,6 +213,7 @@ pub fn enter_tui_mode<W: Write>(writer: &mut W) -> io::Result<()> {
         let _ = execute!(
             writer,
             PopKeyboardEnhancementFlags,
+            DisableBracketedPaste,
             DisableFocusChange,
             DisableMouseCapture,
             cursor::Show,
@@ -232,6 +222,30 @@ pub fn enter_tui_mode<W: Write>(writer: &mut W) -> io::Result<()> {
         return Err(e);
     }
     Ok(())
+}
+
+/// The escapes of [`enter_tui_mode`]: all of it but raw mode.
+fn enter_modes<W: Write>(writer: &mut W) -> io::Result<()> {
+    execute!(
+        writer,
+        terminal::EnterAlternateScreen,
+        cursor::Hide,
+        EnableMouseCapture,
+        EnableFocusChange,
+    )?;
+    // What the terminal pastes comes marked as a paste. Not on Windows,
+    // where the console reader would deliver the marks as typed keys.
+    #[cfg(unix)]
+    execute!(writer, EnableBracketedPaste)?;
+    // The kitty keyboard protocol is a progressive enhancement: a terminal
+    // API without it (the legacy Windows console) has nothing to push.
+    unless_unsupported(execute!(
+        writer,
+        PushKeyboardEnhancementFlags(
+            KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                | KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES,
+        ),
+    ))
 }
 
 /// Restore the terminal to its pre-`enter_tui_mode` state: pop the
@@ -384,6 +398,16 @@ mod tests {
             io::ErrorKind::BrokenPipe,
             "the writer's error, not raw-mode's: {err}"
         );
+    }
+
+    /// The terminal is asked to say what is a paste (DEC mode 2004) where
+    /// rdom reads the reply; without it a paste comes as typed keys.
+    #[test]
+    fn a_paste_is_asked_for_as_one() {
+        let mut on = Sink(Vec::new());
+        enter_modes(&mut on).unwrap();
+        let bytes = String::from_utf8_lossy(&on.0);
+        assert_eq!(bytes.contains("\x1b[?2004h"), cfg!(unix), "{bytes:?}");
     }
 
     /// DEC mode 2031 (theme-change reports): `enter_theme_reports` sets
