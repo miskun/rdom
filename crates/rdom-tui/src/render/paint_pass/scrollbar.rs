@@ -355,7 +355,7 @@ fn paint_track(
         } else {
             rest
         };
-        buf.set_symbol(x as u16, y as u16, ch, style);
+        buf.put_symbol(x as u16, y as u16, ch, style);
     }
 }
 

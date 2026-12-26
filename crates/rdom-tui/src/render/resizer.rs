@@ -65,5 +65,8 @@ pub(crate) fn paint(
         c.set_symbol(GRIP);
         c.set_fg(computed.fg);
     }
+    if computed.fg.alpha() != 0 {
+        buf.clear_border_at(x, y);
+    }
     buf.mark_at(x, y, crate::render::buffer::coverage::GLYPH);
 }

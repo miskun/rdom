@@ -1,6 +1,6 @@
 //! The layout flush (CSSOM View §5, HTML §6.6.3 "focusing steps"): a
 //! browser brings style and layout up to date before it answers a call
-//! that reads geometry — `scrollIntoView()`, `focus()`'s scroll — so code
+//! that reads geometry — `scrollIntoView()`, `scrollTo()`, `focus()`'s scroll — so code
 //! that creates or moves an element and scrolls to it in one handler
 //! works, and reads the scroll it made in the same handler.
 //!
@@ -186,7 +186,8 @@ fn records_seen(dom: &TuiDom) -> Option<u64> {
 /// [`is_current`](LayoutFlush::is_current) says whether the geometry is
 /// the tree's as it is now.
 ///
-/// `focus()` and `scroll_into_view()` call it before they scroll. Each
+/// `focus()`, `scroll_into_view()`, `scroll_to()` and their siblings call it
+/// before they scroll. Each
 /// call brings the derived state up to date — seeding the controls
 /// inserted since, settling `<select>`s and popovers (their listeners run
 /// in it), and a whole-tree walk when a sheet reads `:valid` /

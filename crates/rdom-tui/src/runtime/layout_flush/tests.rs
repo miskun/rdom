@@ -521,3 +521,57 @@ fn a_container_flip_in_a_flushed_layout_starts_its_transition() {
     app.advance(16).unwrap();
     assert_eq!(app.get_animations(t).len(), 1);
 }
+
+// ---- scroll_to and its siblings ---------------------------------------------
+
+/// A click on `Go` empties the scroller, fills it with 20 rows and then
+/// does `scroll`; the offset the handler reads, and the frame's.
+fn rebuilt_then(
+    scroll: impl Fn(&mut TuiDom, NodeId) + 'static,
+) -> (Option<i32>, App<TestBackend>, NodeId) {
+    let (mut app, s, _, go) = scroller_app(2);
+    let seen = Rc::new(Cell::new(None));
+    let seen_in = seen.clone();
+    app.dom_mut()
+        .add_event_listener(go, "click", ListenerOptions::default(), move |ctx| {
+            ctx.dom.clear_children(s).unwrap();
+            for k in 0..20 {
+                let r = row(ctx.dom, &format!("n{k}"));
+                ctx.dom.append_child(s, r).unwrap();
+            }
+            scroll(ctx.dom, s);
+            seen_in.set(ctx.dom.node(s).scroll_top());
+        })
+        .unwrap();
+    click_at(&mut app, 1, 3);
+    app.draw_if_dirty().unwrap();
+    (seen.get(), app, s)
+}
+
+/// CSSOM View §5: `scrollTo` clamps to the scrolling area as it is now. A
+/// handler that rebuilds a list and scrolls it goes where it said, not to
+/// the end of the old, shorter list.
+#[test]
+fn scroll_to_after_a_rebuild_reaches_the_new_rows() {
+    let scrolls: [fn(&mut TuiDom, NodeId); 4] = [
+        |dom, s| dom.node_mut(s).scroll_to(0, 12).unwrap(),
+        |dom, s| dom.node_mut(s).set_scroll_top(12).unwrap(),
+        |dom, s| dom.node_mut(s).scroll_by(0, 12).unwrap(),
+        |dom, s| {
+            let options = crate::ScrollToOptions::new().top(12);
+            dom.node_mut(s).scroll_with(options).unwrap()
+        },
+    ];
+    for (i, scroll) in scrolls.into_iter().enumerate() {
+        let (seen, app, s) = rebuilt_then(scroll);
+        assert_eq!(seen, Some(12), "scroll {i}, in the handler");
+        assert_eq!(app.dom().node(s).scroll_top(), Some(12), "scroll {i}");
+    }
+}
+
+/// The far end is the new list's: 20 rows in 3.
+#[test]
+fn scroll_to_past_the_end_stops_at_the_new_end() {
+    let (seen, _, _) = rebuilt_then(|dom, s| dom.node_mut(s).scroll_to(0, 999).unwrap());
+    assert_eq!(seen, Some(17));
+}

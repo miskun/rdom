@@ -25,16 +25,17 @@
 //! A pointer press that does not move focus leaves the bit alone, as in
 //! browsers: the element keeps the visibility it was focused with.
 
-use crossterm::event::{KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use rdom_core::NodeId;
 
 use crate::TuiDom;
 use crate::node::TuiNodeExt;
 
 /// A key press (or repeat) without Ctrl / Alt / Super is keyboard use:
-/// the focus becomes evident.
+/// the focus becomes evident. A modifier alone is not yet: Shift may be for a
+/// click.
 pub(crate) fn note_key(dom: &mut TuiDom, key: KeyEvent) {
-    if key.kind == KeyEventKind::Release {
+    if key.kind == KeyEventKind::Release || matches!(key.code, KeyCode::Modifier(_)) {
         return;
     }
     if key

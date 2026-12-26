@@ -66,6 +66,8 @@ fn page(notes: Notes) -> TuiDom {
         let screens = screens.clone();
         ctx.intercept(async move |page| screens.show(page).await);
     });
+    // Ctrl+C.
+    listen(&mut dom, root, "beforeunload", holds_unsaved_at_quit);
     listen(&mut dom, root, "keydown", |ctx| {
         let key = ctx.event.detail.as_keyboard().map(|k| k.key.clone());
         if key.as_deref() == Some("Escape") && find(ctx.dom, "dialog[open]").is_none() {
@@ -283,35 +285,47 @@ fn holds_unsaved(ctx: &mut TuiEventCtx<'_>) -> bool {
     let replaces = to.navigation_type == NavigationType::Replace;
     ctx.event.prevent_default();
 
-    let ask = find(ctx.dom, "#unsaved").expect("in the shell");
-    let leave = find(ctx.dom, "#leave").expect("in the shell");
+    ask_to_leave(ctx.dom, move |ctx| {
+        ctx.dom.remove_attribute(form, "data-unsaved").ok();
+        let mut navigation = ctx.dom.navigation();
+        // An entry of the history again, or a new one.
+        match key {
+            Some(key) => navigation.traverse_to(key),
+            None => {
+                let options = NavigateOptions::new().replace(replaces);
+                navigation.navigate_with(&href, options)
+            }
+        }
+        .ok();
+    });
+    true
+}
+
+/// The same for Ctrl+C. A second one, with the question open, quits.
+fn holds_unsaved_at_quit(ctx: &mut TuiEventCtx<'_>) {
+    let asked = find(ctx.dom, "#unsaved[open]").is_some();
+    if !asked && find(ctx.dom, "form[data-unsaved]").is_some() {
+        ctx.event.prevent_default();
+        ask_to_leave(ctx.dom, |ctx| ctx.app_handle().quit());
+    }
+}
+
+/// Ask whether to leave without saving, and `go` when they say so.
+fn ask_to_leave(dom: &mut TuiDom, go: impl Fn(&mut TuiEventCtx<'_>) + 'static) {
+    let ask = find(dom, "#unsaved").expect("in the shell");
+    let leave = find(dom, "#leave").expect("in the shell");
     // Once, and no more when the dialog closes.
     let closed = AbortController::new();
     let options = ListenerOptions::default().with_signal(closed.signal());
-    let on_leave = ctx
-        .dom
-        .add_event_listener(leave, "click", options, move |ctx| {
-            close_unsaved(ctx.dom);
-            ctx.dom.remove_attribute(form, "data-unsaved").ok();
-            let mut navigation = ctx.dom.navigation();
-            // An entry of the history again, or a new one.
-            match key {
-                Some(key) => navigation.traverse_to(key),
-                None => {
-                    let options = NavigateOptions::new().replace(replaces);
-                    navigation.navigate_with(&href, options)
-                }
-            }
-            .ok();
-        });
+    let on_leave = dom.add_event_listener(leave, "click", options, move |ctx| {
+        close_unsaved(ctx.dom);
+        go(ctx);
+    });
     on_leave.expect("in the document");
     let options = ListenerOptions::once();
-    let on_close = ctx
-        .dom
-        .add_event_listener(ask, "close", options, move |_| closed.abort());
+    let on_close = dom.add_event_listener(ask, "close", options, move |_| closed.abort());
     on_close.expect("in the document");
-    dialog::show_modal(ctx.dom, ask).ok();
-    true
+    dialog::show_modal(dom, ask).ok();
 }
 
 fn close_unsaved(dom: &mut TuiDom) {
@@ -592,6 +606,37 @@ mod tests {
         assert_eq!(person.sees("main h1"), "Note 2");
         // Back took it there, so the form is ahead.
         assert!(person.app.dom_mut().navigation().can_go_forward());
+    }
+
+    #[test]
+    fn unsaved_changes_hold_the_person_who_quits() {
+        let ctrl_c = |person: &mut Person| {
+            person.presses(KeyCode::Char('c'), KeyModifiers::CONTROL);
+            person.app.advance(0).unwrap();
+        };
+        let mut person = Person::at("/notes/2/edit");
+        person.types("draft ");
+        ctrl_c(&mut person);
+        assert!(!person.app.quit_requested());
+        // `Stay` has the focus.
+        person.presses(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(find(person.app.dom(), "dialog[open]").is_none());
+        assert!(find(person.app.dom(), "form[data-unsaved]").is_some());
+
+        ctrl_c(&mut person);
+        person.opens("#leave");
+        person.app.advance(0).unwrap();
+        assert!(person.app.quit_requested());
+
+        let mut person = Person::at("/notes/2/edit");
+        person.types("draft ");
+        ctrl_c(&mut person);
+        ctrl_c(&mut person);
+        assert!(person.app.quit_requested(), "twice is meant");
+
+        let mut person = Person::at("/notes/2/edit");
+        ctrl_c(&mut person);
+        assert!(person.app.quit_requested(), "nothing to lose");
     }
 
     /// What was held goes on as it was: a reload, a `replace`.

@@ -13,9 +13,22 @@ use crate::render::backend_crossterm::{CrosstermBackend, leave_tui_mode};
 use crate::runtime::input::{Input, InputReader, Signal};
 
 impl App<CrosstermBackend<Stdout>> {
+    /// Ask the terminal for what only rdom's own reader takes.
+    #[cfg(unix)]
+    pub(super) fn enter_run_modes(&self) -> io::Result<()> {
+        use crate::render::backend_crossterm::{enter_all_keys, enter_theme_reports};
+        let mut stdout = io::stdout();
+        enter_theme_reports(&mut stdout)?;
+        match self.modifier_keys {
+            true => enter_all_keys(&mut stdout),
+            false => Ok(()),
+        }
+    }
+
     /// Block until exit. Runs the event loop: read the terminal's input,
     /// route events, tick, cascade + layout + paint when dirty. Exits on
-    /// `ControlFlow::Quit`, Ctrl-C, `AppContext::quit()`, or an error
+    /// `ControlFlow::Quit`, Ctrl-C (which a `beforeunload` listener at the
+    /// root can hold), `AppContext::quit()`, or an error
     /// reading the terminal (it closed).
     ///
     /// On exit, the terminal is restored via [`leave_tui_mode`].
@@ -59,6 +72,9 @@ impl App<CrosstermBackend<Stdout>> {
     /// terminal that supports it reports a switch between its light and
     /// dark themes; the preferred scheme follows and the tree restyles
     /// (unless the app set the scheme).
+    ///
+    /// **Modifier keys** alone are reported when the app asks
+    /// ([`App::with_modifier_keys`]).
     pub fn run(mut self) -> io::Result<()> {
         let mut input = InputReader::open()?;
         // The terminal's color scheme and how it takes pictures, asked
@@ -75,7 +91,7 @@ impl App<CrosstermBackend<Stdout>> {
             }
         }
         #[cfg(unix)]
-        crate::render::backend_crossterm::enter_theme_reports(&mut io::stdout())?;
+        self.enter_run_modes()?;
         // Initial paint — user should see something even before any
         // event fires.
         self.redraw.note(Redraw::Cascade);

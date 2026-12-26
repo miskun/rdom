@@ -47,6 +47,19 @@ fn indicator_text(dom: &TuiDom, indicator: NodeId) -> String {
     out
 }
 
+/// Make `target` 100 rows tall inside: `scroll_to` lays out first, so the
+/// rows are real.
+fn fill(dom: &mut TuiDom, target: NodeId) {
+    dom.clear_children(target).unwrap();
+    let tall = dom.create_element("div");
+    dom.append_child(target, tall).unwrap();
+    dom.node_mut(tall)
+        .style_mut()
+        .unwrap()
+        .set_css_text("height: 100; flex-shrink: 0")
+        .unwrap();
+}
+
 #[test]
 fn status_bar_shows_default_hints_before_any_scroll() {
     // Phase 1b: the status bar is seeded with the default keyboard
@@ -76,19 +89,15 @@ fn scroll_event_populates_indicator_text() {
 
     // Make the view-content overflow so the scroll math has
     // meaningful values.
-    if let Some(ext) = app.dom_mut().node_mut(target).ext_mut() {
-        ext.scroll_content_height = 100;
-        ext.content_layout = rdom_tui::layout::LayoutRect::new(0, 0, 50, 20);
-    }
+    fill(app.dom_mut(), target);
 
     app.dom_mut().node_mut(target).set_scroll_top(40).unwrap();
 
     let text = indicator_text(app.dom(), handles.status_bar);
-    // Format: "P% — cell Y/H". Y is the raw scroll_y; H is
-    // content_height. For Y=40, H=100, viewport=20 → max_scroll
-    // = 80, percent = 40*100/80 = 50%.
+    // Format: "P% — cell Y/H": `main` shows 17 of its 100 rows, so 40 of
+    // the 83 it can scroll is 48%.
     assert!(
-        text.contains("cell 40/100") && text.contains("50%"),
+        text.contains("cell 40/100") && text.contains("48%"),
         "indicator shows the current cell + percent (got {text:?})"
     );
 }
@@ -102,10 +111,7 @@ fn mount_demo_replaces_stale_scroll_info_with_default_hints() {
     let (mut app, handles) = make_app();
     let target = handles.main;
 
-    if let Some(ext) = app.dom_mut().node_mut(target).ext_mut() {
-        ext.scroll_content_height = 100;
-        ext.content_layout = rdom_tui::layout::LayoutRect::new(0, 0, 50, 20);
-    }
+    fill(app.dom_mut(), target);
     app.dom_mut().node_mut(target).set_scroll_top(40).unwrap();
     let after_scroll = indicator_text(app.dom(), handles.status_bar);
     assert!(

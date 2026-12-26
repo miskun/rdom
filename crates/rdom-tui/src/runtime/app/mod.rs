@@ -32,6 +32,7 @@
 //! | Color depth (24-bit, 256, 16, none) — and the `color` / `color-index` / `monochrome` media features | [`with_color_depth`](App::with_color_depth); at run time [`set_color_depth`](App::set_color_depth) | from the environment ([`ColorDepth::detect`](crate::ColorDepth::detect): `NO_COLOR`, `COLORTERM`, `TERM`) | the backend's (a `TestBackend`'s `TrueColor`) |
 //! | Images as real pixels or half blocks | [`with_image_support`](App::with_image_support) | from the environment ([`ImageSupport::from_env`](crate::ImageSupport::from_env)) | the backend's (a `TestBackend`'s `HalfBlocks`) |
 //! | Pointer-shape protocol | [`with_pointer_shapes`](App::with_pointer_shapes) | from the environment ([`PointerShapes::from_env`](crate::PointerShapes::from_env)) | `None` |
+//! | A modifier pressed alone is reported (kitty keyboard protocol) | [`with_modifier_keys`](App::with_modifier_keys) | off | off |
 //! | Mouse capture re-armed on stdout at each resize | [`with_mouse_rearm`](App::with_mouse_rearm) | on | off (writes nothing to stdout) |
 //! | Preferred color scheme | [`with_color_scheme`](App::with_color_scheme); at run time [`set_color_scheme`](App::set_color_scheme) | asked of the terminal when `run` starts (OSC 11), dark without an answer | dark |
 //! | Media preferences (`prefers-reduced-motion`, `prefers-contrast`, the pointer, …) | [`with_media_preferences`](App::with_media_preferences); at run time [`set_media_preferences`](App::set_media_preferences) | no preference, a mouse ([`MediaPreferences::default`](crate::MediaPreferences::default)) | the same |
@@ -183,6 +184,8 @@ mod teardown_tests;
 #[cfg(test)]
 mod terminal_ownership_tests;
 #[cfg(test)]
+mod test_access;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod virtual_clock_tests;
@@ -301,6 +304,8 @@ pub struct App<B: Backend = CrosstermBackend<Stdout>> {
     /// terminal `App::new` set up, opt-in for `with_backend`
     /// (`with_mouse_rearm`, C16G-MOUSE-REARM).
     pub(super) mouse_rearm: bool,
+    /// Ask the terminal for modifiers pressed alone (`with_modifier_keys`).
+    modifier_keys: bool,
 
     /// Shared flags + inject queue for cross-thread `AppHandle`s.
     /// Always populated; a handle is cheap to construct even if
@@ -435,8 +440,8 @@ impl<B: Backend> App<B> {
         // element. No-op when something is already focused or when no
         // matching element exists.
         crate::runtime::autofocus::focus_first_autofocus(&mut dom);
-        // From here a scroll into view (a focus's, `scroll_into_view()`)
-        // flushes this document's layout, or waits for the frame's when
+        // From here a scroll (a focus's, `scroll_into_view()`,
+        // `scroll_to()`) flushes this document's layout, or waits for the frame's when
         // it cannot (`runtime::layout_flush`).
         crate::runtime::layout_flush::pending::laid_out_by_app(&mut dom);
         let mut scheduler = crate::runtime::timers::Scheduler::new(std::time::Instant::now());
@@ -473,6 +478,7 @@ impl<B: Backend> App<B> {
             should_quit: false,
             guard: None,
             mouse_rearm: false,
+            modifier_keys: false,
             shared,
             clipboard: Box::new(SystemClipboard::new()),
             url_opener,
@@ -532,34 +538,6 @@ impl<B: Backend> App<B> {
     #[cfg(test)]
     pub(crate) fn needs_redraw(&self) -> bool {
         self.redraw != Redraw::Clean || self.tracker.has_pending()
-    }
-
-    /// The pipeline stages run since the last call, and reset them.
-    #[cfg(test)]
-    pub(crate) fn take_frame_stats(&mut self) -> redraw::FrameStats {
-        std::mem::take(&mut self.frame_stats)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn should_quit(&self) -> bool {
-        self.should_quit
-    }
-
-    /// Mutable access to the animation registry — lets tests
-    /// inject a `PendingEvent` and drive
-    /// `dispatch_animation_events` without setting up a real-
-    /// time-driven transition.
-    #[cfg(test)]
-    pub(crate) fn animations_mut_for_test(
-        &mut self,
-    ) -> &mut crate::runtime::animation::AnimationRegistry {
-        &mut self.animations
-    }
-
-    /// Test-only alias for the private dispatch helper.
-    #[cfg(test)]
-    pub(crate) fn dispatch_animation_events_for_test(&mut self) {
-        self.dispatch_animation_events();
     }
 }
 

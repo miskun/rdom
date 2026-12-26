@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "rdom-tui"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "arboard",
  "compact_str",

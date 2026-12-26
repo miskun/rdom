@@ -1,4 +1,4 @@
-//! The scrolls into view that wait for an `App`'s next layout: asked for
+//! The scrolls that wait for an `App`'s next layout: asked for
 //! when its layout could not be brought up to date (`LayoutFlush::Stale`
 //! lists when), done
 //! after the frame's layout, in the order they were asked for — a later
@@ -8,7 +8,8 @@ use rdom_core::NodeId;
 
 use crate::TuiDom;
 use crate::node::TuiNodeExt;
-use crate::runtime::smooth_scroll::ScrollIntoViewOptions;
+use crate::runtime::scroll_snap::Motion;
+use crate::runtime::smooth_scroll::{ScrollIntoViewOptions, ScrollToOptions, perform_scroll};
 
 /// Document data: an `App` lays this document out. A scroll asked for on
 /// it waits for that layout when the layout cannot be made current; on
@@ -22,21 +23,25 @@ pub(crate) fn laid_out_by_app(dom: &mut TuiDom) {
     dom.set_document_data(LaidOutByApp);
 }
 
-/// A scroll into view waiting for the next layout.
+/// A scroll waiting for the next layout.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Scroll {
     /// HTML's focusing steps: done only if `id` still has the focus.
     Focus(NodeId),
     /// `Element.scrollIntoView(options)`.
     IntoView(NodeId, ScrollIntoViewOptions),
-    /// To these offsets, at once (`runtime::navigation`).
-    Offsets(NodeId, (i32, i32)),
+    /// `Element.scrollTo(options)`; an axis left out stays put.
+    To(NodeId, ScrollToOptions),
+    /// `Element.scrollBy(options)`, from the offsets it is done at.
+    By(NodeId, ScrollToOptions),
 }
 
 impl Scroll {
     fn target(self) -> NodeId {
         match self {
-            Scroll::Focus(id) | Scroll::IntoView(id, _) | Scroll::Offsets(id, _) => id,
+            Scroll::Focus(id) | Scroll::IntoView(id, _) | Scroll::To(id, _) | Scroll::By(id, _) => {
+                id
+            }
         }
     }
 }
@@ -101,14 +106,25 @@ fn run(dom: &mut TuiDom, scroll: Scroll) {
                 .inline(ScrollLogicalPosition::Nearest),
         ),
         Scroll::IntoView(id, options) => (id, options),
-        Scroll::Offsets(id, (x, y)) => {
-            use crate::ScrollBehaviorOption::Instant;
-            use crate::runtime::scroll_snap::Motion;
-            crate::runtime::smooth_scroll::perform_scroll(dom, id, x, y, Instant, Motion::To);
-            return;
+        Scroll::To(id, to) => {
+            let from = own_offsets(dom, id);
+            let (x, y) = (to.left.unwrap_or(from.0), to.top.unwrap_or(from.1));
+            return perform_scroll(dom, id, x, y, to.behavior, Motion::To);
+        }
+        Scroll::By(id, by) => {
+            let from = own_offsets(dom, id);
+            let x = from.0.saturating_add(by.left.unwrap_or(0));
+            let y = from.1.saturating_add(by.top.unwrap_or(0));
+            return perform_scroll(dom, id, x, y, by.behavior, Motion::By { from });
         }
     };
     crate::runtime::scrollbar::scroll_element_into_view(dom, id, options);
+}
+
+/// `scrollLeft` and `scrollTop` of `id`.
+fn own_offsets(dom: &TuiDom, id: NodeId) -> (i32, i32) {
+    let ext = dom.node(id).tui_ext();
+    ext.map_or((0, 0), |e| (e.scroll_x, e.scroll_y))
 }
 
 /// The scroll offsets of `id` and its ancestors.

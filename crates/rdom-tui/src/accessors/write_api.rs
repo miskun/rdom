@@ -160,6 +160,11 @@ pub trait TuiAccessorsMut<'a>: crate::sealed::Sealed {
     /// over the following frames of the `App`
     /// (`runtime::smooth_scroll`), and reads return the intermediate
     /// position.
+    ///
+    /// Clamped against the current layout, as CSSOM View's: a handler that
+    /// rebuilds a list and scrolls it reaches the new rows, as
+    /// [`Self::scroll_into_view_with`] does, and waits for the next
+    /// layout where that does. So do the scrolls below.
     fn set_scroll_top(&mut self, value: i32) -> Result<()>;
 
     /// `Element.scrollLeft = n` — horizontal companion to

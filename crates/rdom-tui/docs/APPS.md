@@ -231,7 +231,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The finished app asks in a `<dialog>` and then repeats the navigation: `holds_unsaved` in [`examples/app.rs`](../examples/app.rs).
+Ctrl+C leaves the app, not a screen: it fires `beforeunload` at the root, and `preventDefault()` there holds the person the same way. Ask, and quit when they say so. `ctx.app_handle().quit()` itself asks nobody. Hold only what would be lost, and let a second Ctrl+C go, so there is always a way out:
+
+```rust,no_run
+use rdom_tui::prelude::*;
+
+fn hold_quit(dom: &mut TuiDom) -> Result<(), DomError> {
+    let root = dom.root();
+    dom.add_event_listener(root, "beforeunload", ListenerOptions::default(), |ctx| {
+        let asked = ctx.dom.query_selector("dialog[open]").is_some();
+        if !asked && ctx.dom.query_selector("form[data-unsaved]").is_some() {
+            ctx.event.prevent_default();
+            // Open the dialog that asks here; its button calls `ctx.app_handle().quit()`.
+        }
+    })?;
+    Ok(())
+}
+```
+
+The finished app asks in a `<dialog>` and then repeats the navigation, or quits: `holds_unsaved` and `holds_unsaved_at_quit` in [`examples/app.rs`](../examples/app.rs).
 
 ## A screen that keeps updating
 
@@ -341,6 +359,8 @@ fn keys(dom: &mut TuiDom) -> Result<(), DomError> {
     Ok(())
 }
 ```
+
+Ctrl+C is no `keydown`: with a selection it copies, else it quits ([Unsaved changes](#unsaved-changes)). A modifier pressed alone comes only when the app asks with `App::with_modifier_keys(true)`, and only from some terminals: show shortcuts while Ctrl is held, but never hide the only way to something behind it.
 
 `prevent_default()` says that the key is used. Without it Escape would also close the dialog that a held-back navigation just opened.
 

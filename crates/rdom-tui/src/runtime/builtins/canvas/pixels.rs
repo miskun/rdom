@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use rdom_core::{Dom, NodeId};
 
+use super::palette::{Asked, Palette};
 use crate::ext::TuiExt;
 use crate::render::graphics;
 use crate::runtime::builtins::image::{ImageData, ImageSlot, shows_pictures};
@@ -31,6 +32,8 @@ pub struct PixelContext {
     height: u32,
     real: bool,
     rgba: Vec<u8>,
+    palette: Option<Palette>,
+    asked: Asked,
 }
 
 impl PixelContext {
@@ -43,6 +46,8 @@ impl PixelContext {
             height,
             real: output.pixels,
             rgba: vec![0; width as usize * height as usize * 4],
+            palette: None,
+            asked: Asked::default(),
         }
     }
 
@@ -80,6 +85,19 @@ impl PixelContext {
         self.real
     }
 
+    /// The color `css` is on this canvas, `[r, g, b, a]`, for
+    /// [`set`](Self::set) and [`fill`](Self::fill):
+    /// `px.color("var(--success)")`. Reads what
+    /// [`RenderContext::color`](super::RenderContext::color) does; the
+    /// terminal's default colors, which no program knows, are the black and
+    /// white of the color scheme. The canvas is drawn again when a color
+    /// it asked for here changes.
+    pub fn color(&self, css: &str) -> Option<[u8; 4]> {
+        let got = self.palette.as_ref().and_then(|p| p.pixel(css));
+        self.asked.note(css, got);
+        got
+    }
+
     /// Set the pixel at `(x, y)` to `[r, g, b, a]`; past an edge, nothing.
     pub fn set(&mut self, x: u32, y: u32, rgba: [u8; 4]) {
         if let Some(i) = self.index(x, y) {
@@ -115,31 +133,52 @@ impl PixelContext {
 /// What a kept picture was drawn for: the box in cells, and the output.
 type DrawnFor = ((u16, u16), ImageOutput);
 
+/// A kept picture, and the colors it is made of.
+#[derive(Debug)]
+struct Drawn {
+    made: DrawnFor,
+    asked: Asked,
+    slot: Rc<ImageSlot>,
+}
+
 /// A `<canvas>`'s drawing and the last picture it made.
 pub(crate) struct PixelCanvas {
     draw: Box<DrawFn>,
-    drawn: RefCell<Option<(DrawnFor, Rc<ImageSlot>)>>,
+    drawn: RefCell<Option<Drawn>>,
 }
 
 impl PixelCanvas {
-    /// The picture for a content box of `size` cells: the one kept, or
-    /// drawn now when none is or the box or the terminal's cells changed.
+    /// The picture for `canvas`'s content box of `size` cells: the one kept,
+    /// or drawn now when none is or the box, the terminal's cells or the
+    /// colors it asked for changed.
     /// `None` for a box with no cells.
-    pub(crate) fn picture(&self, dom: &Dom<TuiExt>, size: (u16, u16)) -> Option<Rc<ImageSlot>> {
+    pub(crate) fn picture(
+        &self,
+        dom: &Dom<TuiExt>,
+        canvas: NodeId,
+        size: (u16, u16),
+    ) -> Option<Rc<ImageSlot>> {
         if size.0 == 0 || size.1 == 0 {
             return None;
         }
         let wanted = (size, image_output(dom));
-        if let Some((made, slot)) = &*self.drawn.borrow()
-            && *made == wanted
+        let palette = Palette::of(dom, canvas);
+        if let Some(drawn) = &*self.drawn.borrow()
+            && drawn.made == wanted
+            && drawn.asked.holds(palette.as_ref())
         {
-            return Some(slot.clone());
+            return Some(drawn.slot.clone());
         }
         let mut px = PixelContext::new(size, wanted.1);
+        px.palette = palette;
         (self.draw)(dom, &mut px);
         let data = ImageData::new(px.width, px.height, px.rgba).ok()?;
         let slot = ImageSlot::new(data);
-        *self.drawn.borrow_mut() = Some((wanted, slot.clone()));
+        *self.drawn.borrow_mut() = Some(Drawn {
+            made: wanted,
+            asked: px.asked,
+            slot: slot.clone(),
+        });
         Some(slot)
     }
 }
@@ -161,8 +200,9 @@ impl PartialEq for PixelCanvas {
 /// drawing it had. Does nothing on any other element.
 ///
 /// `draw` runs in the next frame, then only once [`redraw`] says that what
-/// it reads has changed, or when the canvas's size or the terminal's cells
-/// do; the picture is kept in between. Cells drawn with
+/// it reads has changed, or when the canvas's size, the terminal's cells or
+/// a color it asked for ([`PixelContext::color`]) do; the picture is kept in
+/// between. Cells drawn with
 /// [`set_paint`](super::set_paint) lie over it.
 ///
 /// ```

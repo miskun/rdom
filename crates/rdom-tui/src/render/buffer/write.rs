@@ -26,6 +26,17 @@ impl Buffer {
         });
     }
 
+    /// [`Self::set_symbol`] for the paint pass: a glyph covers the
+    /// borders painted before it, as [`Self::write_text`]'s do.
+    pub(crate) fn put_symbol(&mut self, x: u16, y: u16, symbol: &str, style: Style) {
+        self.write_styled(Rect::new(x, y, 1, 1), style, |buf, style| {
+            buf.set_symbol(x, y, symbol, style);
+            if !style.hides_glyph() {
+                buf.clear_border_at(x, y);
+            }
+        });
+    }
+
     /// Write a single `char` at `(x, y)`. For multi-codepoint graphemes
     /// or strings, use `set_string`.
     pub fn set_char(&mut self, x: u16, y: u16, ch: char, style: Style) {

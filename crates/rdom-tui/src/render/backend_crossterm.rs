@@ -331,6 +331,19 @@ pub(crate) fn enter_theme_reports<W: Write>(writer: &mut W) -> io::Result<()> {
     writer.flush()
 }
 
+/// Ask a terminal with the kitty keyboard protocol for every key, a
+/// modifier alone included, and for the text each types: "report all keys
+/// as escape codes" (8), "report associated text" (16) and "report
+/// alternate keys" (4: what Shift makes of the key), added to the
+/// flags [`enter_tui_mode`] pushed (mode 2). [`leave_tui_mode`] pops them
+/// all. For rdom's own reader, like [`enter_theme_reports`]: crossterm
+/// 0.28's does not know the text.
+#[cfg(unix)]
+pub(crate) fn enter_all_keys<W: Write>(writer: &mut W) -> io::Result<()> {
+    writer.write_all(b"\x1b[=28;2u")?;
+    writer.flush()
+}
+
 /// Explicitly enable mouse capture after `enter_tui_mode` has already
 /// run (e.g., re-enable after a temporary `leave_mouse_capture`).
 /// Idempotent at the terminal level — sending the sequence twice is
@@ -425,6 +438,16 @@ mod tests {
         leave_tui_mode(&mut off).unwrap();
         let bytes = String::from_utf8_lossy(&off.0);
         assert!(bytes.contains("\x1b[?2031l"), "{bytes:?}");
+    }
+
+    /// The flags are added to the ones pushed, so popping those leaves
+    /// none to the shell.
+    #[cfg(unix)]
+    #[test]
+    fn all_keys_are_asked_for_on_top_of_the_pushed_flags() {
+        let mut on = Sink(Vec::new());
+        enter_all_keys(&mut on).unwrap();
+        assert_eq!(on.0, b"\x1b[=28;2u");
     }
 
     /// A writer whose first `fail` writes fail (a tty that hiccups, or is

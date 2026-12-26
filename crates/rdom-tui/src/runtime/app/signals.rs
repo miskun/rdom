@@ -60,9 +60,7 @@ impl<B: Backend> App<B> {
 impl App<crate::render::CrosstermBackend<std::io::Stdout>> {
     /// Act on `signal` (module doc).
     pub(super) fn on_signal(&mut self, signal: Signal) -> std::io::Result<()> {
-        use crate::render::backend_crossterm::{
-            enter_theme_reports, enter_tui_mode, leave_tui_mode,
-        };
+        use crate::render::backend_crossterm::{enter_tui_mode, leave_tui_mode};
         use signal_hook::low_level::emulate_default_handler;
         let mut stdout = std::io::stdout();
         match action(signal, self.guard.is_some()) {
@@ -80,7 +78,7 @@ impl App<crate::render::CrosstermBackend<std::io::Stdout>> {
                 emulate_default_handler(signal_hook::consts::SIGTSTP)?;
                 // Running again (SIGCONT).
                 enter_tui_mode(&mut stdout)?;
-                enter_theme_reports(&mut stdout)?;
+                self.enter_run_modes()?;
                 self.redraw_whole();
             }
             SignalAction::Stop => {

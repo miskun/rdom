@@ -5,10 +5,10 @@
 use rdom_core::NodeId;
 
 use super::TuiAccessorsMut;
-use super::helpers::{read_scroll_x, read_scroll_y, set_select_value, write_boolean_attribute};
+use super::helpers::{set_select_value, write_boolean_attribute};
 use crate::node::install_text_content;
-use crate::runtime::scroll_snap::Motion;
-use crate::runtime::smooth_scroll::{ScrollIntoViewOptions, ScrollToOptions, perform_scroll};
+use crate::runtime::layout_flush::pending::{Scroll, scroll_now_or_at_layout};
+use crate::runtime::smooth_scroll::{ScrollIntoViewOptions, ScrollToOptions};
 use crate::{Result, TuiExt};
 
 impl<'a> TuiAccessorsMut<'a> for rdom_core::NodeMut<'a, TuiExt> {
@@ -202,20 +202,13 @@ impl<'a> TuiAccessorsMut<'a> for rdom_core::NodeMut<'a, TuiExt> {
 
     fn scroll_with(&mut self, options: ScrollToOptions) -> Result<()> {
         let id = self.id();
-        let dom = self.dom_mut();
-        let x = options.left.unwrap_or_else(|| read_scroll_x(dom, id));
-        let y = options.top.unwrap_or_else(|| read_scroll_y(dom, id));
-        perform_scroll(dom, id, x, y, options.behavior, Motion::To);
+        scroll_now_or_at_layout(self.dom_mut(), Scroll::To(id, options));
         Ok(())
     }
 
     fn scroll_by_with(&mut self, options: ScrollToOptions) -> Result<()> {
         let id = self.id();
-        let dom = self.dom_mut();
-        let from = (read_scroll_x(dom, id), read_scroll_y(dom, id));
-        let x = from.0.saturating_add(options.left.unwrap_or(0));
-        let y = from.1.saturating_add(options.top.unwrap_or(0));
-        perform_scroll(dom, id, x, y, options.behavior, Motion::By { from });
+        scroll_now_or_at_layout(self.dom_mut(), Scroll::By(id, options));
         Ok(())
     }
 
@@ -224,7 +217,6 @@ impl<'a> TuiAccessorsMut<'a> for rdom_core::NodeMut<'a, TuiExt> {
     }
 
     fn scroll_into_view_with(&mut self, options: ScrollIntoViewOptions) -> Result<()> {
-        use crate::runtime::layout_flush::pending::{Scroll, scroll_now_or_at_layout};
         let id = self.id();
         scroll_now_or_at_layout(self.dom_mut(), Scroll::IntoView(id, options));
         Ok(())

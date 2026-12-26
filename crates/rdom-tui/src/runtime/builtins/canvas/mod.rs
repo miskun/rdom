@@ -30,7 +30,8 @@
 //! In pixels — a chart's curve, a diagram — the drawing gets the canvas's
 //! content box as RGBA ([`PixelContext`]), at the terminal's own resolution
 //! where it shows real pixels ([`ImageSupport`](crate::ImageSupport)), and
-//! the picture is kept until [`redraw`]. At 16 colors or fewer it is not
+//! the picture is kept until [`redraw`], a new size or a new value of a
+//! color it asked for. At 16 colors or fewer it is not
 //! shown. There is no `getContext('2d')`: shapes and paths are the app's or
 //! a drawing library's ([`PixelContext::rgba_mut`]).
 //!
@@ -38,6 +39,24 @@
 //! scratch (same model as HTML `<canvas>` — the bitmap is not
 //! preserved between frames). `RenderContext` clips silently for
 //! out-of-bounds writes.
+//!
+//! ## Colors from the stylesheet
+//!
+//! A drawing takes its colors from CSS as the rest of the app does, so it
+//! follows the theme: `color` on either context reads any CSS color as if
+//! it were written on the canvas, `var()` included.
+//!
+//! ```no_run
+//! # use rdom_tui::runtime::builtins::canvas;
+//! # use rdom_tui::render::Style;
+//! # let mut dom = rdom_tui::TuiDom::new();
+//! # let gauge = dom.create_element("canvas");
+//! canvas::set_paint(&mut dom, gauge, |_dom, ctx| {
+//!     if let Some(ok) = ctx.color("var(--success, green)") {
+//!         ctx.rect(0, 0, ctx.width() / 2, 1, Style::new().bg(ok));
+//!     }
+//! });
+//! ```
 //!
 //! ## Fallback content
 //!
@@ -59,6 +78,7 @@
 //!   constraint as `MutationObserver::observe`). When the state a drawing
 //!   reads changes, call [`redraw`]: the next frame draws it again.
 
+mod palette;
 pub(crate) mod pixels;
 
 pub use pixels::{PixelContext, clear_pixels, has_pixels, redraw, set_pixels};
@@ -68,6 +88,9 @@ use std::rc::Rc;
 
 use rdom_core::{Dom, NodeId};
 
+use palette::Palette;
+
+use crate::Color;
 use crate::ext::TuiExt;
 use crate::render::{Buffer, Rect, Style};
 
@@ -174,6 +197,8 @@ pub struct RenderContext<'a> {
     height: u16,
     /// Paint clip in buffer coords — writes outside are dropped.
     clip: Rect,
+    /// The canvas's own colors; none in a test without one.
+    palette: Option<Palette>,
 }
 
 impl<'a> RenderContext<'a> {
@@ -193,7 +218,14 @@ impl<'a> RenderContext<'a> {
             width,
             height,
             clip,
+            palette: None,
         }
+    }
+
+    /// This context for `canvas`, whose style [`color`](Self::color) reads.
+    pub(crate) fn styled_as(mut self, dom: &Dom<TuiExt>, canvas: NodeId) -> Self {
+        self.palette = Palette::of(dom, canvas);
+        self
     }
 
     /// Construct a `RenderContext` over a caller-provided `buffer`,
@@ -230,6 +262,19 @@ impl<'a> RenderContext<'a> {
         self.height
     }
 
+    /// The color `css` is on this canvas: any CSS color, as if the canvas
+    /// had `color: <css>`. `var(--success)` is the theme's, `currentcolor`
+    /// the canvas's own `color`; `light-dark()`, `color-mix()` and the
+    /// system colors work too. (HTML's `fillStyle` takes CSS colors, but no
+    /// `var()`.)
+    ///
+    /// `None` where it is no color: a `var()` without a value or fallback,
+    /// a typing error, and always in a context made by
+    /// [`for_test`](Self::for_test), which has no canvas.
+    pub fn color(&self, css: &str) -> Option<Color> {
+        self.palette.as_ref()?.cell(css)
+    }
+
     /// Set a single cell at canvas-local `(x, y)`. Silent no-op
     /// when out of bounds (either past the canvas edge or past
     /// the paint clip).
@@ -242,7 +287,9 @@ impl<'a> RenderContext<'a> {
         if !self.in_clip(ax, ay) {
             return;
         }
-        self.buffer.set_char(ax as u16, ay as u16, ch, style);
+        let mut utf8 = [0; 4];
+        let symbol = ch.encode_utf8(&mut utf8);
+        self.buffer.put_symbol(ax as u16, ay as u16, symbol, style);
     }
 
     /// Write a string starting at `(x, y)`. Unicode-width-aware
@@ -272,7 +319,8 @@ impl<'a> RenderContext<'a> {
         if ax < self.clip.x as i32 {
             return;
         }
-        self.buffer.set_stringn(ax as u16, ay as u16, s, max, style);
+        self.buffer
+            .write_text(ax as u16, ay as u16, s, max, style, true);
     }
 
     /// Fill a rectangle with `style` (background fill + space
@@ -316,14 +364,16 @@ impl<'a> RenderContext<'a> {
     pub fn sub<'b>(&'b mut self, x: u16, y: u16, w: u16, h: u16) -> RenderContext<'b> {
         let clamped_w = self.width.saturating_sub(x).min(w);
         let clamped_h = self.height.saturating_sub(y).min(h);
-        RenderContext::new(
+        let palette = self.palette.clone();
+        let sub = RenderContext::new(
             &mut *self.buffer,
             self.origin_x + x as i32,
             self.origin_y + y as i32,
             clamped_w,
             clamped_h,
             self.clip,
-        )
+        );
+        RenderContext { palette, ..sub }
     }
 
     // ── Clip arithmetic ────────────────────────────────────────────

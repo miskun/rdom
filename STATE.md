@@ -14,6 +14,7 @@ Newest first.
 
 | Version | Date | Scope |
 |---|---|---|
+| 0.9.2 | 2026-12-26 | What a canvas draws covers borders; `scroll_to` after a rebuild; theme colors in a canvas; `beforeunload` for Ctrl-C; modifier keys alone. The other crates unchanged |
 | 0.9.1 (rdom-style 0.7.1) | 2026-12-26 | A terminal's paste is a paste; the focus of a field can be themed; form controls in light terminals |
 | 0.9.0 (core 0.6.4, rdom-capture 0.4.0) | 2026-12-24 | NAVIGATION: locations, history and links; the guide "Building an app" with a finished app to copy; capture sessions open an app at a location. The other crates unchanged |
 | 0.8.1 (rdom-capture 0.3.1) | 2026-12-24 | Security: a link's `href` cannot send control characters to the terminal; Enter follows a focused link |
