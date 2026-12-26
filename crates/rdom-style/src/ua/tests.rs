@@ -24,7 +24,7 @@ fn ua_total_rule_count() {
     // opt-out hacks (net -3) with a 4-selector control allowlist
     // (`button/summary/a/area:focus`, +4) and the `:focus::scrollbar-thumb`
     // accent (+1) — alongside the retained 3-selector
-    // `input/textarea/select:focus` !important tint. P7-FOCUS-VISIBLE-1
+    // `input/textarea/select:focus` tint. P7-FOCUS-VISIBLE-1
     // re-keyed both control lists on `:focus-visible` (net 0).
     // 144: the button-family `<input>` label (P6G-INPUT-BUTTON-LABEL-1)
     // adds the value-less `[type=submit]` / `[type=reset]` default

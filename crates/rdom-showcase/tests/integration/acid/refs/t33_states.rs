@@ -12,8 +12,8 @@
 //! line's end is `▏` in `caret-color`), "Caret paint composes
 //! `caret-color` … and the rdom-extension `caret-text-color`" (the glyph
 //! colour of a block caret — none here), the UA's
-//! `input:focus-visible { background-color: #2d2f31 !important }` (a
-//! focused field's background, over author rules), the UA's
+//! `input:focus-visible { background-color: #2d2f31 }` (a
+//! focused field's background), the UA's
 //! `::placeholder` muted colour `#7f868b`, buttons bold, the toggles'
 //! marks; the stage-2 script (I2, I3) presses and tabs for real.
 //!

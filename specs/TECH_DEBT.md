@@ -41,6 +41,13 @@ For the durable architectural divergences (web-platform departures shipped on pu
 
 - **`ASYNC-WAKE-1` — on Windows a result from another thread shows at the next tick**, 50 ms at most by default (ASYNC). There rdom reads input through crossterm, whose `poll` nothing can end from outside; on Unix the loop wakes at once. Paid down with an input reader of rdom's own for Windows, which waits on the console and an event.
 
+- **`UA-LIGHT-1` — some UA colors are the dark scheme's in a light terminal.** Fields follow the color scheme (0.9.1).
+  `<pre>`, `<code>` and `<samp>` keep `#1f2123`, on which a `<pre>`'s black text cannot be read, and so do the focus tint
+  of buttons and links and the tree's cursor row (`#2d2f31`). They need light values that also work for a dark page in
+  a light terminal. An animation between a registered `<color>` and `Field` takes the dark value. P2: author rules set
+  them all.
+- **`PASTE-WIN-1` — on Windows a terminal's paste is typed keys.** crossterm's console reader knows no bracketed paste,
+  so rdom does not ask for it. Paid down with `ASYNC-WAKE-1`'s own input reader.
 - **`NAV-START-1` — a first screen that is never shown is said only by `navigateerror`.** A `navigate` listener that
   cancels the start, or redirects forever, leaves the page without a screen, and `App` has no call that says so:
   rdom-capture's `open` cannot name the reason. P2: the event is there, and nothing else is wrong.

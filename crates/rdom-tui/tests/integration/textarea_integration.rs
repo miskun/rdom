@@ -859,19 +859,17 @@ fn default_caret_inverts_underlying_cell_colors() {
     );
     let buf = render(app.dom_mut(), &sheet_for_render, Rect::new(0, 0, 40, 10));
 
-    // Author sets fg=#EEEEEE on textarea. The UA's
-    // `:focus { background-color: #2d2f31 !important }` wins over
-    // the author's bg when focused, so the focused textarea's
-    // CASCADED values are: fg=#EEEEEE (author), bg=#2d2f31 (UA).
-    // Auto caret resolves to: caret_bg=cascaded_fg=#EEEEEE,
-    // caret_fg=cascaded_bg=#2d2f31. That's the inversion.
+    // Author sets fg=#EEEEEE and bg=#101010 on textarea; both win over
+    // the UA's, with the focus too. Auto caret resolves to:
+    // caret_bg=cascaded_fg=#EEEEEE, caret_fg=cascaded_bg=#101010.
+    // That's the inversion.
     let mut found_inverted = false;
     let ta_rect = Rect::new(0, 0, 40, 3);
     for y in ta_rect.y..ta_rect.bottom() {
         for x in ta_rect.x..ta_rect.right() {
             if let Some(c) = buf.cell(x, y)
                 && c.bg == rdom_tui::style::Color::Rgb(0xEE, 0xEE, 0xEE)
-                && c.fg == rdom_tui::style::Color::Rgb(0x2D, 0x2F, 0x31)
+                && c.fg == rdom_tui::style::Color::Rgb(0x10, 0x10, 0x10)
             {
                 found_inverted = true;
             }

@@ -894,7 +894,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     assert_eq!(app.dom().focused(), Some(email));
 
     // The next frame styles them (the focused field shows the UA's
-    // `:focus-visible` tint, which is `!important`, over it).
+    // `:focus-visible` tint over the UA's field background).
     app.draw_if_dirty()?;
     let red = Color::Rgb(255, 0, 0);
     assert_eq!(app.dom().node(name).computed().unwrap().bg, red);

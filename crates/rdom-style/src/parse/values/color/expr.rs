@@ -19,9 +19,8 @@ pub(crate) enum ColorExpr {
     Absolute(AbsoluteColor),
     /// `currentcolor` (CSS Color 4 §6.4).
     CurrentColor,
-    /// A system color that is the terminal's default (`Canvas`,
-    /// `CanvasText`, …): the canvas model's color for the element's
-    /// scheme.
+    /// A system color with a value per scheme (`Canvas`, `CanvasText`,
+    /// `Field`, …): the one for the element's.
     Canvas(SystemColor),
     /// `light-dark(light, dark)` (CSS Color 5 §5.1).
     LightDark(Box<ColorExpr>, Box<ColorExpr>),
@@ -50,6 +49,19 @@ pub(crate) struct Relative {
 }
 
 impl ColorExpr {
+    /// True when the value for an element (`cx`) is its `currentcolor`
+    /// itself: `light-dark(black, currentcolor)` under a dark scheme.
+    pub fn is_current_color(&self, cx: &ColorContext) -> bool {
+        match self {
+            ColorExpr::CurrentColor => true,
+            ColorExpr::LightDark(light, dark) => match cx.scheme {
+                ColorScheme::Light => light.is_current_color(cx),
+                ColorScheme::Dark => dark.is_current_color(cx),
+            },
+            _ => false,
+        }
+    }
+
     /// The color for an element (`cx`).
     pub fn eval(&self, cx: &ColorContext) -> Option<AbsoluteColor> {
         match self {

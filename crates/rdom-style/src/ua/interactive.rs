@@ -3,7 +3,7 @@
 use crate::color::named;
 use crate::color::system::{ACCENT, BORDER_DEFAULT};
 use crate::layout::{Border, Display, Padding};
-use crate::{Color, Content, TuiStyle};
+use crate::{Content, TuiStyle};
 
 /// The UA rules of this group, in cascade order.
 pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
@@ -123,7 +123,7 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
         // `tree_guides`.
         (
             "[role=tree]:focus [data-rdom-active]",
-            TuiStyle::new().bg(Color::Rgb(0x2d, 0x2f, 0x31)),
+            TuiStyle::new().bg(super::FOCUS_TINT),
         ),
         // Selected row — accent fill, same treatment as
         // `option[selected]`. Also painted as a single-row fill.

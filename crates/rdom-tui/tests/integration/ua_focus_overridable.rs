@@ -9,9 +9,11 @@
 //!    via the scrollbar thumb / an internal cursor / the consumer's CSS).
 //!    This replaced the old generic `:focus` tint + its `canvas:focus`
 //!    opt-out hack.
-//! 3. The text-field family keeps the tint over their own field background.
+//! 3. The text-field family keeps the tint over the UA's field background,
+//!    and an author's rule wins over it there too.
 
 use rdom_tui::prelude::*;
+use rdom_tui::render::{Terminal, TestBackend};
 use rdom_tui::style::Color;
 
 const FOCUS_BG: Color = Color::Rgb(0x2d, 0x2f, 0x31);
@@ -109,8 +111,7 @@ fn author_can_express_focus_on_a_container() {
 
 #[test]
 fn text_input_still_shows_focus_tint() {
-    // Regression guard: the field-bg chain (0,7,1) must NOT hide the
-    // focus tint — the scoped `input:focus { … !important }` keeps it.
+    // Regression guard: the field background must NOT hide the focus tint.
     let mut dom = TuiDom::new();
     let root = dom.root();
     let input = dom.create_element("input");
@@ -121,4 +122,103 @@ fn text_input_still_shows_focus_tint() {
         FOCUS_BG,
         "text input must still show the focus tint over its field background"
     );
+}
+
+// ── The fields: an author's rule wins, and the colors follow the scheme ──
+
+const AUTHOR: Color = Color::Rgb(10, 20, 30);
+
+/// `tag` as `sheet` styles it, at rest and with the focus.
+fn field(tag: &str, sheet: &Stylesheet, scheme: ColorScheme) -> [(Color, Color); 2] {
+    let mut dom = TuiDom::new();
+    let root = dom.root();
+    let field = dom.create_element(tag);
+    dom.append_child(root, field).unwrap();
+    let terminal = Terminal::new(TestBackend::new(30, 6)).unwrap();
+    let mut app = App::with_backend(dom, sheet.clone(), terminal)
+        .unwrap()
+        .with_color_scheme(scheme);
+    [None, Some(field)].map(|focus| {
+        app.dom_mut().set_focused(focus);
+        app.draw_if_dirty().unwrap();
+        let style = app.dom().node(field).computed().cloned().unwrap();
+        (style.fg, style.bg)
+    })
+}
+
+#[test]
+fn an_author_rule_themes_the_focus_of_a_field() {
+    let sheet = Stylesheet::new()
+        .rule(":focus-visible", TuiStyle::new().bg(AUTHOR))
+        .unwrap();
+    for tag in ["input", "textarea", "select"] {
+        let [_, focused] = field(tag, &sheet, ColorScheme::Dark);
+        assert_eq!(focused.1, AUTHOR, "{tag}");
+    }
+}
+
+/// How light a color is, 0 to 255; the terminal's default text is black on
+/// a light terminal and white on a dark one.
+fn lightness(color: Color, scheme: ColorScheme) -> i32 {
+    match color {
+        Color::Rgb(r, g, b) => (i32::from(r) + i32::from(g) + i32::from(b)) / 3,
+        Color::Reset if scheme == ColorScheme::Light => 0,
+        Color::Reset => 255,
+        other => panic!("not a definite color: {other:?}"),
+    }
+}
+
+#[test]
+fn a_field_can_be_read_in_either_scheme_and_shows_its_focus() {
+    for scheme in [ColorScheme::Dark, ColorScheme::Light] {
+        for tag in ["input", "textarea", "select"] {
+            let styles = field(tag, &Stylesheet::new(), scheme);
+            assert_ne!(
+                styles[0].1, styles[1].1,
+                "{tag} {scheme:?}: the focus shows"
+            );
+            for (text, background) in styles {
+                let (text, background) = (lightness(text, scheme), lightness(background, scheme));
+                assert!(
+                    (text - background).abs() > 150,
+                    "{tag} {scheme:?}: {text} on {background}"
+                );
+                assert_eq!(background > 128, scheme == ColorScheme::Light, "{tag}");
+            }
+        }
+    }
+}
+
+/// An app with a dark theme and no `color-scheme`, in a light terminal: a
+/// field has a text color of its own there and does not take the page's.
+/// Under a dark scheme it does.
+#[test]
+fn a_dark_page_in_a_light_terminal_has_fields_one_can_read() {
+    let sheet = rdom_css::from_css(":root { background: #111; color: #eee }");
+    for tag in ["input", "textarea", "select"] {
+        for (text, background) in field(tag, &sheet, ColorScheme::Light) {
+            let light = ColorScheme::Light;
+            let (text, background) = (lightness(text, light), lightness(background, light));
+            assert!(background - text > 150, "{tag}: {text} on {background}");
+        }
+    }
+    let page = Color::Rgb(0xee, 0xee, 0xee);
+    for tag in ["input", "textarea"] {
+        assert_eq!(field(tag, &sheet, ColorScheme::Dark)[0].0, page, "{tag}");
+        let plain = field(tag, &Stylesheet::new(), ColorScheme::Dark);
+        assert_eq!(plain[0].0, Color::Reset, "{tag}: the terminal's own");
+    }
+}
+
+#[test]
+fn the_field_system_color_is_the_fields_own() {
+    let sheet = rdom_css::from_css(
+        "p { background: Field } b { background: color-mix(in srgb, Field, Field) }",
+    );
+    for scheme in [ColorScheme::Dark, ColorScheme::Light] {
+        let [input, _] = field("input", &sheet, scheme);
+        for tag in ["p", "b"] {
+            assert_eq!(field(tag, &sheet, scheme)[0].1, input.1, "{tag} {scheme:?}");
+        }
+    }
 }

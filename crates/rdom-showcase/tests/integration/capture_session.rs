@@ -378,6 +378,8 @@ fn every_acid_page_takes_a_full_audit() {
                 ("alignment", 1),
                 ("contrast", 6),
                 ("depth-loss", 1),
+                // Its fields have backgrounds of the page's own, focused or not.
+                ("focus-visible", 2),
                 ("landmarks", 1),
                 ("palette", 1),
                 ("targets", 1),
