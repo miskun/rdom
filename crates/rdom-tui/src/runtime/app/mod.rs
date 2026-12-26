@@ -150,6 +150,8 @@ mod media_tests;
 #[cfg(test)]
 mod off_event_paint_tests;
 #[cfg(test)]
+mod paste_tests;
+#[cfg(test)]
 mod pseudo_chain_tests;
 #[cfg(test)]
 mod registered_transition_tests;

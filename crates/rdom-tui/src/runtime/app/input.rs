@@ -176,8 +176,11 @@ impl<B: Backend> App<B> {
                     self.dom.hovered()
                 );
             }
-            _ => {
-                // Paste, etc. — currently ignored.
+            CtEvent::Paste(text) => {
+                self.prelude.caret_blink.note_input();
+                crate::runtime::navigation::steps::note_typing(&mut self.dom);
+                // Terminals send a carriage return for a line end.
+                self.paste(&text.replace("\r\n", "\n").replace('\r', "\n"));
             }
         }
         self.checkpoint();
