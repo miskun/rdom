@@ -1,12 +1,12 @@
 //! UA rules: Form fields, buttons, the focus indicator, toggle widgets.
 
 use super::css;
-use crate::color::system::{ACCENT, FIELD_BG, TEXT_MUTED};
+use crate::color::system::{ACCENT, SystemColor, TEXT_MUTED};
 use crate::layout::{
     BoxSizing, Display, FontStyle, FontWeight, LineHeight, Overflow, Padding, Size, Spacing,
     TextAlign, TextIndent, TextTransform, UserSelect, WhiteSpace,
 };
-use crate::{Color, Content, TuiStyle};
+use crate::{Content, TuiColor, TuiStyle};
 
 /// The UA rules of this group, in cascade order.
 pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
@@ -62,12 +62,14 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
         // chrome (button family, checkbox/radio, range, hidden).
         // Unknown types (color, date, etc.) fall through to this
         // rule so they render with the same text affordance,
-        // matching browsers' "unknown type → text" behavior.
+        // matching browsers' "unknown type → text" behavior. In
+        // `:where()`, so that the focus tint below wins by specificity.
         (
-            "input:not([type=button]):not([type=submit]):not([type=image]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden])",
+            "input:where(:not([type=button]):not([type=submit]):not([type=image]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]))",
             TuiStyle::new()
                 .padding(Padding::new(0, 1, 0, 1))
-                .bg(FIELD_BG),
+                .bg(TuiColor::System(SystemColor::Field))
+                .fg(super::field_text()),
         ),
         // `<textarea>` is a multi-line editor. White-space `Pre`
         // preserves newlines as hard breaks; long lines overflow
@@ -84,7 +86,8 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
                 .width(Size::Fixed(20))
                 .height(Size::Fixed(4))
                 .padding(Padding::new(0, 1, 0, 1))
-                .bg(FIELD_BG)
+                .bg(TuiColor::System(SystemColor::Field))
+                .fg(super::field_text())
                 // HTML §15.5.16 (as the engines' UA sheets): a textarea
                 // is resizable from its corner.
                 .resize(crate::layout::Resize::Both),
@@ -220,18 +223,14 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
         // their focus ring: a button, toggle or select focused by a mouse
         // click shows no tint; keyboard focus and text fields do
         // (`runtime::focus::visible` in rdom-tui decides).
+        // An author's `:focus-visible { background }` themes them all.
         (
             "button:focus-visible, summary:focus-visible, a:focus-visible, area:focus-visible",
-            TuiStyle::new().bg(Color::Rgb(0x2d, 0x2f, 0x31)),
+            TuiStyle::new().bg(super::FOCUS_TINT),
         ),
-        // The text-field background chain
-        // (`input:not([type=button])…`, specificity 0,7,1) would
-        // otherwise hide the focus tint on text inputs. `!important`
-        // scoped to just these controls — small widgets where a forced
-        // tint is the right affordance, not app-painted surfaces.
         (
             "input:focus-visible, textarea:focus-visible, select:focus-visible",
-            TuiStyle::new().bg_important(Color::Rgb(0x2d, 0x2f, 0x31)),
+            TuiStyle::new().bg(super::field_focus_tint()),
         ),
         // Focus indicator for SCROLL CONTAINERS: the scroll region that
         // CONTAINS the focus (`:focus-within` — the focused element itself

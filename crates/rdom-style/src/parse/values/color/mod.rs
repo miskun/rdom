@@ -116,9 +116,9 @@ fn parse_absolute(component: &[Token], cx: &ColorCx) -> Option<ColorExpr> {
         }
         [Token::Ident(name)] if SystemColor::from_keyword(name).is_some() => {
             let system = SystemColor::from_keyword(name)?;
-            if system.is_canvas() {
-                // The terminal's default: the canvas model's color for
-                // the element's scheme.
+            if system.follows_scheme() {
+                // Its value for the element's scheme (the canvas model's,
+                // for a terminal default).
                 Some(ColorExpr::Canvas(system))
             } else {
                 literal(system.color())

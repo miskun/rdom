@@ -6,7 +6,7 @@
 //! when the value is deleted; Selectors 4 §14.4 / HTML §4.16.3 — a form
 //! is `:valid` when none of its submittable elements is invalid, so the
 //! form follows. HTML §6.6 / DIVERGENCES `FOCUS-VOCAB-1` (a clicked text
-//! field's focus is evident: `#2d2f31`, `!important` over the field
+//! field's focus is evident: `#2d2f31`, over the field
 //! background); DIVERGENCES §2 "Caret paint" (a block caret, its
 //! background the field's white text colour; steady).
 //!

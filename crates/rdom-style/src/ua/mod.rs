@@ -47,7 +47,7 @@ mod interactive;
 mod text;
 mod widgets;
 
-use crate::TuiStyle;
+use crate::{Color, TuiColor, TuiStyle};
 
 /// `style` with the CSS declaration `name: value` — for a UA value only
 /// CSS spells, an `attr()` substitution (CSS Values 5 §8.7), which the
@@ -55,6 +55,27 @@ use crate::TuiStyle;
 fn css(mut style: TuiStyle, name: &str, value: &str) -> TuiStyle {
     crate::property_dispatch::set(name, value, &mut style).expect("UA declaration parses");
     style
+}
+
+/// The background of a button, a link or the tree's cursor row that has the
+/// focus.
+const FOCUS_TINT: Color = Color::Rgb(0x2d, 0x2f, 0x31);
+
+/// That of a field: a step from the field background, in either color
+/// scheme.
+fn field_focus_tint() -> TuiColor {
+    by_scheme("light-dark(#e6e9ed, #2d2f31)")
+}
+
+/// The text of a field: the page's, but black on the light scheme's field
+/// background, as a page made for dark terminals has light text.
+fn field_text() -> TuiColor {
+    by_scheme("light-dark(black, currentcolor)")
+}
+
+/// A `light-dark()` color.
+fn by_scheme(color: &'static str) -> TuiColor {
+    TuiColor::parse(color).expect("a UA color parses")
 }
 
 /// Return the slice of `(selector, style)` pairs that `Stylesheet::new()`

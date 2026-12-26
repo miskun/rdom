@@ -126,11 +126,15 @@ impl TuiColor {
     }
 
     /// True when the value depends on the element it applies to
-    /// (`currentcolor`), so it is resolved once the element's `color`
+    /// (`currentcolor`, `light-dark()`, `Field`), so it is resolved once the element's `color`
     /// is known. A `var()` is not looked through: call
     /// [`Self::substitute_vars`] first.
     pub fn depends_on_element(&self) -> bool {
-        matches!(self, TuiColor::CurrentColor | TuiColor::Function(_))
+        match self {
+            TuiColor::CurrentColor | TuiColor::Function(_) => true,
+            TuiColor::System(s) => !s.is_canvas() && s.follows_scheme(),
+            TuiColor::Literal(_) | TuiColor::Var { .. } => false,
+        }
     }
 
     /// The computed color: `var()` references looked up in `vars`
@@ -144,7 +148,7 @@ impl TuiColor {
         match self.substitute_vars(vars)? {
             TuiColor::Literal(c) => Some(c),
             TuiColor::CurrentColor => Some(cx.current_color),
-            TuiColor::System(s) => Some(s.color()),
+            TuiColor::System(s) => Some(s.painted(cx.scheme)),
             TuiColor::Function(f) => f.compute(cx),
             // `substitute_vars` leaves no reference.
             TuiColor::Var { .. } => None,
@@ -185,6 +189,10 @@ impl ColorFunction {
     /// value there (a `currentcolor` the parser could not foresee
     /// failing, which a value from the parser does not produce).
     pub fn compute(&self, cx: &ColorContext) -> Option<Color> {
+        // The color as it is, the terminal's default included.
+        if self.expr.is_current_color(cx) {
+            return Some(cx.current_color);
+        }
         crate::parse::values::compute_color_function(&self.expr, cx)
     }
 }

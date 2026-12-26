@@ -2,11 +2,11 @@
 
 use super::css;
 use crate::color::named;
-use crate::color::system::{ACCENT, FIELD_BG, TEXT_MUTED};
+use crate::color::system::{ACCENT, SystemColor, TEXT_MUTED};
 use crate::layout::{
     Display, Length, Overflow, Padding, Position, Size, TablePart, TextAlign, VerticalAlign,
 };
-use crate::{Color, Content, TuiStyle};
+use crate::{Content, TuiColor, TuiStyle};
 
 /// The UA rules of this group, in cascade order.
 pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
@@ -33,8 +33,8 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
                 .height(Size::Fixed(1))
                 .overflow(Overflow::Hidden)
                 .padding(Padding::new(0, 1, 0, 1))
-                .bg(FIELD_BG)
-                .fg(named::WHITE),
+                .bg(TuiColor::System(SystemColor::Field))
+                .fg(super::by_scheme("light-dark(black, white)")),
         ),
         (
             "select[multiple]",
@@ -64,7 +64,7 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
         ),
         (
             ":where(select[data-rdom-open]) > option",
-            TuiStyle::new().bg(FIELD_BG),
+            TuiStyle::new().bg(TuiColor::System(SystemColor::Field)),
         ),
         (
             "option",
@@ -111,7 +111,7 @@ pub(super) fn rules() -> Vec<(&'static str, TuiStyle)> {
             // to coincide today. Independent tokens shouldn't share
             // a constant.
             "option[data-rdom-highlight]:not([selected])",
-            TuiStyle::new().bg(Color::Rgb(0x3B, 0x40, 0x42)),
+            TuiStyle::new().bg(super::by_scheme("light-dark(#d0d5da, #3b4042)")),
         ),
         ("option[disabled]", TuiStyle::new().fg(TEXT_MUTED)),
         // `<optgroup>` — semantic grouping container. The

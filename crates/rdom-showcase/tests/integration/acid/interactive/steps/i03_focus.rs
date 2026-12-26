@@ -12,7 +12,7 @@
 //! ring" (`outline: auto` with `outline-color: auto`: a light ring with
 //! rounded corners in the accent, on the cells just outside the border
 //! box); the UA's `button:focus-visible` tint and `input:focus-visible`
-//! `!important` background `#2d2f31`; DIVERGENCES §2 "Caret paint" /
+//! background `#2d2f31`; DIVERGENCES §2 "Caret paint" /
 //! "`caret-shape`" (`auto` is a block: the caret cell's background the
 //! cascaded foreground — the fields are yellow — steady under
 //! `App::with_backend`); HTML §6.6.3 / C12-FOCUS-FLUSH (`focus()` on an

@@ -9,7 +9,7 @@
 //! | `LinkText`, `VisitedText`, `ActiveText`, `ButtonText`, `AccentColor`, `SelectedItem` | the UA accent, dodgerblue |
 //! | `AccentColorText`, `SelectedItemText`, `MarkText` | black |
 //! | `ButtonBorder` | the UA border gray `#3B4042` |
-//! | `Field` | the UA field background `#1F2123` |
+//! | `Field` | the UA field background: `#1F2123`, under a light color scheme `#F3F4F6` |
 //! | `Highlight` / `HighlightText` | the UA selection, `#394B7E` / white |
 //! | `Mark` | yellow |
 //! | `GrayText` | the UA muted text `#7F868B` |
@@ -22,9 +22,10 @@ use super::{Color, ColorScheme, named};
 
 /// Field background tint — subtle dark warm gray. On dark
 /// terminals it reads as a soft pillow under input/textarea text
-/// (just visible enough to mark the field affordance). On light
-/// terminals it's a dark rectangle.
+/// (just visible enough to mark the field affordance).
 pub(crate) const FIELD_BG: Color = Color::Rgb(0x1f, 0x21, 0x23);
+/// [`FIELD_BG`] under a light color scheme.
+const FIELD_BG_LIGHT: Color = Color::Rgb(0xf3, 0xf4, 0xf6);
 /// Muted text — #7F868B. Cool gray that reads as supporting
 /// prose against both light and dark surfaces. Used for
 /// `:disabled`, placeholder, `<small>`, `<abbr>`, blockquote
@@ -152,7 +153,8 @@ impl SystemColor {
 
     /// The color: the terminal's default background or foreground
     /// (`Color::Reset`) for the canvas colors, the UA palette for the
-    /// rest (see the module table).
+    /// rest (see the module table). `Field` is the dark scheme's here;
+    /// [`Self::definite`] knows the scheme.
     pub fn color(self) -> Color {
         match self {
             SystemColor::Canvas
@@ -183,6 +185,21 @@ impl SystemColor {
         self.color() == Color::Reset
     }
 
+    /// True for the colors with a value per color scheme.
+    pub(crate) fn follows_scheme(self) -> bool {
+        self.is_canvas() || self == SystemColor::Field
+    }
+
+    /// The color an element paints under `scheme`: the terminal's defaults
+    /// stay [`Color::Reset`].
+    pub(crate) fn painted(self, scheme: ColorScheme) -> Color {
+        if self.is_canvas() {
+            Color::Reset
+        } else {
+            self.definite(scheme)
+        }
+    }
+
     /// The color as a definite sRGB color, for use inside a color
     /// function: the terminal defaults take the canvas model's values
     /// for `scheme` ([`ColorScheme::canvas`]).
@@ -191,6 +208,7 @@ impl SystemColor {
         match self {
             SystemColor::Canvas | SystemColor::ButtonFace => background,
             SystemColor::CanvasText | SystemColor::FieldText => text,
+            SystemColor::Field if scheme == ColorScheme::Light => FIELD_BG_LIGHT,
             other => other.color(),
         }
     }
